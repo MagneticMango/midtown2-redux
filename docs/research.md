@@ -277,6 +277,18 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    reverses, and the verge behind the San Francisco cruise spawn point traps the car; a
    bus rams the car at that spawn point about 8 seconds after the start.
 
+30. **HUD size at higher resolutions** (reproduced and fixed at 1280x960, module `hud`,
+   off by default like `display`). The HUD is not drawn through Direct3D: one traced
+   frame has no screen-space draws. It is copied onto the render surface with
+   `IDirectDrawSurface7::BltFast` and a source colour key, at fixed pixel sizes and fixed
+   pixel offsets from the screen edges (logged in free roam at 1280x960: 41x56 speed
+   digit at 102,846; 20x23 gear at 16,906; 10x43 damage bar at 8,901; 129x12 label at
+   8,948). The module turns each copy into a stretched `Blt`, enlarged by frame height /
+   480, keeping its scaled distance to the nearest edge, or to the middle for items in
+   the middle third (the race timer's digits). Checked by screenshot: speed, gear,
+   damage meter, race timer. Not scaled: the "Check: 0/11" text (drawn another way).
+   Not checked: dashboard view, full-screen map, widescreen, multiplayer HUD.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

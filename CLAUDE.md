@@ -100,6 +100,8 @@ Things that will trip you:
 - The owner plays with every graphics option at maximum. `MM2_PROFILE=max` applies saved
   settings with maximum detail and draw distance (`work/profiles/max`, made by clicking
   through Options > Graphics); test with it, not only with defaults.
+- The owner's configuration for tests is `work/mm2fix.ini` with `[display] Enabled=1` and
+  `[hud] Enabled=1` (both modules are off by default until fully checked).
 - `MM2_PROFILE=cruise-max` is the same plus free roam (Cruise) in San Francisco with all
   densities at maximum; Quick Race then starts free roam. Soak in free roam with
   `--roads`, at full window size (`[display] Enabled=1` in `work/mm2fix.ini`): the owner
