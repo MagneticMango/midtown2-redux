@@ -5367,9 +5367,9 @@ addr	size	name	provenance	note
 00534bb0	94			
 00534c10	836			
 00534f60	81			
-00534fc0	3630			
+00534fc0	3630	aiMap::Init	manual	prints the \"AIMAP.Init: ...\" progress lines; sets up traffic, opponents, police, pedestrians
 00535df0	238			
-00535ee0	1464			
+00535ee0	1464	aiMap::ReadBinary	manual	prints \"ReadBinary: City main file ...\"; reads city/<name>.bai (magic CAI1) and the optional _sup.bai
 005364a0	1424			
 00536a30	818			
 00536e50	1150			
@@ -5532,7 +5532,7 @@ addr	size	name	provenance	note
 00544290	100			
 00544300	74			
 00544350	1043			
-00544770	2739			
+00544770	2739	aiPath::ReadBinary	manual	reads one road record of the .bai; its read sequence is the layout used by tools/bai.py
 00545230	2759			
 00545d00	925			
 005460a0	302			

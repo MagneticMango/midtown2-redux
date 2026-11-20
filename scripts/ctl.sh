@@ -35,7 +35,8 @@ case "$CMD" in
   key)   for k in "$@"; do xdotool key "$k"; sleep 0.3; done ;;
   down)  for k in "$@"; do xdotool keydown "$k"; done ;;
   up)    for k in "$@"; do xdotool keyup "$k"; done ;;
-  click) xdotool mousemove "$1" "$2"; sleep 0.2; xdotool mousedown 1; sleep 0.1; xdotool mouseup 1 ;;
+  click) # MM2_SCALE: multiply game coordinates (640x480 menus) when the display module scales the game up
+         xdotool mousemove "$(( $1 * ${MM2_SCALE:-1} ))" "$(( $2 * ${MM2_SCALE:-1} ))"; sleep 0.2; xdotool mousedown 1; sleep 0.1; xdotool mouseup 1 ;;
   log)   grep -aoE 'warn:seh:dispatch_exception ".*' "$RUN/wine.log" | sed -E 's/^warn:seh:dispatch_exception //' \
            | grep -vE '^"(\\n)?"$' | awk 'NR % 2 == 1' | tail -n "${1:-30}" ;;
   trace) : > "$RUN/game/mm2fix.trace" ;;   # ask mm2fix for a one-frame Direct3D trace

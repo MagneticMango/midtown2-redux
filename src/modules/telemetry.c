@@ -1,4 +1,4 @@
-/* telemetry: publish frame count, camera position and game heap use to "mm2fix.status" in the game
+/* telemetry: publish frame count, camera position and direction and game heap use to "mm2fix.status" in the game
  * folder, a few times a second. Test tooling reads it to tell whether the game is still
  * drawing and whether the car is moving. A diagnostic; it changes nothing in the game. */
 #define COBJMACROS
@@ -11,6 +11,7 @@
 static IDirect3DDevice7 *g_dev;
 static volatile LONG g_frames;
 static volatile float g_cam[3];
+static volatile float g_fwd[2], g_right[2]; /* camera forward and right, world x/z */
 static int g_ticks;
 
 static HRESULT (WINAPI *real_EndScene)(IDirect3DDevice7 *);
@@ -35,6 +36,9 @@ static HRESULT WINAPI my_SetTransform(IDirect3DDevice7 *d, D3DTRANSFORMSTATETYPE
         g_cam[0] = -(m->_41 * m->_11 + m->_42 * m->_12 + m->_43 * m->_13);
         g_cam[1] = -(m->_41 * m->_21 + m->_42 * m->_22 + m->_43 * m->_23);
         g_cam[2] = -(m->_41 * m->_31 + m->_42 * m->_32 + m->_43 * m->_33);
+        /* columns of the rotation part are the camera's axes in world space */
+        g_right[0] = m->_11; g_right[1] = m->_31;
+        g_fwd[0] = m->_13; g_fwd[1] = m->_33;
     }
     return real_SetTransform(d, which, m);
 }
@@ -51,8 +55,8 @@ static void tick(void)
         prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, SetTransform) / sizeof(void *)), my_SetTransform);
         if (prev) *(void **)&real_SetTransform = prev;
     }
-    if (++g_ticks % 4 == 0) { /* every 200 ms */
-        char tmp[MAX_PATH], path[MAX_PATH], line[160];
+    if (++g_ticks % 2 == 0) { /* every 100 ms */
+        char tmp[MAX_PATH], path[MAX_PATH], line[240];
         HANDLE f;
         DWORD n;
         snprintf(tmp, sizeof(tmp), "%smm2fix.status.tmp", game_dir());
@@ -63,9 +67,11 @@ static void tick(void)
             /* the game's heap: bytes used and total, straight from its allocator object */
             DWORD *heap = *(DWORD **)GAME_HEAP_ALLOCATOR_PTR;
             DWORD used = heap ? heap[3] : 0, total = heap ? heap[2] : 0;
-            n = (DWORD)snprintf(line, sizeof(line), "%lu %ld %.2f %.2f %.2f %lu %lu\n", (unsigned long)GetTickCount(),
-                                g_frames, (double)g_cam[0], (double)g_cam[1], (double)g_cam[2],
-                                (unsigned long)used, (unsigned long)total);
+            n = (DWORD)snprintf(line, sizeof(line), "%lu %ld %.2f %.2f %.2f %lu %lu %.3f %.3f %.3f %.3f\n",
+                                (unsigned long)GetTickCount(), g_frames,
+                                (double)g_cam[0], (double)g_cam[1], (double)g_cam[2],
+                                (unsigned long)used, (unsigned long)total,
+                                (double)g_fwd[0], (double)g_fwd[1], (double)g_right[0], (double)g_right[1]);
         }
         WriteFile(f, line, n, &n, NULL);
         CloseHandle(f);

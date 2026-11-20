@@ -147,6 +147,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     **Soak 2: 30 minutes without a crash**, same race with sound on (`-nomusic`) and the
    in-race menu opened and closed every 90 seconds: 12.9 km, 30 restarts, 19 menu cycles,
    no exceptions.
+    **Soak 3: 30 minutes without a crash**, same race with every graphics option at
+   maximum (`MM2_PROFILE=max`), sound on, menu every 90 seconds, 640x480: 12.8 km, no
+   exceptions, heap flat at 13.3 MB.
 12. **Two uncapped game instances disturb the desktop stream.** The project owner's
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now
@@ -175,6 +178,23 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    stuck). `ctl.sh shot` now asks gamescope itself for the picture.
 18. **Menu lists cannot be chosen with the mouse in our automation**; arrow keys and
    Return work. Not checked by hand, so it may be an artefact of synthetic input.
+
+19. **Heap use depends on the mode, and does not grow in a blitz race.** Maximum detail:
+   13.3 MB in the blitz race for the whole 30 minutes; 17.6 MB in free roam (cruise) with
+   pedestrian, traffic and police density at maximum, of 32 MB.
+20. **The game sometimes stalls at start** (2 of 6 starts in a row on 2026-11-20): the
+   process runs, no window appears, and the game's log stops after "VTUNE 3.0 not
+   detected", before the "Avail Phys" line. Seen with and without a wait after the
+   previous session ended; the same settings started fine on the next try. Cause unknown.
+   A stalled run is kept in `work/run/cruise-starthang`.
+21. **The city's road map can be read** (`tools/bai.py`, from `city/<name>.bai` in
+   `mm2core.ar`, extracted with `tools/dave.py`): 379 roads for San Francisco with lane
+   centre lines in driving direction. `scripts/soak.py --roads` follows them with key
+   presses. First trial in free roam: 1.9 km in 3 minutes, never stuck, median 1 to 3 m
+   from the lane centre.
+22. **The in-race menu scales with the resolution**, the front-end menus and the loading
+   screen do not (the `display` module scales the former; the loading background is
+   still open).
 
 ### Reported, not yet reproduced
 

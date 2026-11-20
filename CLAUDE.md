@@ -57,7 +57,7 @@ Read both before starting work.
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
 | `scripts/` | Unpack, build, run, control, soak and analysis helpers |
-| `tools/` | `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
+| `tools/` | `dave.py` (archive reader), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
 | `map/` | Our map of the exe (`functions.tsv`, generated) and hand-established names (`manual.tsv`) |
 | `work/ghidra/` | Ghidra project and raw exports |
 | `docs/research.md` | Findings, evidence, hashes, open questions |
@@ -87,6 +87,10 @@ scripts/ctl.sh live shot name                       # screenshot of the game win
 scripts/ctl.sh live log 30                          # the game's own debug output
 scripts/enter-race.sh live                          # or: wait for the menu and do both clicks
 uv run --no-project scripts/soak.py live 30         # drive unattended for 30 minutes
+uv run --no-project scripts/soak.py live 30 90 --roads work/assets/roads/sf.json --scale 2
+                                                    # free roam: follow the lanes, menu every 90 s
+uv run --no-project tools/dave.py extract work/game/mm2core.ar work/assets/core city/sf.
+uv run --no-project tools/bai.py work/assets/core/city/sf.bai work/assets/roads/sf.json
 scripts/decomp.sh 004a8ce0                          # Ghidra decompile -> work/ghidra/decomp
 scripts/analyze.sh                                  # Ghidra analysis -> work/ghidra/out
 ```
@@ -96,6 +100,14 @@ Things that will trip you:
 - The owner plays with every graphics option at maximum. `MM2_PROFILE=max` applies saved
   settings with maximum detail and draw distance (`work/profiles/max`, made by clicking
   through Options > Graphics); test with it, not only with defaults.
+- `MM2_PROFILE=cruise-max` is the same plus free roam (Cruise) in San Francisco with all
+  densities at maximum; Quick Race then starts free roam. Soak in free roam with
+  `--roads`, at full window size (`[display] Enabled=1` in `work/mm2fix.ini`): the owner
+  asked for both.
+- With the display module on, menus are scaled: pass game coordinates and set
+  `MM2_SCALE=2` for `ctl.sh click` (1280x960 window), `--scale 2` for `soak.py`.
+- The game sometimes stalls at start (no window, log ends after "VTUNE"). Kill and start
+  again; see research finding 20.
 - **One game instance at a time, frame-capped.** Two uncapped instances coincided with the
   owner's remote desktop stream dropping (same GPU encodes the stream). gamescope runs default to
   `-r 60`; uncap only for a deliberate frame-rate test and say so first.

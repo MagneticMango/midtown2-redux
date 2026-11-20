@@ -25,3 +25,6 @@ addr	name	note
 004015d7	heap_size_push	push 0x2000000: size of the game heap at start-up
 006b46a8	g_heap_allocator	data: pointer to the heap allocator object
 00577170	mem_report_used	prints "Heap MemUsed (%s): %2.1fM"
+00534fc0	aiMap::Init	prints the "AIMAP.Init: ..." progress lines; sets up traffic, opponents, police, pedestrians
+00535ee0	aiMap::ReadBinary	prints "ReadBinary: City main file ..."; reads city/<name>.bai (magic CAI1) and the optional _sup.bai
+00544770	aiPath::ReadBinary	reads one road record of the .bai; its read sequence is the layout used by tools/bai.py
