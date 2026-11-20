@@ -29,4 +29,4 @@ static void init(void)
     log_printf("heap: game heap set to %d MB (was 32)", mb);
 }
 
-const mm2_module mod_heap = { "heap", 0, init, NULL };
+const mm2_module mod_heap = { "heap", 1, init, NULL };

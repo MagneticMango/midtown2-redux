@@ -207,6 +207,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    screen do not (the `display` module scales the former; the loading background is
    still open).
 
+23. **The enlarged heap works**: with `[heap] SizeMB` at 256 and at 512 the game starts,
+   loads free roam at maximum detail and drives (90-second runs each, 2026-11-20,
+   telemetry shows 17.7 of 255 and of 511 MB). The module is now on by default at
+   256 MB. No run so far has come near the original 32 MB, so this is headroom (and
+   room for later asset upgrades), not a fix for an observed failure.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
