@@ -4,7 +4,7 @@
 #include <stdarg.h>
 #include <string.h>
 
-static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_d3dtrace, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio };
+static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_d3dtrace, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_perf };
 #define NMODULES (sizeof(modules) / sizeof(modules[0]))
 static BOOL active[NMODULES];
 

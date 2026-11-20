@@ -408,6 +408,23 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      Throttle and Brakes to the triggers themselves (Z and R) allows both at once.
      A player who wants to use the keyboard while a pad is plugged in must set
      `AutoSetup=0` (whether keys still drive in the Joystick type is not checked).
+40. **Steam Deck: runs, pad works, frame rate below 60 looking over the city** (reported
+   by the owner, first run outside this machine). The 0.1 build with `display` and `hud`
+   on, started through Proton as a non-Steam game: no crash, controller input fine
+   without set-up, frame rate fine at the cruise start but well below 60 coming from the
+   Golden Gate Bridge with the city in view. Deck LCD model, Proton left at Steam's
+   default (version not recorded), no frame numbers yet. Parked at the owner's request
+   (2026-11-20); the `perf` module is in place for when it is taken up again.
+   - Measured here (new module `perf`, run `perf`: free roam at the San Francisco spawn,
+     all options at maximum, 1280x800, 60 fps cap): a frame takes 9.5 to 10 ms of work on
+     this desktop, about 9 ms of it between BeginScene and EndScene, with single frames of
+     35 to 39 ms several times in each 10 s. 58.7 to 60.1 frames per second.
+   - One traced frame at the spawn: 2,491 draw calls for 25,977 vertices, about 10
+     vertices per call.
+   - Hypothesis: the cost is CPU time per draw call in the Direct3D layer (wined3d), which
+     grows with the number of objects in view and is several times higher on the Deck's
+     processor. Not shown yet: no measurement at the bridge and none from the Deck. The
+     frame limiter as the cause is not excluded until a Deck log shows the work time.
 
 ### Reported, not yet reproduced
 

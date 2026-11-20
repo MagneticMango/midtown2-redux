@@ -127,6 +127,6 @@ Next:
 ## Legal
 
 Midtown Madness 2 is the property of its rights holders. This project distributes none of it
-and is not affiliated with Microsoft, Angel Studios or Rockstar.
+and is not affiliated with Microsoft or Angel Studios.
 
 Our own code is under the MIT licence, see [LICENSE](LICENSE).

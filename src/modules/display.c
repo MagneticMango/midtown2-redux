@@ -147,10 +147,13 @@ static BOOL WINAPI my_MoveWindow(HWND hwnd, int x, int y, int w, int h, BOOL rep
  * allows (hundreds of frames a second). g_frame_us is the minimum time per frame. */
 static LONGLONG g_frame_us;
 static LARGE_INTEGER g_qpf, g_next_frame;
+static volatile LONG g_waited_us; /* time spent waiting since the perf module last asked */
+
+LONG display_take_limiter_us(void) { return InterlockedExchange(&g_waited_us, 0); }
 
 static void limit_frame(void)
 {
-    LARGE_INTEGER now;
+    LARGE_INTEGER now, entered;
     LONGLONG step, left_us;
     if (g_frame_us <= 0) return;
     if (!g_qpf.QuadPart) {
@@ -163,6 +166,7 @@ static void limit_frame(void)
     }
     step = g_frame_us * g_qpf.QuadPart / 1000000;
     QueryPerformanceCounter(&now);
+    entered = now;
     if (g_next_frame.QuadPart == 0 || now.QuadPart - g_next_frame.QuadPart > step * 4)
         g_next_frame.QuadPart = now.QuadPart; /* first frame, or we fell far behind: start over */
     for (;;) {
@@ -172,6 +176,7 @@ static void limit_frame(void)
         if (left_us > 2000) Sleep((DWORD)(left_us / 1000 - 1)); else Sleep(0);
     }
     g_next_frame.QuadPart += step;
+    InterlockedExchangeAdd(&g_waited_us, (LONG)((now.QuadPart - entered.QuadPart) * 1000000 / g_qpf.QuadPart));
 }
 
 /* The game presents a frame with: dest = {0,0,w,h}; MapWindowPoints(hwnd, NULL, &dest, 2);

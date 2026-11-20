@@ -48,7 +48,10 @@ void telemetry_set_overlay(void (*draw)(void *d3d_device));
  * coordinates (they differ when the display module scales the picture). */
 void display_window_to_picture(POINT *pt, int *pic_w, int *pic_h);
 DWORD telemetry_render_thread(void);
+/* Microseconds the display module's frame limiter has waited since the last call (0 when
+ * the module is off). For the perf module. */
+LONG display_take_limiter_us(void);
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio;
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf;
 
 #endif
