@@ -1,4 +1,4 @@
-# Midtown Madness 2 revival
+# Midtown 2 Redux
 
 A project to make Midtown Madness 2 (Angel Studios / Microsoft, 2000) playable again on
 Linux with Wine or Proton, on the Steam Deck, and on Windows 10/11, with modern resolutions,

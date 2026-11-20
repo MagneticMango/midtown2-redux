@@ -1,4 +1,4 @@
-# Midtown Madness 2 revival
+# Midtown 2 Redux
 
 Goal: make Midtown Madness 2 (2000, Angel Studios) play well on Wine/Proton, Steam Deck and
 modern Windows, shipped as a patch applied to the abandonware "RIP version" download.
@@ -194,3 +194,6 @@ stay under `work/`.
 - For parallel work packages use the herdr skill as described in the user's global
   instructions.
 - Commit only when asked.
+- Commits in this repository use the owner's GitHub no-reply address, set in the local git
+  config (`git config user.email` must end in `@users.noreply.github.com`). Check it before
+  the first commit in a fresh clone or worktree; never commit with any other address.

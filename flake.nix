@@ -1,5 +1,5 @@
 {
-  description = "Midtown Madness 2 revival: tools to analyse, patch and run the game";
+  description = "Midtown 2 Redux: tools to analyse, patch and run the game";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
