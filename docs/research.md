@@ -103,25 +103,27 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    steps with `-noaudio` load the race in seconds. Seen once each way so far; needs
    repeats, the same test in Xvfb, and a look at which DirectSound call the main thread is
    waiting in.
-8. **Geometry renders see-through.** In vehicle select and in the race the car body is
-   translucent, with wheels and interior visible through it; the project owner also sees
-   distant cars, buildings and objects through nearer buildings on the live display. Wine
-   11 built-in Direct3D, AMD GPU, gamescope. An old Vogons report describes see-through car
-   parts too. What the traces show so far:
-   - The game creates a 16-bit Z-buffer, attaches it to the back buffer before creating the
-     device, and Wine binds it and sets depth testing on. The game clears colour and depth
-     every frame.
-   - The game reads the depth render states once and never sets them; per frame it only
-     toggles alpha blending (source-alpha/inverse-source-alpha, and one/one), alpha testing
-     and ambient light.
-   - Ruled out by A/B screenshots of the same screen: Z-buffer depth (`-zdepth 32`), colour
-     and texture depth (`-cdepth 32 -tex32`), hardware T&L (`-nohwtnl`). All four look the
-     same.
-   - Leading hypothesis: opaque surfaces are drawn with alpha blending on and an alpha
-     value below one (texture alpha, material alpha or vertex alpha that old drivers
-     treated differently), not a depth-buffer failure. Next step is to capture one frame
-     (apitrace on the OpenGL side, or our own DLL logging each draw's state) and look at
-     the car body's draw call.
+8. **Geometry renders see-through: cause found and fixed** (module `zbuffer`). Car wheels
+   showed through bodies and, in races, distant objects through near buildings.
+   - Cause: the game sizes its Z-buffer from the display mode it asked for (640x480 in the
+     menus). Under gamescope, and anywhere else the mode switch is not real, the back
+     buffer keeps the true display size (1280x960 in our runs). Wine drops a Z-buffer that
+     is smaller than the render target, so nothing is depth-tested, although the game's
+     depth render states are all correct (enable 1, write 1, less-or-equal).
+   - How it was found: the game's own software renderer (`-blade`) draws the same screen
+     solid, which proved the scene data is fine. A frame trace from our `d3dtrace` module
+     showed correct depth state, a sane projection (near 1, far 101) and no translucent
+     materials. Running with a 640x480 display made the car solid, which isolated the size
+     mismatch.
+   - Ruled out on the way: Z-buffer bit depth (`-zdepth 32`), colour and texture depth
+     (`-cdepth 32 -tex32`), hardware T&L (`-nohwtnl`), alpha blending of opaque surfaces.
+   - Fix: at the single call that creates the Z-buffer (`0x4A9C0E`), request the render
+     target's actual size. Verified by screenshot at 1280x960: the car is solid.
+   - Not yet checked: in a race; under Xvfb with Wine's virtual desktop; on Windows, where
+     real mode switches make the sizes match and the module should do nothing.
+   - Side finding: cars get a second, additive reflection pass (environment texture,
+     camera-space-normal texture coordinates, strength from the material's shininess).
+     That is by design and gives the glossy look.
 9. **No mode-switch failure under gamescope.** The game starts in a nested gamescope
    session without Wine's virtual desktop, which is the Steam Deck's setup. The menu draws
    at 640x480 in the corner of the larger surface; the race view likewise.
@@ -208,10 +210,11 @@ What is needed to pin it down:
   stacks come out symbolised for free. To verify.
 - Ghidra's automatic analysis finds 8,710 functions in the exe, of which it names 1,539
   (library code). Raw export in `work/ghidra/out`, made by `scripts/analyze.sh`.
-- The DLL entry point for our code can be `DINPUT.dll`: the exe imports exactly one
-  function from it, `DirectInputCreateA`. Whether Wine loads a local copy without a DLL
-  override, and whether `mmlang.dll` or `blade.dll` (loaded by name at run time) are a
-  better door, is untested.
+- Our code gets into the game through a launcher (`mm2launch.exe`): it starts the game
+  suspended, loads `mm2fix.dll` into it, then lets it run. Works on Wine 11. A `dinput.dll`
+  stand-in (the exe imports one function from it) also builds, but Wine did not load it
+  from the game folder without a DLL override, so it is the fallback, not the default.
+  Neither has been tried on Windows yet.
 - The exe has no MSVC RTTI names. It does carry about 290 `Class::Method` strings in error
   messages, a first seed for naming functions.
 - What differs in the RIP's audio archives compared with the CD's.

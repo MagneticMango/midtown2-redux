@@ -20,6 +20,7 @@
 #   MM2_KEYS="k k"     xdotool keys sent every 8 s after the EULA is accepted
 #   MM2_EULA=0         do not send Alt+A (the prefix has already accepted the EULA)
 #   MM2_OVERRIDES      extra WINEDLLOVERRIDES, e.g. "dinput=n,b;ddraw=n,b"
+#   MM2_FIX            launch | proxy | off: how our mm2fix.dll gets into the game
 #   MM2_WINEDEBUG      WINEDEBUG channels (default fixme-all,err+all,+seh)
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -62,6 +63,17 @@ else
 fi
 wineserver -w
 
+# Our own binaries: MM2_FIX=launch (default when build/ exists) starts the game through
+# mm2launch.exe; proxy installs the dinput.dll stand-in; off runs the untouched game.
+FIX=${MM2_FIX:-$([ -f "$ROOT/build/mm2fix.dll" ] && echo launch || echo off)}
+rm -f "$GAME/mm2fix.dll" "$GAME/mm2launch.exe" "$GAME/dinput.dll" "$GAME/mm2fix.trace"
+EXE=midtown2.exe
+case "$FIX" in
+  launch) cp "$ROOT/build/mm2fix.dll" "$ROOT/build/mm2launch.exe" "$GAME/"; EXE=mm2launch.exe ;;
+  proxy)  cp "$ROOT/build/mm2fix.dll" "$ROOT/build/dinput.dll" "$GAME/" ;;
+esac
+[ -f "$ROOT/work/mm2fix.ini" ] && cp "$ROOT/work/mm2fix.ini" "$GAME/" || rm -f "$GAME/mm2fix.ini"
+
 LOG="$RUN/wine.log"
 echo "${DISPLAY:-}" > "$RUN/display"   # lets scripts/ctl.sh talk to this run
 export WINEDEBUG="${MM2_WINEDEBUG:-fixme-all,err+all,+seh}"
@@ -80,8 +92,8 @@ fi
 
 RUN_FOR=${MM2_RUN_FOR:-150}
 set +e
-if [ "$RUN_FOR" = 0 ]; then wine midtown2.exe "$@" >> "$LOG" 2>&1
-else timeout "$RUN_FOR" wine midtown2.exe "$@" >> "$LOG" 2>&1; fi
+if [ "$RUN_FOR" = 0 ]; then wine "$EXE" "$@" >> "$LOG" 2>&1
+else timeout "$RUN_FOR" wine "$EXE" "$@" >> "$LOG" 2>&1; fi
 echo "exit=$?" >> "$LOG"
 set -e
 wineserver -k 2>/dev/null || true

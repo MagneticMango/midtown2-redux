@@ -6,6 +6,8 @@
 #   scripts/ctl.sh <name> down|up <keys...>  hold / release keys
 #   scripts/ctl.sh <name> click <x> <y>      left click at window coordinates
 #   scripts/ctl.sh <name> log [n]            last n lines of the game's own debug output
+#   scripts/ctl.sh <name> trace              one-frame Direct3D trace into mm2fix.log
+#   scripts/ctl.sh <name> fixlog [n]         last n lines of mm2fix.log
 #   scripts/ctl.sh <name> alive              exit 0 while the game process exists
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,6 +24,8 @@ case "$CMD" in
   click) xdotool mousemove "$1" "$2"; sleep 0.2; xdotool mousedown 1; sleep 0.1; xdotool mouseup 1 ;;
   log)   grep -aoE 'warn:seh:dispatch_exception ".*' "$RUN/wine.log" | sed -E 's/^warn:seh:dispatch_exception //' \
            | grep -vE '^"(\\n)?"$' | awk 'NR % 2 == 1' | tail -n "${1:-30}" ;;
+  trace) : > "$RUN/game/mm2fix.trace" ;;   # ask mm2fix for a one-frame Direct3D trace
+  fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;
   alive) pgrep -f 'midtown2.exe' >/dev/null ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;
 esac

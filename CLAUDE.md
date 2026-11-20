@@ -52,7 +52,11 @@ Read both before starting work.
 | `work/prefix/` | The Wine prefix used for all runs |
 | `work/ref/` | Clones of reference projects (mm2hook) |
 | `work/extract/` | Other unpacked downloads, for comparison |
-| `scripts/` | Unpack, run, control, soak and analysis helpers |
+| `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
+| `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
+| `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
+| `build/` | Output of `scripts/build.sh`. Ignored |
+| `scripts/` | Unpack, build, run, control, soak and analysis helpers |
 | `tools/ghidra/` | Ghidra scripts used by `scripts/analyze.sh` |
 | `work/ghidra/` | Ghidra project and raw exports |
 | `docs/research.md` | Findings, evidence, hashes, open questions |
@@ -108,6 +112,22 @@ Things that will trip you:
 - Xvfb renders with llvmpipe. It is fine for "does it start, does it crash", useless for frame
   rate numbers. Measure performance on the real GPU (`MM2_HEADLESS=0`, or gamescope).
 - Screenshots are the only proof of what is on screen. Look at them before claiming a state.
+
+## Our code (mm2fix)
+
+- `scripts/build.sh` builds `mm2fix.dll`, `mm2launch.exe` and `dinput.dll` with MinGW.
+  `run-wine.sh` copies them into the run's game folder and starts through the launcher
+  when `build/` exists (`MM2_FIX=off` for the untouched game).
+- The DLL refuses to patch anything unless the build string at `0x5C28FC` matches 3393.
+- A module is one file in `src/modules` exporting an `mm2_module` (name, default, `init`,
+  optional `tick`), listed in the table in `src/core/main.c`. `[name] Enabled=0` in
+  `mm2fix.ini` turns it off; put a test ini at `work/mm2fix.ini`.
+- Every new address goes into `src/core/game.h` with a comment saying how it was found.
+  Code patches check the original bytes first and refuse on mismatch.
+- `mm2fix.log` in the game folder holds our messages, the game's own debug output
+  (`gamelog`), exception records (`crashlog`) and, on request, one frame of Direct3D draw
+  calls with their state (`scripts/ctl.sh <name> trace`).
+- The game's software renderer (`-blade`) is the reference for how a scene should look.
 
 ## Working method
 
