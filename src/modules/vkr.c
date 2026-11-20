@@ -25,6 +25,10 @@
 #include <string.h>
 
 static int g_swallow_only, g_verify_frames;
+static vkr_options g_options;
+static int g_report_at, g_frame_no; /* [vkr] Report=N: at frame N log every distinct state combination with its draw count */
+static struct { DWORD v[14]; int n; } g_report[64];
+static int g_nreport;
 static volatile LONG g_want_active; /* set by the watcher thread, read at BeginScene */
 static int g_active;                /* latched for the current scene */
 static int g_failed;                /* the renderer could not start: stay off */
@@ -351,6 +355,15 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     vkr_draw *dr;
     vkr_vertex *out;
     int has_normal = (fvf & D3DFVF_NORMAL) != 0, has_diffuse = (fvf & D3DFVF_DIFFUSE) != 0, has_uv = (fvf & D3DFVF_TEXCOUNT_MASK) != 0;
+    if (g_report_at && g_frame_no == g_report_at) {
+        DWORD v[14] = { s_rs[D3DRENDERSTATE_ZENABLE], s_rs[D3DRENDERSTATE_ZWRITEENABLE], s_rs[D3DRENDERSTATE_ZFUNC], s_rs[D3DRENDERSTATE_ZBIAS],
+            s_rs[D3DRENDERSTATE_ALPHABLENDENABLE], s_rs[D3DRENDERSTATE_ALPHATESTENABLE], s_rs[D3DRENDERSTATE_ALPHAFUNC], s_rs[D3DRENDERSTATE_ALPHAREF],
+            s_rs[D3DRENDERSTATE_FOGENABLE], s_rs[D3DRENDERSTATE_LIGHTING], s_tss0[D3DTSS_COLOROP], s_tss0[D3DTSS_ALPHAOP],
+            s_tss0[D3DTSS_MAGFILTER] | (s_tss0[D3DTSS_MINFILTER] << 4) | (s_tss0[D3DTSS_MIPFILTER] << 8), s_tex0 != NULL };
+        int k;
+        for (k = 0; k < g_nreport && memcmp(g_report[k].v, v, sizeof(v)); k++) {}
+        if (k < 64) { if (k == g_nreport) { memcpy(g_report[k].v, v, sizeof(v)); g_report[k].n = 0; g_nreport++; } g_report[k].n++; }
+    }
     if (g_verify_frames > 0) verify_state(d);
     ntri = prim == D3DPT_TRIANGLELIST ? n / 3 : (prim == D3DPT_TRIANGLESTRIP || prim == D3DPT_TRIANGLEFAN) ? (n >= 3 ? n - 2 : 0) : 0;
     if ((fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZ || !ntri || !src) { st_skipped++; return; } /* lines, points, pre-transformed */
@@ -420,6 +433,10 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         dr->flags |= (s_rs[D3DRENDERSTATE_SRCBLEND] == D3DBLEND_ONE && s_rs[D3DRENDERSTATE_DESTBLEND] == D3DBLEND_ONE) ? VKR_BLEND_ADD : VKR_BLEND_ALPHA;
     if (!s_rs[D3DRENDERSTATE_ZENABLE]) dr->flags |= VKR_NO_ZTEST;
     if (!s_rs[D3DRENDERSTATE_ZWRITEENABLE]) dr->flags |= VKR_NO_ZWRITE;
+    /* Blended and not written to the depth buffer: the game's shadows and marks, flat on the
+     * road with no offset of their own. The game's 16-bit depth buffer hid that; ours is finer. */
+    if (s_rs[D3DRENDERSTATE_ALPHABLENDENABLE] && !s_rs[D3DRENDERSTATE_ZWRITEENABLE] && s_rs[D3DRENDERSTATE_ZENABLE]) dr->flags |= VKR_DECAL;
+    if (s_rs[D3DRENDERSTATE_FOGENABLE]) dr->flags |= VKR_FOG;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CW) dr->flags |= VKR_CULL_CW;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CCW) dr->flags |= VKR_CULL_CCW;
     if (s_tss0[D3DTSS_ADDRESSU] == D3DTADDRESS_CLAMP) dr->flags |= VKR_CLAMP_U;
@@ -431,6 +448,10 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     dr->alpha_ref = (float)(s_rs[D3DRENDERSTATE_ALPHAREF] & 0xFF) / 255.0f;
 
     if (!f_have_camera) {
+        DWORD fc = s_rs[D3DRENDERSTATE_FOGCOLOR];
+        f_frame.fog_color[0] = ((fc >> 16) & 0xFF) / 255.0f; f_frame.fog_color[1] = ((fc >> 8) & 0xFF) / 255.0f; f_frame.fog_color[2] = (fc & 0xFF) / 255.0f;
+        memcpy(&f_frame.fog_start, &s_rs[D3DRENDERSTATE_FOGSTART], 4); /* these two states hold floats */
+        memcpy(&f_frame.fog_end, &s_rs[D3DRENDERSTATE_FOGEND], 4);
         memcpy(f_frame.view, &s_view, 64);
         memcpy(f_frame.proj, &s_proj, 64);
         f_have_camera = 1;
@@ -528,7 +549,7 @@ static int ensure_window(HWND parent, const RECT *client)
         SetWindowLongA(parent, GWL_STYLE, GetWindowLongA(parent, GWL_STYLE) | WS_CLIPCHILDREN);
         g_child = CreateWindowExA(WS_EX_NOACTIVATE, "mm2fix_vkr", "", WS_CHILD | WS_DISABLED, 0, 0, client->right, client->bottom, parent, NULL, inst, NULL);
         if (!g_child) { log_printf("vkr: could not create the output window (error %lu)", GetLastError()); return 0; }
-        if (!vkr_start(inst, g_child, log_adapter)) { DestroyWindow(g_child); g_child = NULL; return 0; }
+        if (!vkr_start(inst, g_child, &g_options, log_adapter)) { DestroyWindow(g_child); g_child = NULL; return 0; }
         log_printf("vkr: output window %p over game window %p, %ldx%ld", (void *)g_child, (void *)parent, client->right, client->bottom);
     } else {
         RECT have;
@@ -596,6 +617,19 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             show_child(0); /* nothing 3D this frame: let the game's own picture through */
         }
         if (g_verify_frames > 0) g_verify_frames--;
+        if (g_report_at && g_frame_no == g_report_at) {
+            int k;
+            log_printf("vkr: state report, frame %d: draws | zenable zwrite zfunc zbias | blend atest afunc aref | fog lighting | colorop alphaop | filters mag/min/mip | texture", g_frame_no);
+            for (k = 0; k < g_nreport; k++) {
+                const DWORD *v = g_report[k].v;
+                log_printf("vkr:   %5d | %lu %lu %lu %lu | %lu %lu %lu %lu | %lu %lu | %lu %lu | %lx | %lu", g_report[k].n, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13]);
+            }
+            log_printf("vkr:   fog: color %08lx mode table %lu vertex %lu start %g end %g density %g, shademode %lu, specular %lu, mipmap lod bias %g, zbuffer bits unknown",
+                       s_rs[D3DRENDERSTATE_FOGCOLOR], s_rs[D3DRENDERSTATE_FOGTABLEMODE], s_rs[D3DRENDERSTATE_FOGVERTEXMODE],
+                       (double)*(float *)&s_rs[D3DRENDERSTATE_FOGSTART], (double)*(float *)&s_rs[D3DRENDERSTATE_FOGEND], (double)*(float *)&s_rs[D3DRENDERSTATE_FOGDENSITY],
+                       s_rs[D3DRENDERSTATE_SHADEMODE], s_rs[D3DRENDERSTATE_SPECULARENABLE], (double)*(float *)&s_tss0[D3DTSS_MIPMAPLODBIAS]);
+        }
+        g_frame_no++;
     }
     if (GetTickCount() - st_last_log > 10000) {
         if (st_frames)
@@ -656,6 +690,9 @@ static void init(void)
 {
     g_swallow_only = cfg_int("vkr", "Swallow", 0);
     g_verify_frames = cfg_int("vkr", "Verify", 0);
+    g_report_at = cfg_int("vkr", "Report", 0);
+    g_options.msaa = cfg_int("vkr", "Msaa", 4);
+    g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
     g_want_active = cfg_int("vkr", "Active", 1);
     QueryPerformanceFrequency(&g_qpf);
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {

@@ -492,6 +492,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      So about 8 ms and the 35 to 39 ms spikes are spent below the Direct3D interface
      (Wine's Direct3D), not in the game's own code. This supports the hypothesis of
      finding 40 for this machine; the Deck is still unmeasured.
+   - Second pass on the picture (same feature set, better quality), after the owner saw
+     flickering shadows and poor filtering on the road:
+     - Flicker, cause found in the dump: the game's shadows are blended polygons, not
+       written to the depth buffer, lying exactly in the road's plane (same height to
+       the millimetre), with ZBIAS 0. Hypothesis for why the original does not flicker:
+       its coarser depth buffer rounds both to the same value. Fix: such draws get a
+       small depth offset towards the viewer. The base and overlay passes are
+       bit-identical in position and world matrix and are kept on the same depth with an
+       invariant position in the shader.
+     - The game has linear vertex fog on for most draws (600 to 1000, colour a0aac8 at
+       the spawn); now drawn. One frame's states (`[vkr] Report=N`): depth function
+       always LESSEQUAL, ZBIAS always 0, filters linear/linear/linear, texture times
+       colour for every draw.
+     - 16x anisotropic filtering and 4x anti-aliasing (`[vkr] Anisotropy`, `Msaa`).
+     - Result: reported by the owner watching the run: looks like the original with
+       better filtering. Whether the shadow flicker is gone is not confirmed yet.
    - Checks: remembered state against what Direct3D reports over 120 frames: no
      mismatch. No skipped draws, one camera per frame, no exceptions in a 2-minute run.
    - Not tested or not done: driving through the city (the test car stayed in the

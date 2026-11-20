@@ -5,6 +5,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 ambient;      // w = number of lights
     vec4 ldir[4];
     vec4 lcol[4];
+    vec4 fogcolor;
+    vec4 fogrange;     // start, end
 } fr;
 layout(push_constant) uniform Draw {
     mat4 world;
@@ -18,12 +20,19 @@ layout(location = 2) in vec4 col;
 layout(location = 3) in vec2 uv;
 layout(location = 0) out vec4 vcol;
 layout(location = 1) out vec2 vuv;
+layout(location = 2) out float vfog; // 1 = no fog, 0 = all fog
+
+// The game draws most things twice (base, then a blended layer). Both must land on
+// exactly the same depth.
+invariant gl_Position;
 
 void main()
 {
     int flags = int(dr.emissive_flags.w);
     gl_Position = fr.viewproj * (dr.world * vec4(pos, 1.0));
     vuv = uv;
+    // w is the distance along the view direction (the projection's last column is 0 0 1 0)
+    vfog = (flags & 8) != 0 ? clamp((fr.fogrange.y - gl_Position.w) / (fr.fogrange.y - fr.fogrange.x), 0.0, 1.0) : 1.0;
     if ((flags & 1) != 0) {
         vec3 n = normalize(mat3(dr.world) * nrm);
         vec3 c = dr.emissive_flags.rgb + fr.ambient.rgb * dr.ambient_ref.rgb;

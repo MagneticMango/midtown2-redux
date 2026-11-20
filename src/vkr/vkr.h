@@ -24,6 +24,8 @@ enum {
     VKR_CULL_CCW = 256,
     VKR_CLAMP_U = 512,
     VKR_CLAMP_V = 1024,
+    VKR_FOG = 2048,       /* fade to the frame's fog colour with distance */
+    VKR_DECAL = 4096,     /* lies on other geometry (shadows, marks): draw it a hair nearer */
 };
 
 typedef struct {
@@ -39,6 +41,7 @@ typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the 
 typedef struct {
     float view[16], proj[16];
     float ambient[3];
+    float fog_color[3], fog_start, fog_end; /* linear, by distance along the view direction */
     int nlights;
     vkr_light lights[4];
     const vkr_vertex *verts; uint32_t nverts;
@@ -48,8 +51,13 @@ typedef struct {
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);
 
+typedef struct {
+    int msaa;       /* samples per pixel for edge smoothing: 1, 2, 4 or 8 */
+    int anisotropy; /* texture filtering at flat angles: 1 (off) to 16 */
+} vkr_options;
+
 /* Start rendering into a window (Win32: HINSTANCE and HWND). Returns 0 on failure. */
-int vkr_start(void *instance_handle, void *window_handle, vkr_log_fn log);
+int vkr_start(void *instance_handle, void *window_handle, const vkr_options *options, vkr_log_fn log);
 void vkr_stop(void);
 /* Create (handle 0) or replace a texture from 8-bit r, g, b, a pixels. Returns its handle, 0 on failure. */
 uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
