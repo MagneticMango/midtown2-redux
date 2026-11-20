@@ -28,3 +28,6 @@ addr	name	note
 00534fc0	aiMap::Init	prints the "AIMAP.Init: ..." progress lines; sets up traffic, opponents, police, pedestrians
 00535ee0	aiMap::ReadBinary	prints "ReadBinary: City main file ..."; reads city/<name>.bai (magic CAI1) and the optional _sup.bai
 00544770	aiPath::ReadBinary	reads one road record of the .bai; its read sequence is the layout used by tools/bai.py
+004a9110	gfx_pump_messages	message loop: PeekMessage normally, blocking GetMessage while the pause flags (0x683114 bits 2/8) are set; found from the focus-loss hang stack
+004a88f0	gfxWindowProc	name from its log strings "gfxWindowProc: WM_CLOSE received", "... WM_ACTIVATEAPP ..."; sets and clears the pause flag
+00683114	gfx_pump_flags	data: bit 2 = not the active application, bit 1 = close requested

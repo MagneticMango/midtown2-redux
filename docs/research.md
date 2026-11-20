@@ -157,7 +157,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    with its Resume Driving button.
     **Soak 4: 30 minutes without a crash** in the configuration the owner plays: free
    roam (cruise) in San Francisco, every graphics option and all three densities at
-   maximum, 1280x960 through the `display` module, sound on (`-nomusic`), 60 fps cap,
+   maximum, 1280x960 through the `display` module, sound on (`-nomusic`), not frame-capped
+   (about 94 fps on average, see finding 25),
    lane-following driver, in-race menu opened and closed 19 times. 15.9 km, 30 unsticks,
    2 restarts, no exceptions, heap flat at 17.7 MB, process memory flat at 256 MB.
    About 69 % of the time within 6 m of the lane centre.
@@ -212,6 +213,25 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    telemetry shows 17.7 of 255 and of 511 MB). The module is now on by default at
    256 MB. No run so far has come near the original 32 MB, so this is headroom (and
    room for later asset upgrades), not a fix for an observed failure.
+
+24. **Losing focus can freeze the game for good** (reproduced 2026-11-20, gamescope,
+   Wine 11). The game pauses while it is not the active application: its window procedure
+   (`0x4A88F0`) sets bit 2 of `0x683114` on `WM_ACTIVATEAPP(FALSE)` and the message loop
+   (`0x4A9110`) then blocks in `GetMessage` until `WM_ACTIVATEAPP(TRUE)` clears it. When
+   another window (a Wine notepad) took the foreground and was closed again, the second
+   message never arrived. In the game's own fullscreen mode it stayed frozen on its last
+   frame even after a click on its window; with the `display` module a click woke it.
+   No exception in either case: a freeze, not a crash. Fix: module `focus` sends the
+   missing activation when the game is paused and no other application is in front.
+   Same test after the fix, both modes: three focus losses, the game resumes about half
+   a second after the other window closes. Whether this is the owner's "crash when
+   tabbing out" is a hypothesis; real alt-tab on a desktop compositor is untested.
+25. **With the `display` module the game was not frame-capped.** The scaled windowed copy
+   does not wait for the display, and gamescope's `-r 60` does not throttle it: 380 to
+   500 counted frames per second standing still, about 94 on average in soak 4. The
+   module now limits frames (`[display] MaxFps`, default the display's refresh rate,
+   0 = none); measured 57 to 60 per second while driving. Side effect of the oversight:
+   soak 4 already covered 30 minutes at an uncapped rate without a crash.
 
 ### Reported, not yet reproduced
 

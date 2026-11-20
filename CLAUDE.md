@@ -108,6 +108,9 @@ Things that will trip you:
   `MM2_SCALE=2` for `ctl.sh click` (1280x960 window), `--scale 2` for `soak.py`.
 - The game sometimes stalls at start (no window, log ends after "VTUNE"). Kill and start
   again; see research finding 20.
+- gamescope's `-r 60` only caps the game's own fullscreen mode. With the display module
+  the cap is `[display] MaxFps` (default: refresh rate). Setting it to 0 is an uncapped
+  run: say so first.
 - **One game instance at a time, frame-capped.** Two uncapped instances coincided with the
   owner's remote desktop stream dropping (same GPU encodes the stream). gamescope runs default to
   `-r 60`; uncap only for a deliberate frame-rate test and say so first.

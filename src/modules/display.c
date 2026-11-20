@@ -114,6 +114,31 @@ static BOOL WINAPI my_MoveWindow(HWND hwnd, int x, int y, int w, int h, BOOL rep
     return real_MoveWindow(hwnd, x, y, w, h, repaint);
 }
 
+/* Frame limiter. The scaled copy to the window does not wait for the display the way the
+ * game's fullscreen flip does, so without this the game runs as fast as the machine
+ * allows (hundreds of frames a second). g_frame_us is the minimum time per frame. */
+static LONGLONG g_frame_us;
+static LARGE_INTEGER g_qpf, g_next_frame;
+
+static void limit_frame(void)
+{
+    LARGE_INTEGER now;
+    LONGLONG step, left_us;
+    if (g_frame_us <= 0) return;
+    if (!g_qpf.QuadPart) QueryPerformanceFrequency(&g_qpf);
+    step = g_frame_us * g_qpf.QuadPart / 1000000;
+    QueryPerformanceCounter(&now);
+    if (g_next_frame.QuadPart == 0 || now.QuadPart - g_next_frame.QuadPart > step * 4)
+        g_next_frame.QuadPart = now.QuadPart; /* first frame, or we fell far behind: start over */
+    for (;;) {
+        QueryPerformanceCounter(&now);
+        left_us = (g_next_frame.QuadPart - now.QuadPart) * 1000000 / g_qpf.QuadPart;
+        if (left_us <= 0) break;
+        if (left_us > 2000) Sleep((DWORD)(left_us / 1000 - 1)); else Sleep(0);
+    }
+    g_next_frame.QuadPart += step;
+}
+
 /* The game presents a frame with: dest = {0,0,w,h}; MapWindowPoints(hwnd, NULL, &dest, 2);
  * lpdsFront->Blt(&dest, lpdsRend, &src). Replacing the two points with the area of the
  * window the picture should fill turns that copy into a scaled one. */
@@ -122,6 +147,7 @@ static int WINAPI my_MapWindowPoints(HWND from, HWND to, POINT *pts, UINT count)
     if (from && from == game_window() && to == NULL && count == 2 && pts) {
         RECT client;
         int pw = pts[1].x - pts[0].x, ph = pts[1].y - pts[0].y; /* the picture's size */
+        limit_frame();
         fit_window(from);
         GetClientRect(from, &client);
         if (pw > 0 && ph > 0 && client.right > 0 && client.bottom > 0) {
@@ -162,6 +188,18 @@ static void init(void)
         g_native_h = GetSystemMetrics(SM_CYSCREEN);
     }
     g_keep_aspect = cfg_int("display", "KeepAspect", 1);
+    {
+        /* [display] MaxFps: -1 (default) = the display's refresh rate, 0 = no limit. */
+        int fps = cfg_int("display", "MaxFps", -1);
+        if (fps < 0) {
+            DEVMODEA dm;
+            dm.dmSize = sizeof(dm);
+            fps = (EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
+                      ? (int)dm.dmDisplayFrequency : 60;
+        }
+        g_frame_us = fps > 0 ? 1000000 / fps : 0;
+        log_printf("display: frame limit %d fps%s", fps, fps ? "" : " (none)");
+    }
     *(void **)&real_SetRes = hook_function((void *)GAME_SETRES_FN, my_SetRes, GAME_SETRES_PROLOGUE);
     *(void **)&real_MoveWindow = patch_import("USER32.dll", "MoveWindow", my_MoveWindow);
     *(void **)&real_MapWindowPoints = patch_import("USER32.dll", "MapWindowPoints", my_MapWindowPoints);

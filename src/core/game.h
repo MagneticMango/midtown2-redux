@@ -50,4 +50,12 @@
  * in the allocate function (0x5767A0): +4 base, +8 size (top), +0xC bytes used. */
 #define GAME_HEAP_ALLOCATOR_PTR 0x6B46A8
 
+/* State flags of the game's message loop (0x4A9110) and window procedure (0x4A88F0, which
+ * logs "gfxWindowProc: WM_ACTIVATEAPP ..."). Bit 2 is set on WM_ACTIVATEAPP(FALSE) and
+ * cleared on WM_ACTIVATEAPP(TRUE); while bit 2 or 8 is set and bit 0x10 is not, the loop
+ * blocks in GetMessage. Found from the hang stack (0x4A9144) and the decompiled functions.
+ * Bit 1 is set on WM_CLOSE. The meaning of bits 8 and 0x10 is not established. */
+#define GAME_PUMP_FLAGS_ADDR 0x683114
+#define GAME_PUMP_INACTIVE 0x2
+
 #endif

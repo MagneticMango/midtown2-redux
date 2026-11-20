@@ -43,6 +43,6 @@ typedef struct mm2_module {
 LONG telemetry_frames(void);
 DWORD telemetry_render_thread(void);
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap;
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus;
 
 #endif
