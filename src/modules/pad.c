@@ -24,6 +24,7 @@
 #define COBJMACROS
 #define DIRECTINPUT_VERSION 0x0700
 #include "../core/mm2fix.h"
+#include "../core/game.h"
 #include <dinput.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -40,6 +41,27 @@ typedef struct {
     xi_gamepad pad;
 } xi_state;
 static DWORD (WINAPI *xi_get_state)(DWORD, xi_state *);
+
+/* All connected pads count as one: buttons are OR-ed, each stick and trigger takes the
+ * pad that pushes it furthest. Returns how many pads are connected. */
+static int read_pads(xi_gamepad *out)
+{
+    DWORD i;
+    int n = 0;
+    memset(out, 0, sizeof(*out));
+    for (i = 0; i < 4; i++) {
+        xi_state st;
+        if (xi_get_state(i, &st) != ERROR_SUCCESS) continue;
+        n++;
+        out->buttons |= st.pad.buttons;
+        if (st.pad.lt > out->lt) out->lt = st.pad.lt;
+        if (st.pad.rt > out->rt) out->rt = st.pad.rt;
+#define FURTHER(f) if ((st.pad.f < 0 ? -(int)st.pad.f : st.pad.f) > (out->f < 0 ? -(int)out->f : out->f)) out->f = st.pad.f
+        FURTHER(lx); FURTHER(ly); FURTHER(rx); FURTHER(ry);
+#undef FURTHER
+    }
+    return n;
+}
 
 /* ---- the mapping ---- */
 typedef struct { LONG lo, hi; } axis_range;
@@ -98,36 +120,35 @@ static HRESULT WINAPI my_GetDeviceState(IDirectInputDeviceA *dev, DWORD size, vo
 {
     HRESULT hr = real_GetDeviceState(dev, size, data);
     xi_state st;
-    DWORD i;
+    int n;
     /* Keyboard and mouse devices can share this vtable; only joystick states have these
      * sizes (the game uses the short form, DIJOYSTATE, which is the start of the long one). */
     if ((size != sizeof(DIJOYSTATE) && size != sizeof(DIJOYSTATE2)) || !data || !xi_get_state) return hr;
-    for (i = 0; i < 4; i++) {
-        if (xi_get_state(i, &st) == ERROR_SUCCESS) {
-            DIJOYSTATE2 full;
-            pad_map(&st.pad, &g_cfg, &full);
-            if (g_raw_test) {
-                /* test hook ([pad] RawTest=1): "mm2fix.padraw" holds X Z R as numbers from -1 to 1 */
-                char path[MAX_PATH], buf[64] = { 0 };
-                HANDLE f;
-                DWORD n;
-                snprintf(path, sizeof(path), "%smm2fix.padraw", game_dir());
-                f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
-                if (f != INVALID_HANDLE_VALUE) {
-                    float x, z, r;
-                    ReadFile(f, buf, sizeof(buf) - 1, &n, NULL);
-                    CloseHandle(f);
-                    if (sscanf(buf, "%f %f %f", &x, &z, &r) == 3) {
-                        full.lX = (LONG)((g_cfg.x.lo + g_cfg.x.hi) / 2.0 + x * (g_cfg.x.hi - g_cfg.x.lo) / 2.0);
-                        full.lZ = (LONG)((g_cfg.z.lo + g_cfg.z.hi) / 2.0 + z * (g_cfg.z.hi - g_cfg.z.lo) / 2.0);
-                        full.lRz = (LONG)((g_cfg.rz.lo + g_cfg.rz.hi) / 2.0 + r * (g_cfg.rz.hi - g_cfg.rz.lo) / 2.0);
-                    }
+    n = read_pads(&st.pad);
+    if (n > 0) {
+        DIJOYSTATE2 full;
+        pad_map(&st.pad, &g_cfg, &full);
+        if (g_raw_test) {
+            /* test hook ([pad] RawTest=1): "mm2fix.padraw" holds X Z R as numbers from -1 to 1 */
+            char path[MAX_PATH], buf[64] = { 0 };
+            HANDLE f;
+            DWORD n;
+            snprintf(path, sizeof(path), "%smm2fix.padraw", game_dir());
+            f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+            if (f != INVALID_HANDLE_VALUE) {
+                float x, z, r;
+                ReadFile(f, buf, sizeof(buf) - 1, &n, NULL);
+                CloseHandle(f);
+                if (sscanf(buf, "%f %f %f", &x, &z, &r) == 3) {
+                    full.lX = (LONG)((g_cfg.x.lo + g_cfg.x.hi) / 2.0 + x * (g_cfg.x.hi - g_cfg.x.lo) / 2.0);
+                    full.lZ = (LONG)((g_cfg.z.lo + g_cfg.z.hi) / 2.0 + z * (g_cfg.z.hi - g_cfg.z.lo) / 2.0);
+                    full.lRz = (LONG)((g_cfg.rz.lo + g_cfg.rz.hi) / 2.0 + r * (g_cfg.rz.hi - g_cfg.rz.lo) / 2.0);
                 }
             }
-            memcpy(data, &full, size);
-            if (g_announced != (int)i) { g_announced = (int)i; log_printf("pad: using XInput pad %lu", (unsigned long)i); }
-            return DI_OK;
         }
+        memcpy(data, &full, size);
+        if (g_announced != n) { g_announced = n; log_printf("pad: %d XInput pad(s) connected", n); }
+        return DI_OK;
     }
     if (g_announced != -2) { g_announced = -2; log_printf("pad: no XInput pad connected, DirectInput state passed through"); }
     return hr;
@@ -186,6 +207,104 @@ static HRESULT WINAPI my_DirectInputCreateA(HINSTANCE inst, DWORD version, IDire
     return hr;
 }
 
+/* ---- menus with the pad ----
+ * Front-end menus are mouse menus: the left stick moves the pointer, A clicks, the d-pad
+ * sends arrow keys (lists), B sends Escape. In a race Start sends Escape (the in-race
+ * menu), the d-pad sends arrow keys and A sends Enter, which is how that menu is used
+ * from the keyboard. Input is injected with SendInput, the same path as a real mouse
+ * and keyboard. */
+static int g_in_menu = 1, g_menu_pad, g_pointer_speed;
+static void (__cdecl *real_BeginPhase)(char);
+
+static void __cdecl my_BeginPhase(char is_menu)
+{
+    g_in_menu = is_menu != 0;
+    real_BeginPhase(is_menu);
+}
+
+static void tap_key(WORD scan, int extended)
+{
+    INPUT in;
+    memset(&in, 0, sizeof(in));
+    in.type = INPUT_KEYBOARD;
+    in.ki.wScan = scan;
+    in.ki.dwFlags = KEYEVENTF_SCANCODE | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
+    SendInput(1, &in, sizeof(in));
+    Sleep(50);
+    in.ki.dwFlags |= KEYEVENTF_KEYUP;
+    SendInput(1, &in, sizeof(in));
+}
+
+static void mouse_event_now(DWORD flags, LONG dx, LONG dy)
+{
+    INPUT in;
+    memset(&in, 0, sizeof(in));
+    in.type = INPUT_MOUSE;
+    in.mi.dwFlags = flags;
+    in.mi.dx = dx;
+    in.mi.dy = dy;
+    SendInput(1, &in, sizeof(in));
+}
+
+static DWORD WINAPI menu_thread(void *unused)
+{
+    WORD prev = 0;
+    double carry_x = 0, carry_y = 0;
+    (void)unused;
+    for (;;) {
+        xi_state st;
+        HWND hwnd = *(HWND *)GAME_HWND_ADDR;
+        WORD b, pressed, released;
+        int found;
+        Sleep(8);
+        found = read_pads(&st.pad) > 0;
+        if (!found || !hwnd || GetForegroundWindow() != hwnd) { prev = 0; continue; }
+        b = st.pad.buttons;
+        pressed = b & ~prev;
+        released = prev & ~b;
+        prev = b;
+        if (pressed & 0x0001) tap_key(0x48, 1); /* d-pad: arrow keys */
+        if (pressed & 0x0002) tap_key(0x50, 1);
+        if (pressed & 0x0004) tap_key(0x4B, 1);
+        if (pressed & 0x0008) tap_key(0x4D, 1);
+        if (g_in_menu) {
+            RECT rc = { 0, 0, 640, 480 };
+            double fx = st.pad.lx / 32767.0, fy = -st.pad.ly / 32767.0, dz = 0.25, scale = 1.0;
+            if (GetClientRect(hwnd, &rc) && rc.bottom > 0) scale = rc.bottom / 480.0;
+            fx = fx > dz ? (fx - dz) / (1 - dz) : fx < -dz ? (fx + dz) / (1 - dz) : 0;
+            fy = fy > dz ? (fy - dz) / (1 - dz) : fy < -dz ? (fy + dz) / (1 - dz) : 0;
+            /* slow near the centre for small buttons, fast at full tilt */
+            carry_x += fx * (fx < 0 ? -fx : fx) * g_pointer_speed * scale * 0.008;
+            carry_y += fy * (fy < 0 ? -fy : fy) * g_pointer_speed * scale * 0.008;
+            if ((LONG)carry_x || (LONG)carry_y) {
+                /* Move the pointer itself and tell the window: relative SendInput moves
+                 * were not picked up under Wine/gamescope. */
+                POINT pt, cl;
+                GetCursorPos(&pt);
+                cl = pt;
+                ScreenToClient(hwnd, &cl);
+                cl.x += (LONG)carry_x;
+                cl.y += (LONG)carry_y;
+                if (cl.x < 0) cl.x = 0; else if (cl.x >= rc.right) cl.x = rc.right - 1;
+                if (cl.y < 0) cl.y = 0; else if (cl.y >= rc.bottom) cl.y = rc.bottom - 1;
+                pt = cl;
+                ClientToScreen(hwnd, &pt);
+                SetCursorPos(pt.x, pt.y);
+                PostMessageA(hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(cl.x, cl.y));
+                carry_x -= (LONG)carry_x;
+                carry_y -= (LONG)carry_y;
+            }
+            if (pressed & 0x1000) mouse_event_now(MOUSEEVENTF_LEFTDOWN, 0, 0);  /* A: click */
+            if (released & 0x1000) mouse_event_now(MOUSEEVENTF_LEFTUP, 0, 0);
+            if (pressed & 0x2000) tap_key(0x01, 0);                              /* B: Escape */
+        } else {
+            if (pressed & 0x0010) tap_key(0x01, 0); /* Start: the in-race menu */
+            if (pressed & 0x1000) tap_key(0x1C, 0); /* A: Enter, picks the highlighted entry */
+        }
+    }
+    return 0;
+}
+
 static void init(void)
 {
     static const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" };
@@ -202,6 +321,17 @@ static void init(void)
         }
     }
     if (!xi_get_state) { log_printf("pad: no XInput library found, module idle"); return; }
+    g_menu_pad = cfg_int("pad", "Menus", 1);
+    g_pointer_speed = cfg_int("pad", "PointerSpeed", 900); /* menu pixels per second at full tilt */
+    if (g_menu_pad) {
+        static const BYTE expect[GAME_BEGINPHASE_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x6A, 0xFF };
+        if (memcmp((void *)GAME_BEGINPHASE_FN, expect, sizeof(expect)) == 0) {
+            *(void **)&real_BeginPhase = hook_function((void *)GAME_BEGINPHASE_FN, my_BeginPhase, GAME_BEGINPHASE_PROLOGUE);
+            CloseHandle(CreateThread(NULL, 0, menu_thread, NULL, 0, NULL));
+        } else {
+            log_printf("pad: unexpected code at BeginPhase, menus with the pad are off");
+        }
+    }
     *(void **)&real_DirectInputCreateA = patch_import("DINPUT.dll", "DirectInputCreateA", my_DirectInputCreateA);
     if (!real_DirectInputCreateA) log_printf("pad: DirectInputCreateA import not found");
 }

@@ -298,6 +298,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    **Windows is untested**: `install.bat`, the launcher, every module and the frame
    limiter (which now asks for 1 ms timer steps) have never run there.
 
+32. **Menus with the pad** (module `pad`, `[pad] Menus`, reproduced under Wine/gamescope
+   with the virtual pad; the owner's real pad via remote desktop drove the game the same day,
+   reported: "now that it doesn't crash").
+   - The module hooks BeginPhase (`0x401AA0`) to know whether the front-end or a race is
+     up. Front-end: left stick moves the pointer (`SetCursorPos` plus a `WM_MOUSEMOVE`;
+     relative `SendInput` moves were not picked up), A clicks, d-pad sends arrow keys, B
+     Escape. Race: Start sends Escape (opens the in-race menu), d-pad arrow keys, A Enter.
+   - Checked: stick moved the pointer, A on Quick Race and Go Drive entered free roam,
+     Start opened the menu, d-pad moved the highlight, A on Resume Driving resumed. A
+     while driving stays the handbrake with no side effect seen.
+   - All connected XInput pads are merged into one.
+   - Found on the way: the `hud` module moved the pause menu's labels (also `BltFast`
+     copies). It now leaves copies that lie wholly in the middle of the screen alone.
+   - Not done: the pointer does not move in the game's own fullscreen mode if that reads
+     the mouse through DirectInput (untested); B does not close the in-race menu.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

@@ -26,3 +26,5 @@ Remove
 Game pad
   Options > Control > Joystick, then Customize Controls: click Throttle and pull the
   right trigger, click Brakes and pull the left trigger.
+  Menus: left stick moves the pointer, A clicks. In a race Start opens the menu, the
+  d-pad moves through it and A picks the entry.

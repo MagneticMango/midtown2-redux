@@ -64,4 +64,10 @@
 #define GAME_LOADSCREEN_SCALE_CALL 0x401C75
 #define GAME_IMAGE_SCALE_FN 0x4AEDC0
 
+/* BeginPhase(char is_menu): sets up either the front-end menus (1) or a race (0). Named
+ * from its log line "Start of BeginPhase". Starts with push ebp; mov ebp,esp; push -1
+ * (5 bytes: 55 8B EC 6A FF). */
+#define GAME_BEGINPHASE_FN 0x401AA0
+#define GAME_BEGINPHASE_PROLOGUE 5
+
 #endif

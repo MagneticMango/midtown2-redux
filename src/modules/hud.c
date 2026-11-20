@@ -48,7 +48,11 @@ static HRESULT WINAPI my_BltFast(IDirectDrawSurface7 *dst, DWORD x, DWORD y, IDi
             g_logged++;
             log_printf("hud: BltFast %dx%d at %lu,%lu flags=%lx on %dx%d", w, h, (unsigned long)x, (unsigned long)y, (unsigned long)flags, fw, fh);
         }
-        if (g_enabled_scale && fh > 480 && w > 0 && h > 0 && w < fw && h < fh) {
+        /* HUD pieces sit along the screen edges. Copies wholly inside the middle of the
+         * screen are the pause menu's labels (and messages): leave those where the game
+         * puts them, its click areas depend on it. */
+        int central = (int)x >= fw / 5 && (int)x + w <= fw * 4 / 5 && (int)y >= fh / 10 && (int)y + h <= fh * 9 / 10;
+        if (g_enabled_scale && !central && fh > 480 && w > 0 && h > 0 && w < fw && h < fh) {
             double s = fh / 480.0 * g_percent / 100.0;
             if (s < 1.0) s = 1.0; /* never smaller than the game draws it */
             RECT dr;
