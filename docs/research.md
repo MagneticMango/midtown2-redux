@@ -155,6 +155,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    Restart Race about 25 seconds later. The menu was exercised; the driving time was
    roughly a third shorter than 30 minutes. From soak 4 on the driver closes the menu
    with its Resume Driving button.
+    **Soak 4: 30 minutes without a crash** in the configuration the owner plays: free
+   roam (cruise) in San Francisco, every graphics option and all three densities at
+   maximum, 1280x960 through the `display` module, sound on (`-nomusic`), 60 fps cap,
+   lane-following driver, in-race menu opened and closed 19 times. 15.9 km, 30 unsticks,
+   2 restarts, no exceptions, heap flat at 17.7 MB, process memory flat at 256 MB.
+   About 69 % of the time within 6 m of the lane centre.
 12. **Two uncapped game instances disturb the desktop stream.** The project owner's
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now

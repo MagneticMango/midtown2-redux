@@ -165,6 +165,8 @@ stay under `work/`.
 - The headline bug is a crash after minutes of driving, not a start-up failure. Reaching the
   menu or the start of a race proves nothing about stability; only a long unattended in-race
   run does. The plan for chasing it is in `docs/research.md`.
+- Keep tests short: a few minutes aimed at one question. Four 30-minute soaks (see
+  research) showed no crash; run another long one only for a concrete reason and say why.
 - Reproduce first. For each problem: a named run that shows it, then the fix, then the same
   run showing it gone. Record the result in `docs/research.md` and move the item from
   "reported" to "reproduced".
