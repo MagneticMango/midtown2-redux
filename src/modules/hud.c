@@ -3,7 +3,7 @@
  * The game copies its HUD (digits, damage meter, map frame) onto the finished frame as
  * bitmaps of fixed pixel size through DirectDraw, so at 1080p and above they shrink to a
  * corner. This module intercepts those copies to the render surface and enlarges them by
- * (frame height / 480), keeping each one attached to the screen edge or centre it was
+ * (frame height / 480) x [hud] SizePercent, keeping each one attached to the screen edge or centre it was
  * placed against. Off by default until it has been checked on every HUD element.
  * [hud] Log=1 lists the copies of one frame when "mm2fix.trace" is requested. */
 #define COBJMACROS
@@ -16,7 +16,7 @@
 static HRESULT (WINAPI *real_Blt)(IDirectDrawSurface7 *, RECT *, IDirectDrawSurface7 *, RECT *, DWORD, DDBLTFX *);
 static HRESULT (WINAPI *real_BltFast)(IDirectDrawSurface7 *, DWORD, DWORD, IDirectDrawSurface7 *, RECT *, DWORD);
 static IDirectDrawSurface7 *g_hooked;
-static int g_log, g_logged, g_enabled_scale;
+static int g_log, g_logged, g_enabled_scale, g_percent;
 
 static int frame_size(IDirectDrawSurface7 *s, int *w, int *h)
 {
@@ -49,7 +49,8 @@ static HRESULT WINAPI my_BltFast(IDirectDrawSurface7 *dst, DWORD x, DWORD y, IDi
             log_printf("hud: BltFast %dx%d at %lu,%lu flags=%lx on %dx%d", w, h, (unsigned long)x, (unsigned long)y, (unsigned long)flags, fw, fh);
         }
         if (g_enabled_scale && fh > 480 && w > 0 && h > 0 && w < fw && h < fh) {
-            double s = fh / 480.0;
+            double s = fh / 480.0 * g_percent / 100.0;
+            if (s < 1.0) s = 1.0; /* never smaller than the game draws it */
             RECT dr;
             int nx, ny, nw, nh;
             DWORD bf = DDBLT_WAIT;
@@ -98,6 +99,11 @@ static void init(void)
     g_log = cfg_int("hud", "Log", 0);
     g_logged = 60;
     g_enabled_scale = cfg_int("hud", "Scale", 1);
+    /* 100 = as large, relative to the screen, as the HUD is at 640x480. The owner found
+     * that too big next to modern games; 60 is the default. */
+    g_percent = cfg_int("hud", "SizePercent", 60);
+    if (g_percent < 10) g_percent = 10;
+    if (g_percent > 300) g_percent = 300;
 }
 
 const mm2_module mod_hud = { "hud", 0, init, tick };
