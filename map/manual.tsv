@@ -36,3 +36,4 @@ addr	name	note
 00530860	mmJoystick::Poll	reads the DirectInput state (DIJOYSTATE, 80 bytes) and normalises each axis to -1..1
 005305c0	mmJoystick::SetRanges	sets axis ranges to -2000..2000; an axis is enabled only if SetProperty succeeds ("SetProperty(RANGE, Z-RotAxis) failed.")
 00516050	DMusicObject::InitPerformance	name from its error strings "DMusicObject::InitPerformance() ..."; CoCreateInstance of the performance, then Init, where Wine hangs
+00515f60	DMusicObject::Init	name from its error strings; InitPerformance, InitNotification, InitPort, InitLoader, then the loader directory "\\mm2\\shop\\aud\\dmusic" and ScanDirectory

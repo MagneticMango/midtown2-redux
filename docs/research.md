@@ -355,10 +355,16 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    a race loads in 2 seconds and runs at 60 fps, and ticking Play Music in Options >
    Audio no longer freezes; the wrapper logged one skipped unload each time.
    Whether Proton or a machine with MIDI devices hits the hang at all is untested.
-37. **The RIP version has no music to play**: with the hang out of the way the game logs
-   "DMusicObject::ScanDirectory no files found". Where the retail game keeps its music
-   and whether the ISO has it is not looked at yet. The launcher's `-nomusic` under Wine
-   is therefore harmless and stays for now.
+37. **Music still does not play, for a different reason**: with the hang out of the way
+   the game logs "DMusicObject::ScanDirectory no files found". Its DirectMusic set-up
+   (`0x515F60`) points the DirectMusic loader at the hardcoded directory
+   `\mm2\shop\aud\dmusic` (a path on the drive's root, apparently from the developers'
+   machines), while the music (`aud/dmusic/*.sgt`, `*.dls`) is inside `mm2aud.ar`, where
+   DirectMusic's loader cannot look. No loose music files exist in any of the downloads.
+   Whether the retail game ever played this music on a normal install is unknown.
+   Hypothesis for a fix: unpack `aud/dmusic` from the player's own archive next to the
+   game and redirect that directory; whether Wine's DirectMusic then plays it is untested.
+   The launcher's `-nomusic` under Wine stays for now.
 
 ### Reported, not yet reproduced
 
