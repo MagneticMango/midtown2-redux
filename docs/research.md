@@ -299,7 +299,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    limiter (which now asks for 1 ms timer steps) have never run there.
 
 32. **Menus with the pad** (module `pad`, `[pad] Menus`, reproduced under Wine/gamescope
-   with the virtual pad; the owner's real pad via remote desktop drove the game the same day,
+   with the virtual pad; the owner's real pad, passed through a remote desktop stream, drove the game the same day,
    reported: "now that it doesn't crash").
    - The module hooks BeginPhase (`0x401AA0`) to know whether the front-end or a race is
      up. Front-end: left stick moves the pointer (`SetCursorPos` plus a `WM_MOUSEMOVE`;
@@ -315,7 +315,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      the mouse through DirectInput (untested); B does not close the in-race menu.
 
 33. **Pad follow-ups after the owner's first session with a real pad** (Xbox One S pad
-   through remote desktop, 2026-11-20):
+   through a remote desktop stream, 2026-11-20):
    - Reported: menus worked with the pad, driving no longer did. Cause (reproduced from
      the log): the game had opened my virtual test pad as its DirectInput joystick
      ("Controller (XBOX 360 For Windows)") and I removed that pad while the game ran.

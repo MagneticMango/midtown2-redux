@@ -4,12 +4,15 @@ A project to make Midtown Madness 2 (Angel Studios / Microsoft, 2000) playable a
 Linux with Wine or Proton, on the Steam Deck, and on Windows 10/11, with modern resolutions,
 high frame rates and modern controllers.
 
-The game is no longer sold. This repository contains **no game files**. It contains tools and,
-eventually, a patch that you apply to a copy of the game you obtained yourself.
+The game is no longer sold. This repository contains **no game files**. It contains tools and
+a patch that you apply to a copy of the game you obtained yourself.
 
-**Status: research phase.** Nothing here makes the game better yet. What exists is the analysis
-of the available downloads, a reproducible way to run the game under Wine, and a first list of
-what is broken. See [docs/research.md](docs/research.md).
+**Status: first playable milestone (0.1).** Under Wine 11 on Linux the game runs races and
+free roam at maximum detail, with a solid picture, sound effects, full window size, a scaled
+HUD and plug-and-play Xbox-style pads. Four unattended half-hour drives ended without a
+crash. Music does not play yet, and **nothing has been tested on Windows, Proton or the
+Steam Deck**. [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems;
+[docs/research.md](docs/research.md) has the evidence.
 
 ## Goals
 
@@ -24,59 +27,59 @@ In order of priority:
    distant idea, not a plan), and with it higher-resolution textures and reworked models.
    The original models, textures and maps are kept extractable as the reference for that.
 
-## What you will get
+## What you get
 
-- **A patch kit** for everyone: our own files plus an installer script that checks your copy
-  of the game by hash and applies the fixes. It contains nothing from the game.
-- **A ready-to-copy overlay zip** for personal use, built locally from the same sources. It
-  is never published.
-
-Neither exists yet.
+- **A patch kit**: our own files plus installers that check your copy of the game by hash
+  and add the fix next to it. It contains nothing from the game. Build it with
+  `scripts/package.sh` (output in `dist/`).
+- **A ready-to-copy overlay zip** for personal use is planned. It will never be published.
 
 ## Getting the game files
 
-Download the **RIP version** of Midtown Madness 2 from
-an abandonware site and put the zip in
-`source/MidtownMadness2/`:
+The game is no longer sold and circulates as abandonware. You need your own copy of the
+CD-less "RIP version" as a zip, placed here:
 
 ```
 source/MidtownMadness2/Midtown-Madness-2_Win_EN_RIP-Version.zip
 sha256 9c4f90737828061b34829e927390f87ecb96197c48e4a1326d49ed9966259b7c
 ```
 
-This is the only supported input. It carries game build 3393 (the "XP patch" version) without
-copy protection, which is the build all community fixes target. The ISO, NoCD, XP patch and
-"preinstalled" downloads from the same page are not needed; why is explained in
+This is the only supported input. It carries game build 3393 (the "XP patch" version),
+`midtown2.exe` sha256 `4f24cf2d1ee4f883fc005f875ca0226653a74a8cbef00a871cd1acf7d5174eb0`.
+Other editions are not supported; why is explained in
 [docs/research.md](docs/research.md#the-downloads).
 
-## Trying it now (Linux, Nix)
+## Installing the fix into your game
+
+Unpack the kit and run `install.sh <game folder>` (Linux) or `install.bat` (Windows,
+untested), then start the game through `mm2launch.exe`. Settings are in `mm2fix.ini`; the
+kit's `README.txt` explains them. Full window size and HUD scaling are off by default:
+set `Enabled=1` under `[display]` and `[hud]`.
+
+## Developing (Linux, Nix)
 
 ```sh
 nix develop
 scripts/unpack.sh                       # verifies the zip, unpacks to work/game
+scripts/build.sh                        # mm2fix.dll, mm2launch.exe (32-bit MinGW)
 scripts/run-wine.sh baseline -nomovie   # headless test run with screenshots
 ```
 
-Results land in `work/run/<name>/`. With plain Wine 11 and no fixes the game reaches its menu
-inside a Wine virtual desktop. Races have not been tested yet. Running on the real desktop
-(`MM2_HEADLESS=0`) is implemented but untried.
+Results land in `work/run/<name>/`. `CLAUDE.md` describes live sessions in gamescope,
+remote control, the unattended test driver and the virtual game pad.
 
-## What is known so far
+## What was found
 
-Reproduced on this project's test setup (Wine 11.0):
-
-- On a display that cannot switch modes (our headless test display) the game refuses to
-  start: "Your machine does not have a display adapter that meets the minimum
-  requirements". In a Wine virtual desktop it starts. Real desktops are untested here.
-- It misreads modern video memory sizes (logs a negative amount).
-- It caps its resolution list at 1600x1200.
-- After an unclean exit it leaves a lock file behind; the effect on the next start is not
-  yet isolated.
-
-Reported by the community and still to be reproduced here: crashes from a fixed 32 MB heap
-and other memory bugs, timers that freeze at high frame rates, poor performance on
-Windows 10/11 without a DirectDraw wrapper, sound device problems, widescreen needing
-third-party tools. The full list with sources is in [docs/research.md](docs/research.md).
+- See-through geometry came from a depth buffer smaller than the picture where the display
+  does not really switch modes. Fixed.
+- Race loading hung with sound on because of a Wine bug in unloading its MIDI driver.
+  Sidestepped.
+- Losing focus could freeze the game for good. Fixed.
+- The game picks its own sound device, which can be one nobody listens to. Fixed.
+- The game's analog throttle only works for its Joystick and Steering Wheel controller
+  types; the fix selects Joystick for pads and feeds it XInput values.
+- The fixed 32 MB heap never filled in our runs (at most 17.7 MB). Enlarged anyway.
+- The crash while driving that started the project was **not reproduced**.
 
 ## Approach
 
@@ -94,20 +97,15 @@ parts replaced piece by piece. That is a long road; stable play through Wine com
 
 ## Roadmap
 
-1. **Diagnose**: the game usually starts and then crashes after a while of driving, so this
-   step is built around automated long runs: scripted entry into a race, unattended driving,
-   a crash record per run, and switches to rule causes in or out. Alongside that, compare
-   renderer paths (Wine's Direct3D, dgVoodoo2, Vulkan-based translation) and test on Windows.
-2. **Stabilise**: fix start-up (display detection, lock file, memory checks) and the crashes
-   found in step 1. Verify on Proton, the Steam Deck and Windows.
-3. **Display**: arbitrary resolutions up to 4K, correct aspect ratio for HUD and menus,
-   borderless window, frame rate unlocked as far as the simulation tolerates.
-4. **Controllers**: Xbox pads with separate trigger axes, Steam Input, sensible defaults.
-5. **Package**: the patch kit with installers for Linux and Windows, and the personal
-   overlay zip.
-   Running through all steps: **map the executable** (functions, classes, data) so each fix
-   rests on understood code.
-6. **Stretch**: an alternate graphics mode next to the original look (better shadows,
+Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, the patch kit.
+
+Next:
+
+1. **Verify elsewhere**: Windows 10/11, Proton, the Steam Deck, Steam Input.
+2. **Music**, the occasional start stall, the remaining HUD items, 1440p and 4K.
+3. **Keep mapping the executable** (functions, classes, data) so each fix rests on
+   understood code.
+4. **Stretch**: an alternate graphics mode next to the original look (better shadows,
    real-time reflections, ambient occlusion), upgraded textures and models, a native Linux
    build.
 
@@ -115,13 +113,20 @@ parts replaced piece by piece. That is a long road; stable play through Wine com
 
 | Path | Contents |
 |---|---|
+| `src/` | mm2fix: core, one file per module, launcher |
+| `packaging/` | Installers, default `mm2fix.ini` and readme for the kit |
+| `scripts/` | Unpack, build, run, control, test-drive and packaging helpers |
+| `tools/` | Readers for the game's archives and road map, exe map builder |
+| `map/` | Our map of the exe: addresses and names, with how each is known |
 | `docs/research.md` | Findings, evidence, file hashes, open questions |
-| `scripts/` | Unpack and run helpers |
+| `CHANGELOG.md` | Fixes, features and known problems per milestone |
 | `flake.nix` | Development shell with all tools |
 | `CLAUDE.md` | Working rules for AI coding agents |
-| `source/`, `work/` | Your downloads and everything derived from them. Git-ignored |
+| `source/`, `work/` | Your game files and everything derived from them. Git-ignored |
 
 ## Legal
 
 Midtown Madness 2 is the property of its rights holders. This project distributes none of it
 and is not affiliated with Microsoft, Angel Studios or Rockstar.
+
+Our own code is under the MIT licence, see [LICENSE](LICENSE).
