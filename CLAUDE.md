@@ -111,6 +111,12 @@ Things that will trip you:
 - gamescope's `-r 60` only caps the game's own fullscreen mode. With the display module
   the cap is `[display] MaxFps` (default: refresh rate). Setting it to 0 is an uncapped
   run: say so first.
+- Game pad tests: `uv run --no-project scripts/vpad.py serve work/vpad.fifo &` makes a
+  virtual Xbox pad (system-wide: `echo quit > work/vpad.fifo` when done), `MM2_PROFILE=pad`
+  has the bindings, `soak.py --pad work/vpad.fifo` drives through it. `[pad] RawTest=1`
+  lets a test set raw axis values through `mm2fix.padraw` in the game folder.
+- At the San Francisco cruise spawn a bus hits the car about 8 s in, and reversing from
+  there strands it on a verge. Do not read either as a response to input.
 - **One game instance at a time, frame-capped.** Two uncapped instances coincided with the
   owner's remote desktop stream dropping (same GPU encodes the stream). gamescope runs default to
   `-r 60`; uncap only for a deliberate frame-rate test and say so first.

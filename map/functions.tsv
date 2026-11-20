@@ -5243,11 +5243,11 @@ addr	size	name	provenance	note
 00530330	124			
 005303b0	256			
 005304b0	260			
-005305c0	422			
+005305c0	422	mmJoystick::SetRanges	manual	sets axis ranges to -2000..2000; an axis is enabled only if SetProperty succeeds (\"SetProperty(RANGE, Z-RotAxis) failed.\")
 00530770	153			
 00530810	77			
-00530860	258			
-00530970	211			
+00530860	258	mmJoystick::Poll	manual	reads the DirectInput state (DIJOYSTATE, 80 bytes) and normalises each axis to -1..1
+00530970	211	mmJoystick::GetAxis	manual	thiscall (kind): 0xa X, 0xb Y, 0xc Z (negated), 0xe R, 0x11-0x14 half axes of X and Y; class name is a guess (neighbour of mmJoyMan::EnumDevices)
 00530a70	36			
 00530aa0	144			
 00530b30	113			

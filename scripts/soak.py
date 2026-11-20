@@ -37,6 +37,7 @@ ap.add_argument("menu_every", type=float, nargs="?", default=0,
 ap.add_argument("--roads", help="road map json from tools/bai.py: follow lanes instead of steering at random")
 ap.add_argument("--scale", type=float, default=1,
                 help="window width / 640: the in-race menu grows with the resolution (2 for 1280x960)")
+ap.add_argument("--pad", help="fifo of a running scripts/vpad.py: drive with the pad's stick and triggers instead of keys")
 ap.add_argument("--speed", type=float, default=16, help="cruising speed on straights, m/s")
 args = ap.parse_args()
 name, minutes, menu_every = args.name, args.minutes, args.menu_every
@@ -96,9 +97,30 @@ def hold(key, down):
         xdo("keyup", key)
 
 
+pad_last = {}
+
+
+def pad(kind, name, value):
+    """Send one value to the virtual pad, only when it changes."""
+    if pad_last.get(name) != value:
+        pad_last[name] = value
+        with open(args.pad, "w") as f:
+            f.write(f"{kind} {name} {value}\n")
+
+
 def release_all():
+    if args.pad:
+        pad("abs", "X", 0)
+        pad("abs", "RZ", 0)
+        pad("abs", "Z", 0)
     held.clear()
     xdo("keyup", "Up", "keyup", "Down", "keyup", "Left", "keyup", "Right")
+
+
+def go():
+    """Accelerate: hold the Up key. With a pad the follower sets the trigger itself."""
+    if not args.pad:
+        hold("Up", True)
 
 
 class Lane:
@@ -221,7 +243,7 @@ def main():
     next_pid_check = 0
     result = None
     log(f"soak start, {minutes:g} min" + (f", following {len(roads.lanes)} lanes" if roads else ""))
-    hold("Up", True)
+    go()
     try:
         while True:
             time.sleep(period)
@@ -268,7 +290,7 @@ def main():
                 # A second Escape does not close the menu; its Resume Driving button does.
                 ctl("click", str(round(415 * args.scale)), str(round(413 * args.scale)))
                 time.sleep(1.0)
-                hold("Up", True)
+                go()
                 slow_since = None
                 last_moved = max(last_moved, time.time() - 10)
                 continue
@@ -279,7 +301,7 @@ def main():
                 ctl("shot", f"soak-restart-{restarts}")
                 ctl("click", str(round(319 * args.scale)), str(round(116 * args.scale)))
                 time.sleep(8)
-                hold("Up", True)
+                go()
                 last_moved, slow_since = time.time(), None
                 if roads:
                     roads.cur = None
@@ -289,11 +311,15 @@ def main():
                 unsticks += 1
                 side = ("Left" if target_side > 0 else "Right") if roads else random.choice(["Left", "Right"])
                 release_all()
-                hold("Down", True)
-                hold(side, True)
+                if args.pad:
+                    pad("abs", "X", -20000 if side == "Left" else 20000)
+                    pad("abs", "Z", 255)
+                else:
+                    hold("Down", True)
+                    hold(side, True)
                 time.sleep(2.2)
                 release_all()
-                hold("Up", True)
+                go()
                 time.sleep(1.0)
                 slow_since = None
             elif roads and cur and cur[4]:
@@ -307,23 +333,33 @@ def main():
                 tx, tz = target[0] - pos[0], target[1] - pos[1]
                 target_side = tx * rx + tz * rz           # > 0: target is to the right
                 err = math.atan2(target_side, tx * fx + tz * fz)
-                # Keys are all or nothing: full lock for a big error, short taps for a small one.
-                key = "Right" if err > 0 else "Left"
-                hold("Left" if key == "Right" else "Right", False)
-                duty = min(1.0, abs(err) / math.radians(14))
-                if abs(err) < math.radians(2):
-                    hold(key, False)
-                elif duty >= 1.0:
-                    hold(key, True)
-                else:
-                    hold(key, True)
-                    time.sleep(duty * period)
-                    hold(key, False)
                 want = args.speed
                 if turn > math.radians(25) or abs(err) > math.radians(30):
                     want = 7.0
-                hold("Up", speed < want)
-                hold("Down", speed > want + 4 and speed > 6)
+                if args.pad:
+                    # Analog: stick in proportion to the error, trigger in proportion to
+                    # the speed still missing, left trigger when well over.
+                    pad("abs", "X", int(max(-1.0, min(1.0, err / math.radians(30))) * 32767) // 512 * 512)
+                    pad("abs", "RZ", int(max(0.0, min(1.0, (want - speed) / 6.0)) * 255) // 8 * 8)
+                    pad("abs", "Z", 200 if speed > want + 4 and speed > 6 else 0)
+                    continue_keys = False
+                else:
+                    continue_keys = True
+                # Keys are all or nothing: full lock for a big error, short taps for a small one.
+                if continue_keys:
+                    key = "Right" if err > 0 else "Left"
+                    hold("Left" if key == "Right" else "Right", False)
+                    duty = min(1.0, abs(err) / math.radians(14))
+                    if abs(err) < math.radians(2):
+                        hold(key, False)
+                    elif duty >= 1.0:
+                        hold(key, True)
+                    else:
+                        hold(key, True)
+                        time.sleep(duty * period)
+                        hold(key, False)
+                    hold("Up", speed < want)
+                    hold("Down", speed > want + 4 and speed > 6)
             elif not roads and random.random() < 0.08:
                 side = random.choice(["Left", "Right"])
                 xdo("keydown", side)

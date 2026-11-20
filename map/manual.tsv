@@ -32,3 +32,6 @@ addr	name	note
 004a88f0	gfxWindowProc	name from its log strings "gfxWindowProc: WM_CLOSE received", "... WM_ACTIVATEAPP ..."; sets and clears the pause flag
 00683114	gfx_pump_flags	data: bit 2 = not the active application, bit 1 = close requested
 004aedc0	gfxImage::Scale	thiscall (image, width, height); BeginPhase uses it to resize the loading picture. Class name is a guess from neighbouring gfx image code
+00530970	mmJoystick::GetAxis	thiscall (kind): 0xa X, 0xb Y, 0xc Z (negated), 0xe R, 0x11-0x14 half axes of X and Y; class name is a guess (neighbour of mmJoyMan::EnumDevices)
+00530860	mmJoystick::Poll	reads the DirectInput state (DIJOYSTATE, 80 bytes) and normalises each axis to -1..1
+005305c0	mmJoystick::SetRanges	sets axis ranges to -2000..2000; an axis is enabled only if SetProperty succeeds ("SetProperty(RANGE, Z-RotAxis) failed.")

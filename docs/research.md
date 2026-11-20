@@ -249,6 +249,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    height as at 4:3, so the view gains width), the in-race menu is centred. The loading
    picture is stretched to 16:9. HUD elements keep their pixel size and get small.
 
+29. **Game pads: analog steering, throttle and brake work through our `pad` module**
+   (reproduced 2026-11-20 under Wine 11 with a virtual Xbox 360 pad made through uinput,
+   `scripts/vpad.py`; a real pad, Steam Input and Windows are untested).
+   - Without the module: Wine presents the pad to DirectInput as "Controller (XBOX 360
+     For Windows)" with 5 axes, both triggers on one axis. In the binding screen the two
+     triggers collide ("Duplicate key or button").
+   - The game reads the joystick with `GetDeviceState` and the short `DIJOYSTATE` (80
+     bytes), axes X, Y, Z and Rz only, ranges -2000..2000. It enables Z and Rz only when
+     `SetProperty(RANGE)` succeeds (`0x5305C0`); the pad has no Rz, so the module answers
+     that call itself.
+   - The module reads XInput and replaces the state: left stick on X/Y, right trigger on
+     Z (centre down to the bottom), left trigger on Rz (centre up to the top), d-pad on
+     the POV, buttons 1 A, 2 B, 3 X, 4 Y, 5 LB, 6 RB, 7 Back, 8 Start.
+   - The game uses a bound axis from its centre outward (`0x530970`: Z is negated, R is
+     not; `0x52D610` clamps to 0..1). **A throttle axis is honoured only for the
+     controller types Joystick and Steering Wheel, not Game Pad** (`0x52D610`, the
+     branch on the controller type). With Game Pad selected the right trigger did
+     nothing in any mapping; with Joystick: full trigger 21.9 m/s after 4 s, 40 % 7.4
+     m/s, stick half left/right about 43 degrees of turn in 2 s each way, nothing
+     pressed: no movement.
+   - Set-up in the game: Options > Control > Joystick, then Customize Controls: Throttle
+     = right trigger, Brakes = left trigger. Saved as `work/profiles/pad`.
+   - Acceptance: 3 minutes of lane following driven only through the pad's stick and
+     triggers: 1.2 km, 6 unsticks, 1 restart, no exceptions.
+   Two traps found while testing: with Auto Reverse on, holding the brake at standstill
+   reverses, and the verge behind the San Francisco cruise spawn point traps the car; a
+   bus rams the car at that spawn point about 8 seconds after the start.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
