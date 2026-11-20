@@ -13,6 +13,7 @@ layout(push_constant) uniform Draw {
     vec4 diffuse;
     vec4 ambient_ref;    // material ambient, w = alpha reference
     vec4 emissive_flags; // material emissive, w = flags
+    vec4 depth;          // x, y: the depth range this draw is mapped into
 } dr;
 layout(location = 0) in vec3 pos;
 layout(location = 1) in vec3 nrm;
@@ -30,6 +31,8 @@ void main()
 {
     int flags = int(dr.emissive_flags.w);
     gl_Position = fr.viewproj * (dr.world * vec4(pos, 1.0));
+    // depth 0..1 -> this draw's range (z is still multiplied by w here)
+    gl_Position.z = dr.depth.x * gl_Position.w + gl_Position.z * (dr.depth.y - dr.depth.x);
     vuv = uv;
     // w is the distance along the view direction (the projection's last column is 0 0 1 0)
     vfog = (flags & 8) != 0 ? clamp((fr.fogrange.y - gl_Position.w) / (fr.fogrange.y - fr.fogrange.x), 0.0, 1.0) : 1.0;

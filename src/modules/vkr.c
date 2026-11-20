@@ -7,8 +7,9 @@
  *     (src/vkr/vkr.h): vertices in one layout, triangles, world matrix, material, state;
  *   - at the end of the scene the frame is drawn by our Vulkan renderer into a child
  *     window lying over the game's picture.
- * The game's own 2D output (HUD, pause menu) is underneath that window and not visible in
- * this prototype. Toggle with F10 or by creating "mm2fix.vkr" in the game folder: off
+ * The game's own 2D output (HUD, pause menu, messages) still lands on its render surface.
+ * That surface is filled with a key colour instead of the 3D picture; when the game
+ * presents it, everything that is not the key colour is laid over our picture. Toggle with F10 or by creating "mm2fix.vkr" in the game folder: off
  * shows the game's own picture again.
  *
  * [vkr] Swallow=1 only drops the draw calls (no renderer): the measurement of what a
@@ -50,13 +51,22 @@ static uint32_t *f_idx; static uint32_t f_nidx, f_cap_idx;
 static vkr_draw *f_draws; static uint32_t f_ndraws, f_cap_draws;
 static vkr_frame f_frame;
 static int f_have_camera, f_have_lights;
+static int f_new_scene; /* the lists still hold the previous frame; cleared at the first draw of a scene */
+
+/* ---- the game's 2D layer, read back from its render surface ---- */
+#define KEY_ARGB 0xFFFF00FFu /* magenta: the render surface is filled with it where nothing 2D is drawn */
+#define BAND 16              /* rows examined and uploaded together */
+static uint8_t *g_ov; static int g_ov_w, g_ov_h;
+static LONGLONG st_overlay;
 
 /* ---- statistics, logged every few seconds ---- */
 static LARGE_INTEGER g_qpf;
 static LONGLONG st_capture, st_render;
+static LONGLONG mx_tex, mx_vb, mx_capture_frame, mx_overlay, mx_render, cur_capture; /* worst single cases, microseconds */
 static LONG st_frames, st_draws, st_skipped, st_tex_uploads, st_vb_copies, st_camera_changes, st_mismatch;
 static DWORD st_last_log;
 
+static float as_float(DWORD v) { float f; memcpy(&f, &v, 4); return f; } /* some render states hold floats */
 static LONGLONG now_us(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * 1000000 / g_qpf.QuadPart; }
 
 static HRESULT (WINAPI *real_BeginScene)(IDirect3DDevice7 *);
@@ -69,6 +79,9 @@ static HRESULT (WINAPI *real_MultiplyTransform)(IDirect3DDevice7 *, D3DTRANSFORM
 static HRESULT (WINAPI *real_SetMaterial)(IDirect3DDevice7 *, D3DMATERIAL7 *);
 static HRESULT (WINAPI *real_SetLight)(IDirect3DDevice7 *, DWORD, D3DLIGHT7 *);
 static HRESULT (WINAPI *real_LightEnable)(IDirect3DDevice7 *, DWORD, BOOL);
+static HRESULT (WINAPI *real_SetViewport)(IDirect3DDevice7 *, D3DVIEWPORT7 *);
+static D3DVIEWPORT7 s_viewport; static LONG st_viewports, st_zclears;
+static HRESULT (WINAPI *real_Clear)(IDirect3DDevice7 *, DWORD, D3DRECT *, DWORD, D3DCOLOR, D3DVALUE, DWORD);
 static HRESULT (WINAPI *real_Load)(IDirect3DDevice7 *, IDirectDrawSurface7 *, POINT *, IDirectDrawSurface7 *, RECT *, DWORD);
 static HRESULT (WINAPI *real_DrawPrimitive)(IDirect3DDevice7 *, D3DPRIMITIVETYPE, DWORD, void *, DWORD, DWORD);
 static HRESULT (WINAPI *real_DrawIndexedPrimitive)(IDirect3DDevice7 *, D3DPRIMITIVETYPE, DWORD, void *, DWORD, WORD *, DWORD, DWORD);
@@ -78,9 +91,15 @@ static HRESULT (WINAPI *real_DrawIndexedPrimitiveVB)(IDirect3DDevice7 *, D3DPRIM
 /* ---- caches of what the game keeps in Direct3D objects ----
  * Keyed by object address. The game pools and reuses these objects, so every way their
  * contents can change marks the entry stale (Lock, Blt, Load) and the last Release drops it. */
-typedef struct { void *key; uint32_t texture; int stale; } tex_entry;
+typedef struct {
+    void *key; uint32_t texture; int stale;
+    /* The pixels as the game last loaded them (from its system-memory copy, taken when it
+     * called Load), so that using the texture never means reading it back from video memory. */
+    BYTE *raw; DWORD raw_w, raw_h, raw_pitch, raw_cap; DDPIXELFORMAT raw_pf; int have_raw;
+    void *last_src;
+} tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
-#define NCACHE 4096 /* power of two */
+#define NCACHE 16384 /* power of two */
 static tex_entry g_texs[NCACHE];
 static vb_entry g_vbs[NCACHE];
 static int g_own_lock; /* our own read-only Lock must not mark anything stale */
@@ -111,24 +130,97 @@ static HRESULT (WINAPI *real_SurfLock)(IDirectDrawSurface7 *, RECT *, DDSURFACED
 static HRESULT (WINAPI *real_SurfBlt)(IDirectDrawSurface7 *, RECT *, IDirectDrawSurface7 *, RECT *, DWORD, DDBLTFX *);
 static HRESULT (WINAPI *real_SurfBltFast)(IDirectDrawSurface7 *, DWORD, DWORD, IDirectDrawSurface7 *, RECT *, DWORD);
 static ULONG (WINAPI *real_SurfRelease)(IDirectDrawSurface7 *);
+static HRESULT (WINAPI *real_SurfUnlock)(IDirectDrawSurface7 *, RECT *);
 static HRESULT (WINAPI *real_VbLock)(IDirect3DVertexBuffer7 *, DWORD, void **, DWORD *);
 static HRESULT (WINAPI *real_VbProcess)(IDirect3DVertexBuffer7 *, DWORD, DWORD, DWORD, IDirect3DVertexBuffer7 *, DWORD, IDirect3DDevice7 *, DWORD);
 static ULONG (WINAPI *real_VbRelease)(IDirect3DVertexBuffer7 *);
 
-static void tex_stale(void *surface) { tex_entry *e = tex_find(surface, 0); if (e) e->stale = 1; }
+static LONG st_slow_reads, st_same_src; static LONGLONG st_load_time;
+static LONG st_why[8]; /* Load outcomes: no source, offset, no description, source lock failed, size or rect differs, copied; slow reads of a texture never loaded / loaded */
+static LONG st_by_cause[5]; /* how textures we know were changed: Lock, Blt, BltFast, Load, Release */
+static void tex_stale_by(void *surface, int cause) { tex_entry *e = tex_find(surface, 0); if (e) { e->stale = 1; e->have_raw = 0; st_by_cause[cause]++; } }
+static void tex_stale(void *surface) { tex_stale_by(surface, 1); }
+
+/* Textures being written by the game right now: between its Lock and Unlock of a whole
+ * texture the pixels sit in plain memory. Copying them at Unlock costs next to nothing and
+ * spares us from ever reading the texture back from video memory (tens of milliseconds). */
+static struct { IDirectDrawSurface7 *s; const BYTE *pixels; DWORD w, h, pitch; DDPIXELFORMAT pf; } g_writing[8];
+static LONG st_written;
+
+static void keep_pixels(tex_entry *e, const BYTE *pixels, DWORD w, DWORD h, DWORD pitch, const DDPIXELFORMAT *pf)
+{
+    DWORD need = pitch * h;
+    if (need > e->raw_cap) { BYTE *q = realloc(e->raw, need); if (q) { e->raw = q; e->raw_cap = need; } }
+    e->stale = 1;
+    e->have_raw = 0;
+    if (need && need <= e->raw_cap) {
+        memcpy(e->raw, pixels, need);
+        e->raw_w = w; e->raw_h = h; e->raw_pitch = pitch; e->raw_pf = *pf;
+        e->have_raw = 1;
+    }
+}
 
 static HRESULT WINAPI my_SurfLock(IDirectDrawSurface7 *s, RECT *r, DDSURFACEDESC2 *sd, DWORD flags, HANDLE h)
-{ if (!g_own_lock) tex_stale(s); return real_SurfLock(s, r, sd, flags, h); }
+{
+    HRESULT hr = real_SurfLock(s, r, sd, flags, h);
+    if (g_own_lock || FAILED(hr) || (flags & DDLOCK_READONLY)) return hr;
+    if (sd && !r && sd->lpSurface && sd->lPitch > 0 && (sd->ddsCaps.dwCaps & DDSCAPS_TEXTURE) && !(sd->ddsCaps.dwCaps2 & DDSCAPS2_MIPMAPSUBLEVEL)) {
+        int i;
+        for (i = 0; i < 8 && g_writing[i].s && g_writing[i].s != s; i++) {}
+        if (i < 8) {
+            g_writing[i].s = s; g_writing[i].pixels = sd->lpSurface;
+            g_writing[i].w = sd->dwWidth; g_writing[i].h = sd->dwHeight; g_writing[i].pitch = (DWORD)sd->lPitch; g_writing[i].pf = sd->ddpfPixelFormat;
+            return hr;
+        }
+    }
+    tex_stale_by(s, 0); /* written in a way we do not follow: read it back when it is used */
+    return hr;
+}
+
+static HRESULT WINAPI my_SurfUnlock(IDirectDrawSurface7 *s, RECT *r)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        if (g_writing[i].s == s) {
+            tex_entry *e = tex_find(s, 1);
+            if (e) { keep_pixels(e, g_writing[i].pixels, g_writing[i].w, g_writing[i].h, g_writing[i].pitch, &g_writing[i].pf); st_written++; }
+            g_writing[i].s = NULL;
+            break;
+        }
+    }
+    return real_SurfUnlock(s, r);
+}
+static int present_frame(IDirectDrawSurface7 *rend);
 static HRESULT WINAPI my_SurfBlt(IDirectDrawSurface7 *s, RECT *dr, IDirectDrawSurface7 *src, RECT *sr, DWORD flags, DDBLTFX *fx)
-{ tex_stale(s); return real_SurfBlt(s, dr, src, sr, flags, fx); }
+{
+    IDirectDrawSurface7 *rend = *(IDirectDrawSurface7 **)GAME_LPDSREND_ADDR;
+    /* The game presents a frame by copying its render surface to the window. That is the
+     * moment its 2D drawing is complete: draw our frame with it on top, and skip the copy. */
+    if (src && src == rend && s != rend && present_frame(rend)) return DD_OK;
+    {
+        static int said;
+        if (said < 4 && tex_find(s, 0)) {
+            DDSURFACEDESC2 a, b;
+            memset(&a, 0, sizeof(a)); a.dwSize = sizeof(a); memset(&b, 0, sizeof(b)); b.dwSize = sizeof(b);
+            IDirectDrawSurface7_GetSurfaceDesc(s, &a);
+            if (src) IDirectDrawSurface7_GetSurfaceDesc(src, &b);
+            said++;
+            log_printf("vkr: game blits to texture %p (%lux%lu caps %lx) from %p (%lux%lu caps %lx), flags %lx, rects %s/%s", (void *)s, a.dwWidth, a.dwHeight,
+                       a.ddsCaps.dwCaps, (void *)src, b.dwWidth, b.dwHeight, b.ddsCaps.dwCaps, flags, dr ? "part" : "whole", sr ? "part" : "whole");
+        }
+    }
+    tex_stale(s);
+    return real_SurfBlt(s, dr, src, sr, flags, fx);
+}
 static HRESULT WINAPI my_SurfBltFast(IDirectDrawSurface7 *s, DWORD x, DWORD y, IDirectDrawSurface7 *src, RECT *sr, DWORD flags)
-{ tex_stale(s); return real_SurfBltFast(s, x, y, src, sr, flags); }
+{ tex_stale_by(s, 2); return real_SurfBltFast(s, x, y, src, sr, flags); }
 static ULONG WINAPI my_SurfRelease(IDirectDrawSurface7 *s)
 {
     ULONG left = real_SurfRelease(s);
     if (left == 0) { /* the address may be reused: forget what we know (the entry stays as a stale slot) */
         tex_entry *e = tex_find(s, 0);
-        if (e) e->stale = 1;
+        tex_stale_by(s, 4);
+        if (e) { free(e->raw); e->raw = NULL; e->raw_cap = 0; e->last_src = NULL; }
     }
     return left;
 }
@@ -157,6 +249,7 @@ static void hook_surface_vtable(IDirectDrawSurface7 *s)
     HOOK(Blt, my_SurfBlt, real_SurfBlt)
     HOOK(BltFast, my_SurfBltFast, real_SurfBltFast)
     HOOK(Release, my_SurfRelease, real_SurfRelease)
+    HOOK(Unlock, my_SurfUnlock, real_SurfUnlock)
 #undef HOOK
 }
 
@@ -177,56 +270,126 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 }
 
 /* The texture's top level as 8-bit r, g, b, a, handed to the renderer. */
+/* Pixels in a DirectDraw RGB format -> 8-bit r, g, b, a, handed to the renderer. */
+static void upload_pixels(tex_entry *e, const BYTE *pixels, DWORD pitch, DWORD w, DWORD h, const DDPIXELFORMAT *pf)
+{
+    DWORD masks[4] = { pf->dwRBitMask, pf->dwGBitMask, pf->dwBBitMask, (pf->dwFlags & DDPF_ALPHAPIXELS) ? pf->dwRGBAlphaBitMask : 0 };
+    DWORD bytes = pf->dwRGBBitCount / 8, x, y;
+    int shift[4], width[4], c;
+    uint8_t *rgba = malloc((size_t)w * h * 4);
+    for (c = 0; c < 4; c++) {
+        shift[c] = width[c] = 0;
+        if (masks[c]) {
+            while (!((masks[c] >> shift[c]) & 1)) shift[c]++;
+            while ((masks[c] >> (shift[c] + width[c])) & 1) width[c]++;
+        }
+    }
+    if (rgba && (pf->dwFlags & DDPF_RGB) && (bytes == 2 || bytes == 4)) {
+        for (y = 0; y < h; y++) {
+            const BYTE *row = pixels + y * pitch;
+            uint8_t *out = rgba + (size_t)y * w * 4;
+            for (x = 0; x < w; x++) {
+                DWORD px = bytes == 2 ? *(const WORD *)(row + x * 2) : *(const DWORD *)(row + x * 4);
+                for (c = 0; c < 4; c++) {
+                    DWORD max = (1u << width[c]) - 1;
+                    out[x * 4 + c] = masks[c] ? (uint8_t)(((px & masks[c]) >> shift[c]) * 255 / max) : 255;
+                }
+            }
+        }
+        e->texture = vkr_texture_set(e->texture, (int)w, (int)h, rgba);
+        st_tex_uploads++;
+        e->stale = e->texture == 0; /* failed: try again at the next use */
+    } else {
+        static int said;
+        if (!said++) log_printf("vkr: texture format not handled (%lu bits, flags %lx)", pf->dwRGBBitCount, pf->dwFlags);
+        e->stale = 0;
+    }
+    free(rgba);
+}
+
+/* The renderer's texture for a Direct3D texture, brought up to date if the game changed it. */
 static uint32_t texture_for(IDirectDrawSurface7 *s)
 {
     tex_entry *e;
     DDSURFACEDESC2 sd;
+    LONGLONG t_tex;
     if (!s) return 0;
     hook_surface_vtable(s);
     e = tex_find(s, 1);
     if (!e) return 0;
     if (!e->stale) return e->texture;
-    memset(&sd, 0, sizeof(sd));
-    sd.dwSize = sizeof(sd);
-    g_own_lock = 1;
-    if (SUCCEEDED(IDirectDrawSurface7_Lock(s, NULL, &sd, DDLOCK_READONLY | DDLOCK_WAIT, NULL))) {
-        const DDPIXELFORMAT *pf = &sd.ddpfPixelFormat;
-        DWORD masks[4] = { pf->dwRBitMask, pf->dwGBitMask, pf->dwBBitMask, (pf->dwFlags & DDPF_ALPHAPIXELS) ? pf->dwRGBAlphaBitMask : 0 };
-        DWORD bytes = pf->dwRGBBitCount / 8, x, y;
-        int shift[4], width[4], c;
-        uint8_t *rgba = malloc((size_t)sd.dwWidth * sd.dwHeight * 4);
-        for (c = 0; c < 4; c++) {
-            shift[c] = width[c] = 0;
-            if (masks[c]) {
-                while (!((masks[c] >> shift[c]) & 1)) shift[c]++;
-                while ((masks[c] >> (shift[c] + width[c])) & 1) width[c]++;
-            }
+    t_tex = now_us();
+    if (e->have_raw) {
+        upload_pixels(e, e->raw, e->raw_pitch, e->raw_w, e->raw_h, &e->raw_pf);
+    } else {
+        /* Slow path: read the texture itself, which may mean fetching it from video memory. */
+        memset(&sd, 0, sizeof(sd));
+        sd.dwSize = sizeof(sd);
+        g_own_lock = 1;
+        if (SUCCEEDED(IDirectDrawSurface7_Lock(s, NULL, &sd, DDLOCK_READONLY | DDLOCK_WAIT, NULL))) {
+            upload_pixels(e, sd.lpSurface, (DWORD)sd.lPitch, sd.dwWidth, sd.dwHeight, &sd.ddpfPixelFormat);
+            IDirectDrawSurface7_Unlock(s, NULL);
         }
-        if (rgba && (pf->dwFlags & DDPF_RGB) && (bytes == 2 || bytes == 4)) {
-            for (y = 0; y < sd.dwHeight; y++) {
-                const BYTE *row = (const BYTE *)sd.lpSurface + y * sd.lPitch;
-                uint8_t *out = rgba + (size_t)y * sd.dwWidth * 4;
-                for (x = 0; x < sd.dwWidth; x++) {
-                    DWORD px = bytes == 2 ? *(const WORD *)(row + x * 2) : *(const DWORD *)(row + x * 4);
-                    for (c = 0; c < 4; c++) {
-                        DWORD max = (1u << width[c]) - 1;
-                        out[x * 4 + c] = masks[c] ? (uint8_t)(((px & masks[c]) >> shift[c]) * 255 / max) : 255;
-                    }
-                }
-            }
-            e->texture = vkr_texture_set(e->texture, (int)sd.dwWidth, (int)sd.dwHeight, rgba);
-            st_tex_uploads++;
-            e->stale = e->texture == 0; /* failed: try again at the next use */
-        } else {
-            static int said;
-            if (!said++) log_printf("vkr: texture format not handled (%lu bits, flags %lx)", pf->dwRGBBitCount, pf->dwFlags);
-            e->stale = 0;
-        }
-        free(rgba);
-        IDirectDrawSurface7_Unlock(s, NULL);
+        g_own_lock = 0;
+        st_slow_reads++;
+        st_why[e->last_src ? 7 : 6]++;
     }
-    g_own_lock = 0;
+    t_tex = now_us() - t_tex;
+    if (t_tex > mx_tex) mx_tex = t_tex;
     return e->texture;
+}
+
+/* The game loads a texture: Load(destination in video memory, source in system memory).
+ * Keep a copy of the source's top level; it is what the destination now shows. */
+static void remember_load(IDirectDrawSurface7 *dst, POINT *pt, IDirectDrawSurface7 *src, RECT *r)
+{
+    tex_entry *e = tex_find(dst, 1);
+    DDSURFACEDESC2 sd, dd;
+    LONGLONG t0 = now_us();
+    int ok = 0;
+    if (!e) return;
+    st_by_cause[3]++;
+    e->stale = 1;
+    memset(&dd, 0, sizeof(dd)); dd.dwSize = sizeof(dd);
+    memset(&sd, 0, sizeof(sd)); sd.dwSize = sizeof(sd);
+    if (!src) st_why[0]++;
+    else if (FAILED(IDirectDrawSurface7_GetSurfaceDesc(dst, &dd))) st_why[2]++;
+    else {
+        g_own_lock = 1;
+        if (SUCCEEDED(IDirectDrawSurface7_Lock(src, NULL, &sd, DDLOCK_READONLY | DDLOCK_WAIT, NULL))) {
+            LONG x0 = r ? r->left : 0, y0 = r ? r->top : 0, x1 = r ? r->right : (LONG)sd.dwWidth, y1 = r ? r->bottom : (LONG)sd.dwHeight;
+            LONG dx = pt ? pt->x : 0, dy = pt ? pt->y : 0, y;
+            DWORD bytes = sd.ddpfPixelFormat.dwRGBBitCount / 8;
+            int whole = dx == 0 && dy == 0 && x0 == 0 && y0 == 0 && x1 == (LONG)dd.dwWidth && y1 == (LONG)dd.dwHeight &&
+                        sd.dwWidth == dd.dwWidth && sd.dwHeight == dd.dwHeight;
+            if (whole) {
+                keep_pixels(e, sd.lpSurface, sd.dwWidth, sd.dwHeight, (DWORD)sd.lPitch, &sd.ddpfPixelFormat);
+                ok = e->have_raw;
+                st_why[5]++;
+            } else if (e->have_raw && bytes && e->raw_pf.dwRGBBitCount == sd.ddpfPixelFormat.dwRGBBitCount && e->raw_w == dd.dwWidth && e->raw_h == dd.dwHeight &&
+                       x0 >= 0 && y0 >= 0 && x1 <= (LONG)sd.dwWidth && y1 <= (LONG)sd.dwHeight && dx >= 0 && dy >= 0 &&
+                       dx + (x1 - x0) <= (LONG)e->raw_w && dy + (y1 - y0) <= (LONG)e->raw_h) {
+                /* part of the texture replaced: patch our copy the same way */
+                for (y = 0; y < y1 - y0; y++)
+                    memcpy(e->raw + (size_t)(dy + y) * e->raw_pitch + (size_t)dx * bytes,
+                           (const BYTE *)sd.lpSurface + (size_t)(y0 + y) * sd.lPitch + (size_t)x0 * bytes, (size_t)(x1 - x0) * bytes);
+                ok = 1;
+                st_why[1]++;
+            } else {
+                static int said;
+                if (said < 4) { said++; log_printf("vkr: Load not followed: source %lux%lu, destination %lux%lu, rect %ld,%ld-%ld,%ld to %ld,%ld, have copy %d", sd.dwWidth, sd.dwHeight, dd.dwWidth, dd.dwHeight, x0, y0, x1, y1, dx, dy, e->have_raw); }
+                st_why[4]++;
+            }
+            IDirectDrawSurface7_Unlock(src, NULL);
+        } else {
+            st_why[3]++;
+        }
+        g_own_lock = 0;
+    }
+    if (!ok) e->have_raw = 0; /* not followed: read the texture itself when it is used */
+    if (e->last_src == src) st_same_src++;
+    e->last_src = src;
+    st_load_time += now_us() - t0;
 }
 
 static const BYTE *vb_contents(IDirect3DVertexBuffer7 *vb, DWORD *fvf, DWORD *stride, DWORD *count)
@@ -236,6 +399,7 @@ static const BYTE *vb_contents(IDirect3DVertexBuffer7 *vb, DWORD *fvf, DWORD *st
     e = vb_find(vb, 1);
     if (!e) return NULL;
     if (e->stale) {
+        LONGLONG t_vb = now_us();
         D3DVERTEXBUFFERDESC desc;
         void *data = NULL;
         DWORD size = 0, s = 0;
@@ -259,6 +423,8 @@ static const BYTE *vb_contents(IDirect3DVertexBuffer7 *vb, DWORD *fvf, DWORD *st
             IDirect3DVertexBuffer7_Unlock(vb);
         }
         g_own_lock = 0;
+        t_vb = now_us() - t_vb;
+        if (t_vb > mx_vb) mx_vb = t_vb;
         if (e->stale) return NULL;
     }
     *fvf = e->fvf; *stride = e->stride; *count = e->count;
@@ -278,6 +444,7 @@ static void read_state(IDirect3DDevice7 *d)
     IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_PROJECTION, &s_proj);
     IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_TEXTURE0, &s_texmat);
     IDirect3DDevice7_GetMaterial(d, &s_mat);
+    IDirect3DDevice7_GetViewport(d, &s_viewport);
     for (i = 0; i < 8; i++) {
         s_light_on[i] = FALSE;
         memset(&s_light[i], 0, sizeof(s_light[i]));
@@ -311,7 +478,11 @@ static HRESULT WINAPI my_SetLight(IDirect3DDevice7 *d, DWORD i, D3DLIGHT7 *l)
 static HRESULT WINAPI my_LightEnable(IDirect3DDevice7 *d, DWORD i, BOOL on)
 { if (i < 8) s_light_on[i] = on; return real_LightEnable(d, i, on); }
 static HRESULT WINAPI my_Load(IDirect3DDevice7 *d, IDirectDrawSurface7 *dst, POINT *pt, IDirectDrawSurface7 *src, RECT *r, DWORD flags)
-{ tex_stale(dst); return real_Load(d, dst, pt, src, r, flags); }
+{
+    HRESULT hr = real_Load(d, dst, pt, src, r, flags);
+    if (dst) { hook_surface_vtable(dst); remember_load(dst, pt, src, r); }
+    return hr;
+}
 
 /* [vkr] Verify: compare what we remembered with what Direct3D reports, for a few frames. */
 static void verify_state(IDirect3DDevice7 *d)
@@ -364,9 +535,18 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         for (k = 0; k < g_nreport && memcmp(g_report[k].v, v, sizeof(v)); k++) {}
         if (k < 64) { if (k == g_nreport) { memcpy(g_report[k].v, v, sizeof(v)); g_report[k].n = 0; g_nreport++; } g_report[k].n++; }
     }
+    if (f_new_scene) { /* first draw of a scene: drop the previous frame */
+        f_nverts = f_nidx = f_ndraws = 0; f_have_camera = f_have_lights = 0; f_new_scene = 0;
+        base = first = 0;
+    }
     if (g_verify_frames > 0) verify_state(d);
     ntri = prim == D3DPT_TRIANGLELIST ? n / 3 : (prim == D3DPT_TRIANGLESTRIP || prim == D3DPT_TRIANGLEFAN) ? (n >= 3 ? n - 2 : 0) : 0;
-    if ((fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZ || !ntri || !src) { st_skipped++; return; } /* lines, points, pre-transformed */
+    if ((fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZ || !ntri || !src) { /* lines, points, pre-transformed */
+        static int said;
+        if (said < 6) { said++; log_printf("vkr: draw not handled: primitive type %d, vertex format %lx, %lu vertices, %lu indices", (int)prim, fvf, nverts, nidx); }
+        st_skipped++;
+        return;
+    }
     if (has_normal) { off_normal = o; o += 12; }
     if (fvf & D3DFVF_RESERVED1) o += 4;
     if (has_diffuse) { off_diffuse = o; o += 4; }
@@ -433,9 +613,8 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         dr->flags |= (s_rs[D3DRENDERSTATE_SRCBLEND] == D3DBLEND_ONE && s_rs[D3DRENDERSTATE_DESTBLEND] == D3DBLEND_ONE) ? VKR_BLEND_ADD : VKR_BLEND_ALPHA;
     if (!s_rs[D3DRENDERSTATE_ZENABLE]) dr->flags |= VKR_NO_ZTEST;
     if (!s_rs[D3DRENDERSTATE_ZWRITEENABLE]) dr->flags |= VKR_NO_ZWRITE;
-    /* Blended and not written to the depth buffer: the game's shadows and marks, flat on the
-     * road with no offset of their own. The game's 16-bit depth buffer hid that; ours is finer. */
-    if (s_rs[D3DRENDERSTATE_ALPHABLENDENABLE] && !s_rs[D3DRENDERSTATE_ZWRITEENABLE] && s_rs[D3DRENDERSTATE_ZENABLE]) dr->flags |= VKR_DECAL;
+    /* the viewport's depth range: the game changes it within a frame to layer what lies on other surfaces */
+    dr->depth_min = s_viewport.dvMinZ; dr->depth_max = s_viewport.dvMaxZ;
     if (s_rs[D3DRENDERSTATE_FOGENABLE]) dr->flags |= VKR_FOG;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CW) dr->flags |= VKR_CULL_CW;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CCW) dr->flags |= VKR_CULL_CCW;
@@ -472,6 +651,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     }
     st_draws++;
     st_capture += now_us() - t0;
+    cur_capture += now_us() - t0;
 }
 
 static DWORD fvf_stride(DWORD fvf)
@@ -565,6 +745,118 @@ static void show_child(int show)
     if (g_child && (IsWindowVisible(g_child) != 0) != (show != 0)) ShowWindow(g_child, show ? SW_SHOWNA : SW_HIDE);
 }
 
+static HRESULT WINAPI my_SetViewport(IDirect3DDevice7 *d, D3DVIEWPORT7 *vp)
+{
+    if (vp) {
+        if (g_report_at && g_frame_no == g_report_at)
+            log_printf("vkr:   viewport set after %lu draws: %lux%lu at %lu,%lu depth %g..%g", (unsigned long)f_ndraws, vp->dwWidth, vp->dwHeight, vp->dwX, vp->dwY, (double)vp->dvMinZ, (double)vp->dvMaxZ);
+        if (memcmp(&s_viewport, vp, sizeof(*vp))) st_viewports++;
+        s_viewport = *vp;
+    }
+    return real_SetViewport(d, vp);
+}
+
+/* While our renderer is on, the game must not paint over the key colour. */
+static HRESULT WINAPI my_Clear(IDirect3DDevice7 *d, DWORD count, D3DRECT *rects, DWORD flags, D3DCOLOR color, D3DVALUE z, DWORD stencil)
+{
+    if (g_active && (flags & D3DCLEAR_ZBUFFER)) {
+        st_zclears++;
+        if (g_report_at && g_frame_no == g_report_at) log_printf("vkr:   depth cleared after %lu draws (%lu rects)", (unsigned long)f_ndraws, count);
+    }
+    if (g_active && !g_swallow_only) {
+        flags &= ~D3DCLEAR_TARGET;
+        if (!flags) return D3D_OK;
+    }
+    return real_Clear(d, count, rects, flags, color, z, stencil);
+}
+
+/* Read the game's render surface and collect what is not the key colour into g_ov, in
+ * bands of rows; bands without content are skipped altogether. */
+static void read_overlay(IDirectDrawSurface7 *rend)
+{
+    DDSURFACEDESC2 sd;
+    f_frame.overlay = NULL;
+    f_frame.overlay_nruns = 0;
+    memset(&sd, 0, sizeof(sd));
+    sd.dwSize = sizeof(sd);
+    g_own_lock = 1;
+    if (SUCCEEDED(IDirectDrawSurface7_Lock(rend, NULL, &sd, DDLOCK_READONLY | DDLOCK_WAIT, NULL))) {
+        const DDPIXELFORMAT *pf = &sd.ddpfPixelFormat;
+        int w = (int)sd.dwWidth, h = (int)sd.dwHeight, bytes = (int)pf->dwRGBBitCount / 8, y, c;
+        DWORD masks[3] = { pf->dwRBitMask, pf->dwGBitMask, pf->dwBBitMask };
+        DWORD key = pf->dwRBitMask | pf->dwBBitMask; /* magenta in this format */
+        int shift[3], width[3], run_open = 0;
+        for (c = 0; c < 3; c++) {
+            shift[c] = width[c] = 0;
+            while (masks[c] && !((masks[c] >> shift[c]) & 1)) shift[c]++;
+            while ((masks[c] >> (shift[c] + width[c])) & 1) width[c]++;
+        }
+        if (g_ov_w != w || g_ov_h != h) { free(g_ov); g_ov = malloc((size_t)w * h * 4); g_ov_w = w; g_ov_h = h; }
+        if (g_ov && (bytes == 2 || bytes == 4) && masks[0] && masks[1] && masks[2]) {
+            for (y = 0; y < h; y += BAND) {
+                int y1 = y + BAND < h ? y + BAND : h, yy, x, any = 0;
+                for (yy = y; yy < y1 && !any; yy++) {
+                    const BYTE *row = (const BYTE *)sd.lpSurface + (size_t)yy * sd.lPitch;
+                    DWORD diff = 0;
+                    if (bytes == 2) { const WORD *p = (const WORD *)row; for (x = 0; x < w; x++) diff |= p[x] ^ key; }
+                    else { const DWORD *p = (const DWORD *)row; for (x = 0; x < w; x++) diff |= (p[x] ^ key) & (masks[0] | masks[1] | masks[2]); }
+                    any = diff != 0;
+                }
+                if (!any) { run_open = 0; continue; }
+                for (yy = y; yy < y1; yy++) {
+                    const BYTE *row = (const BYTE *)sd.lpSurface + (size_t)yy * sd.lPitch;
+                    uint8_t *out = g_ov + (size_t)yy * w * 4;
+                    for (x = 0; x < w; x++, out += 4) {
+                        DWORD px = bytes == 2 ? ((const WORD *)row)[x] : (((const DWORD *)row)[x] & (masks[0] | masks[1] | masks[2]));
+                        if (px == key) { out[0] = out[1] = out[2] = out[3] = 0; continue; }
+                        for (c = 0; c < 3; c++) out[c] = (uint8_t)(((px & masks[c]) >> shift[c]) * 255 / ((1u << width[c]) - 1));
+                        out[3] = 255;
+                    }
+                }
+                if (run_open) f_frame.overlay_runs[f_frame.overlay_nruns - 1].y1 = y1;
+                else if (f_frame.overlay_nruns < 32) {
+                    f_frame.overlay_runs[f_frame.overlay_nruns].y0 = y;
+                    f_frame.overlay_runs[f_frame.overlay_nruns].y1 = y1;
+                    f_frame.overlay_nruns++;
+                    run_open = 1;
+                }
+            }
+            f_frame.overlay = g_ov; f_frame.overlay_w = w; f_frame.overlay_h = h;
+        }
+        IDirectDrawSurface7_Unlock(rend, NULL);
+    }
+    g_own_lock = 0;
+}
+
+/* Called when the game presents. Returns 1 if our picture was shown in its place. */
+static int present_frame(IDirectDrawSurface7 *rend)
+{
+    HWND hwnd = *(HWND *)GAME_HWND_ADDR;
+    RECT rc;
+    LONGLONG t0, t1;
+    int shown;
+    if (!g_active || g_swallow_only || !g_child || !f_ndraws || !hwnd || !GetClientRect(hwnd, &rc) || rc.right <= 0) {
+        show_child(0);
+        return 0;
+    }
+    t0 = now_us();
+    read_overlay(rend);
+    t1 = now_us();
+    f_frame.verts = f_verts; f_frame.nverts = f_nverts;
+    f_frame.indices = f_idx; f_frame.nindices = f_nidx;
+    f_frame.draws = f_draws; f_frame.ndraws = f_ndraws;
+    shown = vkr_render(&f_frame, rc.right, rc.bottom);
+    if (shown) show_child(1);
+    st_overlay += t1 - t0;
+    st_render += now_us() - t1;
+    if (t1 - t0 > mx_overlay) mx_overlay = t1 - t0;
+    if (now_us() - t1 > mx_render) mx_render = now_us() - t1;
+    if (cur_capture > mx_capture_frame) mx_capture_frame = cur_capture;
+    cur_capture = 0;
+    st_frames++;
+    return shown;
+}
+
 static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
 {
     POINT pt = { 0, 0 };
@@ -591,8 +883,9 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
     g_active = want;
     if (g_active) {
         if (g_state_dev != d) read_state(d);
-        f_nverts = f_nidx = f_ndraws = 0;
-        f_have_camera = f_have_lights = 0;
+        f_new_scene = 1; /* keep the last frame until this scene brings draws: a paused game draws none */
+        /* our picture replaces the 3D one: the render surface only carries the 2D layer, on the key colour */
+        real_Clear(d, 0, NULL, D3DCLEAR_TARGET, KEY_ARGB, 1.0f, 0);
     } else {
         show_child(0);
     }
@@ -603,19 +896,6 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
 {
     HRESULT hr = real_EndScene(d);
     if (g_active && !g_swallow_only) {
-        HWND hwnd = *(HWND *)GAME_HWND_ADDR;
-        RECT rc;
-        if (f_ndraws && hwnd && GetClientRect(hwnd, &rc) && rc.right > 0) {
-            LONGLONG t0 = now_us();
-            f_frame.verts = f_verts; f_frame.nverts = f_nverts;
-            f_frame.indices = f_idx; f_frame.nindices = f_nidx;
-            f_frame.draws = f_draws; f_frame.ndraws = f_ndraws;
-            if (vkr_render(&f_frame, rc.right, rc.bottom)) show_child(1);
-            st_render += now_us() - t0;
-            st_frames++;
-        } else {
-            show_child(0); /* nothing 3D this frame: let the game's own picture through */
-        }
         if (g_verify_frames > 0) g_verify_frames--;
         if (g_report_at && g_frame_no == g_report_at) {
             int k;
@@ -626,19 +906,29 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             }
             log_printf("vkr:   fog: color %08lx mode table %lu vertex %lu start %g end %g density %g, shademode %lu, specular %lu, mipmap lod bias %g, zbuffer bits unknown",
                        s_rs[D3DRENDERSTATE_FOGCOLOR], s_rs[D3DRENDERSTATE_FOGTABLEMODE], s_rs[D3DRENDERSTATE_FOGVERTEXMODE],
-                       (double)*(float *)&s_rs[D3DRENDERSTATE_FOGSTART], (double)*(float *)&s_rs[D3DRENDERSTATE_FOGEND], (double)*(float *)&s_rs[D3DRENDERSTATE_FOGDENSITY],
-                       s_rs[D3DRENDERSTATE_SHADEMODE], s_rs[D3DRENDERSTATE_SPECULARENABLE], (double)*(float *)&s_tss0[D3DTSS_MIPMAPLODBIAS]);
+                       (double)as_float(s_rs[D3DRENDERSTATE_FOGSTART]), (double)as_float(s_rs[D3DRENDERSTATE_FOGEND]), (double)as_float(s_rs[D3DRENDERSTATE_FOGDENSITY]),
+                       s_rs[D3DRENDERSTATE_SHADEMODE], s_rs[D3DRENDERSTATE_SPECULARENABLE], (double)as_float(s_tss0[D3DTSS_MIPMAPLODBIAS]));
         }
         g_frame_no++;
     }
     if (GetTickCount() - st_last_log > 10000) {
+        log_printf("vkr: textures written by the game and copied %ld; loads: no source %ld, part patched %ld, no description %ld, source lock failed %ld, not followed %ld, whole copied %ld; read back: never loaded %ld, loaded %ld",
+                   st_written, st_why[0], st_why[1], st_why[2], st_why[3], st_why[4], st_why[5], st_why[6], st_why[7]);
+        memset(st_why, 0, sizeof(st_why));
+        st_written = 0;
         if (st_frames)
-            log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
-                       "skipped draws %ld, camera changes %ld, state mismatches %ld",
-                       st_frames, st_draws / st_frames, st_capture / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
-                       st_tex_uploads, st_vb_copies, st_skipped, st_camera_changes, st_mismatch);
+            log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
+                       "skipped draws %ld, camera changes %ld, viewport changes %ld, depth clears %ld, state mismatches %ld; textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
+                       st_frames, st_draws / st_frames, st_capture / 1000.0 / st_frames, st_overlay / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
+                       st_tex_uploads, st_vb_copies, st_skipped, st_camera_changes, st_viewports, st_zclears, st_mismatch,
+                       st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
+                       mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
+        st_viewports = st_zclears = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
-        st_capture = st_render = 0;
+        st_capture = st_render = st_overlay = 0;
+        memset(st_by_cause, 0, sizeof(st_by_cause));
+        st_slow_reads = st_same_src = 0; st_load_time = 0;
+        mx_tex = mx_vb = mx_capture_frame = mx_overlay = mx_render = 0;
         st_last_log = GetTickCount();
     }
     return hr;
@@ -658,6 +948,10 @@ static void tick(void)
         log_printf("vkr: %s", g_want_active ? "on" : "off (the game's own picture)");
     }
     key_was_down = down;
+    {   /* follow texture writes from the start: every DirectDraw surface shares the render surface's vtable */
+        IDirectDrawSurface7 *rend = *(IDirectDrawSurface7 **)GAME_LPDSREND_ADDR;
+        if (rend) hook_surface_vtable(rend);
+    }
     if (dev && dev != g_dev) {
         void **vt = (void **)dev->lpVtbl;
         void *prev;
@@ -676,6 +970,8 @@ static void tick(void)
         HOOK(SetLight, my_SetLight, real_SetLight)
         HOOK(LightEnable, my_LightEnable, real_LightEnable)
         HOOK(Load, my_Load, real_Load)
+        HOOK(Clear, my_Clear, real_Clear)
+        HOOK(SetViewport, my_SetViewport, real_SetViewport)
         HOOK(DrawPrimitive, my_DrawPrimitive, real_DrawPrimitive)
         HOOK(DrawIndexedPrimitive, my_DrawIndexedPrimitive, real_DrawIndexedPrimitive)
         HOOK(DrawPrimitiveVB, my_DrawPrimitiveVB, real_DrawPrimitiveVB)

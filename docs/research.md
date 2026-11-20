@@ -480,8 +480,20 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - Vulkan is usable from the 32-bit game process: `vulkan-1.dll` loads, the device is
      the real GPU (RADV), present mode mailbox.
    - Picture: screenshots of the same standing scene with the renderer on and off match
-     except for the HUD (`work/report/vkr/compare.png`). The HUD and the pause menu go
-     through the game's 2D path and are covered by the child window: not solved.
+     (`work/report/vkr/compare.png`, taken before the HUD was added).
+   - HUD, pause menu and other 2D output (reproduced: speed, gear and damage meter in a
+     race, and the pause menu's entries, by screenshot): while the renderer is on, the
+     game's render surface is cleared to a key colour (magenta) instead of receiving
+     the 3D picture, and the game's own colour clears are withheld. The game draws its
+     2D output there as always. When it presents (its copy of the render surface to the
+     window), the module reads the surface back, turns everything that is not the key
+     colour into an overlay and draws it over our picture; the game's copy is skipped.
+     Only bands of 16 rows that hold content are converted and uploaded. Cost at
+     1280x800 with the race HUD: 0.4 ms per frame. Because it works on the finished
+     surface it does not depend on how the game draws a 2D element, and the `hud`
+     module's scaling carries over. A paused game draws no 3D; the last frame is kept
+     and shown under the menu. Not checked: text drawn with smoothed edges (would show
+     a magenta fringe), the map, the dashboard view, cost at 4K.
    - Cost, same scene, same run, 60 fps cap, all options at maximum, 1280x800, about
      3,900 draws per frame: with the renderer a frame's work is 3.5 to 4.0 ms (worst
      6.5 ms, no frame over 20 ms); with the game's own Direct3D path 10.7 to 12.4 ms
@@ -510,11 +522,59 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        better filtering. Whether the shadow flicker is gone is not confirmed yet.
    - Checks: remembered state against what Direct3D reports over 120 frames: no
      mismatch. No skipped draws, one camera per frame, no exceptions in a 2-minute run.
-   - Not tested or not done: driving through the city (the test car stayed in the
-     traffic at the spawn, so the caches for reused textures and vertex buffers saw
-     little churn), fog, other texture stage set-ups than "texture times colour", London,
+   - Drive through the city (reproduced, `VKR_DRIVE=1 scripts/vkr-test.sh 150` at
+     1280x960, lane-following driver, renderer on): 1,537 m in 150 s and 3,362 m in
+     300 s in separate runs, no exception from our code, no state mismatch. Final
+     build: a frame's work 4.2 to 5.9 ms per 10 s window, worst frame 6 to 17 ms; the
+     game's own path at the end of the same run 12.5 ms, worst 45 ms.
+   - What the drives turned up, in the order found:
+     - Hitches of 90 to 300 ms every 10 to 20 s. Not the DirectDraw read-back alone:
+       creating Vulkan memory per texture (allocate, map) costs 15 to 60 ms each from
+       the 32-bit process under Wine. Now a texture's image lives in a shared 16 MB
+       block, a texture of unchanged size is updated in place, and pixel copies ride in
+       the next frame's commands through one staging buffer per frame slot. Nothing
+       waits for the GPU any more.
+     - How the game fills textures: it locks a system-memory texture, writes it, and
+       calls `IDirect3DDevice7::Load` into a video-memory texture; while driving it
+       also calls Load with a destination offset thousands of times per 10 s (what for
+       is not identified). The module copies the pixels at the game's Unlock and
+       follows Load (whole and partial), so a texture is never read back from video
+       memory: 0 read-backs in the last runs.
+     - **The game changes the viewport's depth range inside a frame.** Most draws use
+       0..0.999999; a group (33 draws in the frame looked at) uses 0.001..0.998999,
+       which brings them nearer by about 0.001 in depth: the game's own way of layering
+       what lies on or against other surfaces. Ignoring it is the likely cause
+       (hypothesis until the owner confirms by eye) of the reported flickering shadows,
+       the flicker on buildings near the ground and pedestrians showing through cars
+       and buildings. The range is now applied per draw; the earlier depth offset for
+       shadows is removed. The game's depth buffer is 16-bit (`SetRes(.., 16, 16)`).
+     - Draws not handled: line lists (primitive type 2, 128 vertices; what they show
+       is not identified) and, seen in the paused comparison, the translucent panel
+       behind the pause menu, which is missing in our picture (not identified how it
+       is drawn).
+   - `scripts/vkr-compare.sh` pauses the game and screenshots the same frame through
+     both renderers with a difference mask. The pause panel tints the game's own
+     picture, so the mask is only a rough guide so far.
+   - The unattended driver never moved the car in the earlier runs: a real game pad was
+     plugged in, the `pad` module had switched the game to its Joystick type, and the
+     driver's key presses were ignored (seen by the owner; `scripts/vkr-test.sh` now
+     sets `[pad] AutoSetup=0`). "driven=12m" in those logs is the bus pushing the car.
+   - Not tested or not done: fog in other weather, other texture stage set-ups than "texture times colour", London,
      weather and night, replays, menus (the module only acts in a race), window resize,
      a machine without Vulkan beyond the code path that turns the module off.
+
+43. **Exception in the game's traffic code while driving** (seen once, run `vkr`,
+   2026-11-20, free roam in San Francisco at maximum densities, about a minute into a
+   drive with the lane-following driver; the experimental renderer was on). The game
+   printed `Warning: Returning a NULL Intersection. Idx: 308`, then read address
+   0x24 through a null pointer at `0x54A0D3` (called from `0x56E324`, inside the range
+   our map attributes to an `aiVehicle` method). The game's own handler printed the
+   stack and the game kept running; the drive finished. Not seen in four later drives.
+   Hypothesis: a traffic vehicle asked for an intersection that does not exist, and
+   under other circumstances the same fault ends the game, which would make it a
+   candidate for the crash while driving. Whether the renderer module plays any part
+   is not excluded: it has not been seen without it, but all earlier long soaks ran
+   before this log line was searched for.
 
 ### Reported, not yet reproduced
 

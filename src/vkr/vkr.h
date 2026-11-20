@@ -25,7 +25,6 @@ enum {
     VKR_CLAMP_U = 512,
     VKR_CLAMP_V = 1024,
     VKR_FOG = 2048,       /* fade to the frame's fog colour with distance */
-    VKR_DECAL = 4096,     /* lies on other geometry (shadows, marks): draw it a hair nearer */
 };
 
 typedef struct {
@@ -34,6 +33,9 @@ typedef struct {
     uint32_t flags;
     float world[16];
     float diffuse[4], ambient[3], alpha_ref, emissive[3];
+    /* Depth range this draw is mapped into (0..1 = the whole range). The game layers things
+     * that lie on other surfaces by giving them a slightly nearer range. */
+    float depth_min, depth_max;
 } vkr_draw;
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
@@ -47,6 +49,11 @@ typedef struct {
     const vkr_vertex *verts; uint32_t nverts;
     const uint32_t *indices; uint32_t nindices;
     const vkr_draw *draws; uint32_t ndraws;
+    /* 2D layer over the picture (HUD, menus): 8-bit r, g, b, a rows of the picture's size,
+     * alpha 0 = see-through. Only the listed row ranges hold content and are drawn. */
+    const uint8_t *overlay; int overlay_w, overlay_h;
+    int overlay_nruns;
+    struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);

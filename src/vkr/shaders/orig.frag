@@ -4,6 +4,7 @@ layout(push_constant) uniform Draw {
     vec4 diffuse;
     vec4 ambient_ref;
     vec4 emissive_flags;
+    vec4 depth;
 } dr;
 layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
