@@ -284,7 +284,8 @@ static void draw_pad_cursor(void *device)
     POINT pt, cl;
     int pw, ph, i, layer;
     float k, x, y;
-    DWORD z, cull, blend, light, fog, atest;
+    DWORD z, cull, blend, light, fog, atest, clip;
+    D3DVIEWPORT7 vp, old_vp;
     IDirectDrawSurface7 *tex = NULL;
     static const float shape[2][3][2] = {
         { { 0, 0 }, { 0, 19 }, { 13.5f, 13.5f } },      /* black outline */
@@ -304,6 +305,15 @@ static void draw_pad_cursor(void *device)
     IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_LIGHTING, &light);
     IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_FOGENABLE, &fog);
     IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_ALPHATESTENABLE, &atest);
+    /* The menu leaves a small viewport set; without this the arrow is clipped to it. */
+    IDirect3DDevice7_GetViewport(d, &old_vp);
+    vp = old_vp;
+    vp.dwX = vp.dwY = 0;
+    vp.dwWidth = (DWORD)pw;
+    vp.dwHeight = (DWORD)ph;
+    IDirect3DDevice7_SetViewport(d, &vp);
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_CLIPPING, &clip);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_CLIPPING, 1);
     IDirect3DDevice7_GetTexture(d, 0, &tex);
     IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ZENABLE, 0);
     IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
@@ -323,6 +333,8 @@ static void draw_pad_cursor(void *device)
         }
         IDirect3DDevice7_DrawPrimitive(d, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, v, 3, 0);
     }
+    IDirect3DDevice7_SetViewport(d, &old_vp);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_CLIPPING, clip);
     IDirect3DDevice7_SetTexture(d, 0, tex);
     if (tex) IDirectDrawSurface7_Release(tex);
     IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ZENABLE, z);

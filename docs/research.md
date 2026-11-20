@@ -325,7 +325,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - Reported: no visible pointer when the pad moves it. In nested gamescope the pointer
      on screen is the host's; a pointer warp inside the nested display moves only the
      logical position. The module now draws its own arrow at the end of the Direct3D
-     scene while the pad was the last thing to move the pointer (checked by screenshot).
+     scene while the pad was the last thing to move the pointer. First version was
+     clipped to the small viewport the menu leaves set (reported by the owner: visible
+     only in part of the screen); it now sets a full-frame viewport for its own draw.
+     Checked by screenshot in five places on the main menu, corners included.
 
 ### Reported, not yet reproduced
 
