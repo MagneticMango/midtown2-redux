@@ -56,6 +56,7 @@ Read both before starting work.
 | `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
+| `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
 | `scripts/` | Unpack, build, run, control, soak and analysis helpers |
 | `tools/` | `dave.py` (archive reader), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
 | `map/` | Our map of the exe (`functions.tsv`, generated) and hand-established names (`manual.tsv`) |

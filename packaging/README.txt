@@ -1,0 +1,28 @@
+mm2fix for Midtown Madness 2 (build 3393)
+=========================================
+
+Fixes and additions for the original game on Wine/Proton and modern Windows. This kit
+contains no game files. It adds three files to your own copy and changes none of the
+game's.
+
+Needs: the "RIP version" of the game (midtown2.exe build 3393). The installer checks the
+exe and refuses any other build.
+
+Install
+  Linux:    sh install.sh "/path/to/Midtown Madness 2"
+  Windows:  double-click install.bat inside this folder, then pick or type the game folder
+            (or: install.bat "C:\Games\Midtown Madness 2")
+
+Play
+  Start mm2launch.exe instead of midtown2.exe (same folder, same command-line switches).
+  Under Wine:  wine mm2launch.exe
+
+Settings are in mm2fix.ini next to the game, with a comment on each. What happened during
+a session is in mm2fix.log.
+
+Remove
+  Delete mm2fix.dll, mm2launch.exe, mm2fix.ini and mm2fix.log from the game folder.
+
+Game pad
+  Options > Control > Joystick, then Customize Controls: click Throttle and pull the
+  right trigger, click Brakes and pull the left trigger.

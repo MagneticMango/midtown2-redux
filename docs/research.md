@@ -290,6 +290,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    damage meter, race timer. Not scaled: the "Check: 0/11" text (drawn another way).
    Not checked: dashboard view, full-screen map, widescreen, multiplayer HUD.
 
+31. **Patch kit** (`scripts/package.sh` -> `dist/mm2fix-<version>.zip`): `mm2fix.dll`,
+   `mm2launch.exe`, a commented `mm2fix.ini`, `README.txt`, `install.sh` and
+   `install.bat`. No game bytes; the installers verify the exe's sha256 and only add
+   files. Run on Linux 2026-11-20: installs into a fresh copy, refuses a wrong exe, and
+   the packaged (stripped) binaries with the packaged settings reach a race under Wine.
+   **Windows is untested**: `install.bat`, the launcher, every module and the frame
+   limiter (which now asks for 1 ms timer steps) have never run there.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

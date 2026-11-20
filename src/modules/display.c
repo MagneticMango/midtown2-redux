@@ -134,7 +134,14 @@ static void limit_frame(void)
     LARGE_INTEGER now;
     LONGLONG step, left_us;
     if (g_frame_us <= 0) return;
-    if (!g_qpf.QuadPart) QueryPerformanceFrequency(&g_qpf);
+    if (!g_qpf.QuadPart) {
+        /* Windows sleeps in steps of about 15 ms unless asked for finer ones; Wine already
+         * uses 1 ms. Loaded at run time: the game imports winmm, so it is present. */
+        HMODULE winmm = LoadLibraryA("winmm.dll");
+        UINT (WINAPI *begin_period)(UINT) = winmm ? (void *)GetProcAddress(winmm, "timeBeginPeriod") : NULL;
+        if (begin_period) begin_period(1);
+        QueryPerformanceFrequency(&g_qpf);
+    }
     step = g_frame_us * g_qpf.QuadPart / 1000000;
     QueryPerformanceCounter(&now);
     if (g_next_frame.QuadPart == 0 || now.QuadPart - g_next_frame.QuadPart > step * 4)
