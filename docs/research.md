@@ -243,6 +243,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    day. `hangwatch` now records the main thread's stack when no frame has been drawn 30
    seconds after start, so the next occurrence leaves evidence.
 
+28. **Widescreen works with the `display` module** (1920x1080 in gamescope, free roam,
+   maximum detail, one short run): menus are scaled 4:3 with bars left and right, the
+   race fills 16:9 and is not stretched (the car is as wide relative to the picture
+   height as at 4:3, so the view gains width), the in-race menu is centred. The loading
+   picture is stretched to 16:9. HUD elements keep their pixel size and get small.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
