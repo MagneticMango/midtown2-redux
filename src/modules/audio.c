@@ -11,15 +11,9 @@
  * crashes in its music code (0x517A0C), so that is no workaround. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include <stdio.h>
 #include <string.h>
 
-static HRESULT (WINAPI *real_DirectSoundCreate)(const GUID *, void **, void *);
-
-static HRESULT WINAPI my_DirectSoundCreate(const GUID *device, void **out, void *outer)
-{
-    if (device) log_printf("audio: game asked for a specific sound device, opening the default one instead");
-    return real_DirectSoundCreate(NULL, out, outer);
-}
 
 /* ---- Wine: the MIDI driver unload that never returns ----
  * Any first use of winmm's MIDI functions (here: DirectMusic listing its ports) makes
@@ -70,8 +64,47 @@ static void wine_midi_unload_fix(void)
     }
 }
 
+/* ---- Wine: let its DirectMusic synthesizer use the game's sound buffer ----
+ * The game gives DirectMusic one of its own DirectSound buffers to play into. Wine's
+ * synthesizer needs position notifications on that buffer ("Failed to query
+ * IDirectSoundNotify iface") and renders nothing without them; Windows does not need
+ * them. Under Wine we add the capability to every secondary buffer the game creates. */
+static int g_wine;
+static HRESULT (WINAPI *real_DirectSoundCreate)(const GUID *, void **, void *);
+static HRESULT (WINAPI *real_CreateSoundBuffer)(void *, const void *, void **, void *);
+
+typedef struct { DWORD size, flags, bytes, reserved; void *format; } ds_buffer_desc; /* start of DSBUFFERDESC */
+
+static HRESULT WINAPI my_CreateSoundBuffer(void *ds, const void *desc, void **out, void *outer)
+{
+    const ds_buffer_desc *d = desc;
+    if (d && d->size >= sizeof(ds_buffer_desc) && d->size <= 64 && !(d->flags & 0x1 /* primary */) && !(d->flags & 0x100)) {
+        BYTE copy[64];
+        HRESULT hr;
+        memcpy(copy, d, d->size);
+        ((ds_buffer_desc *)copy)->flags |= 0x100; /* DSBCAPS_CTRLPOSITIONNOTIFY */
+        hr = real_CreateSoundBuffer(ds, copy, out, outer);
+        if (SUCCEEDED(hr)) return hr;
+    }
+    return real_CreateSoundBuffer(ds, desc, out, outer);
+}
+
+static HRESULT WINAPI my_DirectSoundCreate(const GUID *device, void **out, void *outer)
+{
+    if (device) log_printf("audio: game asked for a specific sound device, opening the default one instead");
+    {
+        HRESULT hr = real_DirectSoundCreate(NULL, out, outer);
+        if (SUCCEEDED(hr) && g_wine && out && *out) {
+            void *prev = patch_vtable(*(void ***)*out, 3 /* IDirectSound::CreateSoundBuffer */, my_CreateSoundBuffer);
+            if (prev) *(void **)&real_CreateSoundBuffer = prev;
+        }
+        return hr;
+    }
+}
+
 static void init(void)
 {
+    g_wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != NULL && cfg_int("wine", "SynthBufferFix", 1);
     if (GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") && cfg_int("wine", "MidiUnloadFix", 1))
         wine_midi_unload_fix();
     if (cfg_int("audio", "DefaultDevice", 1)) {
