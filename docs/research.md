@@ -97,12 +97,19 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
 6. **It does start.** Wine 11.0 with built-in wined3d, no wrappers: intro skipped with
    `-nomovie`, archives load, DirectSound initialises, the menu renders at 640x480.
 
-7. **Race load hangs with sound on (Wine 11, gamescope, PipeWire/Pulse).** Quick Race in
-   San Francisco: after the waypoints are read the loading screen stays forever. The game's
-   main thread sleeps while a Wine audio thread (`mmdevapi`) spins at 100% CPU. The same
-   steps with `-noaudio` load the race in seconds. Seen once each way so far; needs
-   repeats, the same test in Xvfb, and a look at which DirectSound call the main thread is
-   waiting in.
+7. **Race load hangs with sound on: located, worked around** (Wine 11, PipeWire).
+   Reproduced three times out of three; with `-noaudio` the race loads.
+   - Where: our `hangwatch` module dumped the stuck main thread. It is in the game's
+     DirectMusic set-up (game `0x5160F1`, reached from the function that checks the
+     `nomusic` switch at `0x433F40`), inside Wine's `dmime.dll` -> `dmusic.dll` ->
+     `winmm.dll` -> `mmdevapi.dll`, waiting on something that never comes, while a Wine
+     audio thread spins. Wine's old bug 21249 for this game was in the same DirectMusic
+     area.
+   - Workaround, verified: `-nomusic` keeps sound effects and the race loads. The
+     launcher adds it by itself when it runs under Wine (`[wine] NoMusic=0` disables).
+   - Open: what exactly DirectMusic plays in this game (so what is missing under Wine),
+     whether sound is actually audible (only checked that nothing hangs), whether the
+     hang also happens on Proton or with other audio back ends, and a real fix.
 8. **Geometry renders see-through: cause found and fixed** (module `zbuffer`). Car wheels
    showed through bodies and, in races, distant objects through near buildings.
    - Cause: the game sizes its Z-buffer from the display mode it asked for (640x480 in the

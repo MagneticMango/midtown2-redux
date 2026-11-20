@@ -19,3 +19,5 @@ addr	name	note
 006830d0	gfx_in_window	data: char, renderer runs windowed
 006830b8	hwndMain	data: game window handle, passed to MoveWindow
 006830b0	lpdsFront	data: front surface, target of the present Blt/Flip
+00433f40	aud_music_setup	checks the "nomusic" and "noaudio" switches; on the stack of the DirectMusic hang at race load. Name is ours
+005160f1	dmusic_init_call	game return address inside its DirectMusic set-up, calling into dmime.dll (hangwatch stack dump)

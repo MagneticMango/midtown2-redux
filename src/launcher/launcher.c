@@ -30,6 +30,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, char *args, int show)
     snprintf(dll, sizeof(dll), "%smm2fix.dll", dir);
     snprintf(cmd, sizeof(cmd), "\"%s\" %s", exe, args ? args : "");
 
+    /* Under Wine the game's DirectMusic set-up never returns when a race loads (it waits
+     * inside dmusic -> winmm -> mmdevapi). Until that is fixed properly, run without
+     * DirectMusic there; sound effects stay. [wine] NoMusic=0 in mm2fix.ini turns this off. */
+    if (GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version")) {
+        char ini[MAX_PATH];
+        snprintf(ini, sizeof(ini), "%smm2fix.ini", dir);
+        if (GetPrivateProfileIntA("wine", "NoMusic", 1, ini) && !strstr(cmd, "-nomusic") && !strstr(cmd, "-noaudio"))
+            strncat(cmd, " -nomusic", sizeof(cmd) - strlen(cmd) - 1);
+    }
+
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);
     if (!CreateProcessA(exe, cmd, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, dir, &si, &pi))

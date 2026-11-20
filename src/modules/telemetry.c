@@ -16,8 +16,14 @@ static int g_ticks;
 static HRESULT (WINAPI *real_EndScene)(IDirect3DDevice7 *);
 static HRESULT (WINAPI *real_SetTransform)(IDirect3DDevice7 *, D3DTRANSFORMSTATETYPE, D3DMATRIX *);
 
+static volatile DWORD g_render_thread;
+
+LONG telemetry_frames(void) { return g_frames; }
+DWORD telemetry_render_thread(void) { return g_render_thread; }
+
 static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
 {
+    g_render_thread = GetCurrentThreadId();
     InterlockedIncrement(&g_frames);
     return real_EndScene(d);
 }

@@ -39,6 +39,10 @@ typedef struct mm2_module {
     void (*tick)(void);      /* optional: called from the watcher thread every 50 ms */
 } mm2_module;
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry;
+/* From the telemetry module: frames drawn so far and the thread that draws them. */
+LONG telemetry_frames(void);
+DWORD telemetry_render_thread(void);
+
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch;
 
 #endif

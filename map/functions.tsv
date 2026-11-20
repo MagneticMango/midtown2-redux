@@ -639,7 +639,7 @@ addr	size	name	provenance	note
 00433cb0	285			
 00433ef0	33			
 00433f30	15			
-00433f40	100			
+00433f40	100	aud_music_setup	manual	checks the \"nomusic\" and \"noaudio\" switches; on the stack of the DirectMusic hang at race load. Name is ours
 00433fb0	78			
 00434000	83			
 00434060	303			
@@ -4575,6 +4575,7 @@ addr	size	name	provenance	note
 00515f00	91			
 00515f60	234	DMusicObject::Init	string	
 00516050	208	DMusicObject::InitPerformance	string	
+005160f1		dmusic_init_call	manual	game return address inside its DirectMusic set-up, calling into dmime.dll (hangwatch stack dump)
 00516120	251	DMusicObject::InitNotificationThread	string	
 00516220	136			
 005162b0	23			
