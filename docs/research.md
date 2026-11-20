@@ -366,6 +366,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    game and redirect that directory; whether Wine's DirectMusic then plays it is untested.
    The launcher's `-nomusic` under Wine stays for now.
 
+38. **Music: state after the owner's listening test (2026-11-20). Not working; safe with
+   defaults.**
+   - The disc image has a second, audio track of 103 seconds (NRG footer: track 2, 2352
+     byte sectors, 18,218,592 bytes). The exe imports `mciSendCommandA` and contains
+     "cdaudio". What that track is used for is not established.
+   - The directory scan is not harmless (correction to finding 37's first reading). With
+     the launcher's `-nomusic` off and Play Music ticked, `DMusicObject::Init` fails at
+     the scan (it asks for `*.sgp`, `*.bnp`, `*.dlp`, extensions no file in any download
+     has; the archive holds `.sgt`, `.bnd`, `.dls`, `.sty`), and at race load the game
+     reads through a null pointer at `0x5179B1` (stack through `aud_music_setup`
+     `0x433F7F`), then shows "memMemoryAllocator::FindHeap failed on ptr ...". Reproduced
+     twice by the owner; the first time I wrongly put it down to my own experiment.
+   - Unpacking `aud/dmusic` next to the game and redirecting the hardcoded directory
+     changed nothing (wrong extensions) and was removed.
+   - Wine's synthesizer refused the game's sound buffer ("Failed to query
+     IDirectSoundNotify iface"); creating the game's secondary buffers with
+     `DSBCAPS_CTRLPOSITIONNOTIFY` under Wine removes that error (`[wine] SynthBufferFix`).
+     Still no audible music (owner).
+   - With defaults (launcher adds `-nomusic` under Wine) a ticked Play Music is safe:
+     the scan error is logged, the race loads and runs, no exception (run 2026-11-20).
+   - Open: how the retail game gets from `.sgt` in the archive to what the scan wants,
+     what the two music paths in `aud_music_setup` (flag bits 4 and 0x800 of `0x6B1670`)
+     are, and whether music works on Windows at all with this RIP.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

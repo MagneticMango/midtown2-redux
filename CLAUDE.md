@@ -125,8 +125,10 @@ Things that will trip you:
   `-r 60`; uncap only for a deliberate frame-rate test and say so first.
 - A second instance also invalidates a running soak (focus, process matching). Use
   `MM2_PREFIX` for a second prefix only when nothing else is running.
-- With sound on, race loading hangs in the audio path (see research). Use `-noaudio` until
-  that is fixed, and note it in any result.
+- Sound works; music does not (research 36-38). Never leave `[wine] NoMusic=0` in
+  `work/mm2fix.ini` after a test: with Play Music ticked the game then crashes at race load.
+- When the owner is going to play, start with `MM2_PROFILE=pad` (the other profiles have
+  no pad bindings, so only the pad's menu functions work).
 - `WINEDEBUG=+d3d` or `+ddraw` logs reach hundreds of MB per minute. Keep such runs under a
   minute and delete the logs after extracting what you need.
 - In zsh a command held in a variable is not word-split; use `sh -c` or a script.
