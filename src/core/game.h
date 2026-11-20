@@ -42,4 +42,12 @@
 /* HWND of the game window, passed to MoveWindow and MapWindowPoints. */
 #define GAME_HWND_ADDR        0x6830B8
 
+/* "push 0x2000000": the size argument of the call that sets up the game's heap, in the
+ * start-up function next to the "checkalloc" switch. Found by searching the code for the
+ * 32 MB constant; it occurs once. */
+#define GAME_HEAP_SIZE_PUSH 0x4015D7
+/* Pointer to the game's heap allocator object, stored right after that call. Fields seen
+ * in the allocate function (0x5767A0): +4 base, +8 size (top), +0xC bytes used. */
+#define GAME_HEAP_ALLOCATOR_PTR 0x6B46A8
+
 #endif

@@ -1,6 +1,6 @@
 """Drive unattended in a running race until the game dies, stops drawing, or time is up.
 
-    scripts/soak.py <name> [minutes]        (inside `nix develop`, after enter-race.sh)
+    scripts/soak.py <name> [minutes] [menu_every_seconds]   (inside `nix develop`, after enter-race.sh)
 
 Reads work/run/<name>/game/mm2fix.status (written by mm2fix's telemetry module: tick,
 frame count, camera position) for feedback:
@@ -8,6 +8,7 @@ frame count, camera position) for feedback:
   - when the car stops moving it backs out with the wheel turned, then drives on;
   - when backing out does not help for a while (sunk, wrecked, race over: a menu is up),
     it clicks the menu's first entry, Restart Race;
+  - optionally opens and closes the in-race menu (Escape) at a fixed interval;
   - a frame counter that stops while the process lives is a hang; a vanished process is
     a crash. Either ends the run.
 Writes a line a minute to work/run/<name>/soak.log and keeps a screenshot per minute.
@@ -23,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 name = sys.argv[1]
 minutes = float(sys.argv[2]) if len(sys.argv) > 2 else 30
+menu_every = float(sys.argv[3]) if len(sys.argv) > 3 else 0  # seconds between opening the in-race menu; 0 = never
 run = ROOT / "work/run" / name
 status_path = run / "game/mm2fix.status"
 fixlog = run / "game/mm2fix.log"
@@ -44,8 +46,9 @@ def game_pid():
 
 def read_status():
     try:
-        tick, frames, x, y, z = status_path.read_text().split()
-        return int(tick), int(frames), (float(x), float(y), float(z))
+        f = status_path.read_text().split()
+        heap = (int(f[5]), int(f[6])) if len(f) >= 7 else (0, 0)
+        return int(f[0]), int(f[1]), (float(f[2]), float(f[3]), float(f[4])), heap
     except (OSError, ValueError):
         return None
 
@@ -76,7 +79,8 @@ def main():
     anchor = last[2] if last else (0, 0, 0)
     slow_since = None
     distance = 0.0
-    restarts = unsticks = shots = 0
+    restarts = unsticks = shots = menus = 0
+    next_menu = start + menu_every if menu_every else float('inf')
     next_report = start + 60
     result = None
     log(f"soak start, {minutes:g} min")
@@ -113,6 +117,20 @@ def main():
             else:
                 slow_since = None
 
+            if now >= next_menu:
+                next_menu = now + menu_every
+                menus += 1
+                release_all()
+                xdo("key", "Escape")
+                time.sleep(2.5)
+                if menus <= 2:
+                    ctl("shot", f"soak-menu-{menus}")
+                xdo("key", "Escape")
+                time.sleep(1.0)
+                xdo("keydown", "Up")
+                slow_since = None
+                last_moved = max(last_moved, time.time() - 10)
+                continue
             if now - last_moved > 25:
                 # Not getting anywhere: assume a menu is up and restart the race.
                 restarts += 1
@@ -146,11 +164,12 @@ def main():
                 pid = game_pid()
                 rss = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
                 log(f"t={now - start:.0f}s frames={cur[1] if cur else '?'} driven={distance:.0f}m "
-                    f"unsticks={unsticks} restarts={restarts} exceptions={exceptions()} rss={rss}kB")
+                    f"unsticks={unsticks} restarts={restarts} menus={menus} exceptions={exceptions()} rss={rss}kB "
+                    f"heap={cur[3][0] / 1048576:.1f}/{cur[3][1] / 1048576:.0f}MB" if cur else "")
     finally:
         release_all()
     log(f"RESULT {result} after {time.time() - start:.0f}s: driven={distance:.0f}m unsticks={unsticks} "
-        f"restarts={restarts} exceptions={exceptions()}")
+        f"restarts={restarts} menus={menus} exceptions={exceptions()}")
 
 
 main()

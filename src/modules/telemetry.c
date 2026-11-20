@@ -1,4 +1,4 @@
-/* telemetry: publish frame count and camera position to "mm2fix.status" in the game
+/* telemetry: publish frame count, camera position and game heap use to "mm2fix.status" in the game
  * folder, a few times a second. Test tooling reads it to tell whether the game is still
  * drawing and whether the car is moving. A diagnostic; it changes nothing in the game. */
 #define COBJMACROS
@@ -59,8 +59,14 @@ static void tick(void)
         snprintf(path, sizeof(path), "%smm2fix.status", game_dir());
         f = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         if (f == INVALID_HANDLE_VALUE) return;
-        n = (DWORD)snprintf(line, sizeof(line), "%lu %ld %.2f %.2f %.2f\n", (unsigned long)GetTickCount(),
-                            g_frames, (double)g_cam[0], (double)g_cam[1], (double)g_cam[2]);
+        {
+            /* the game's heap: bytes used and total, straight from its allocator object */
+            DWORD *heap = *(DWORD **)GAME_HEAP_ALLOCATOR_PTR;
+            DWORD used = heap ? heap[3] : 0, total = heap ? heap[2] : 0;
+            n = (DWORD)snprintf(line, sizeof(line), "%lu %ld %.2f %.2f %.2f %lu %lu\n", (unsigned long)GetTickCount(),
+                                g_frames, (double)g_cam[0], (double)g_cam[1], (double)g_cam[2],
+                                (unsigned long)used, (unsigned long)total);
+        }
         WriteFile(f, line, n, &n, NULL);
         CloseHandle(f);
         MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);

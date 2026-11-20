@@ -21,3 +21,7 @@ addr	name	note
 006830b0	lpdsFront	data: front surface, target of the present Blt/Flip
 00433f40	aud_music_setup	checks the "nomusic" and "noaudio" switches; on the stack of the DirectMusic hang at race load. Name is ours
 005160f1	dmusic_init_call	game return address inside its DirectMusic set-up, calling into dmime.dll (hangwatch stack dump)
+005767a0	memMemoryAllocator::Allocate	prints "Heap overrun"; thiscall (size, align). Class name from the neighbouring message "memMemoryAllocator::FindHeap failed"
+004015d7	heap_size_push	push 0x2000000: size of the game heap at start-up
+006b46a8	g_heap_allocator	data: pointer to the heap allocator object
+00577170	mem_report_used	prints "Heap MemUsed (%s): %2.1fM"

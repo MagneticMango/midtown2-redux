@@ -3,6 +3,7 @@ addr	size	name	provenance	note
 00401010	223			
 004010f0	238			
 004011e0	1190			
+004015d7		heap_size_push	manual	push 0x2000000: size of the game heap at start-up
 00401690	61			
 004016d0	808			
 00401a00	155			
@@ -6031,7 +6032,7 @@ addr	size	name	provenance	note
 00576720	15			
 00576730	83			
 00576790	9			
-005767a0	630			
+005767a0	630	memMemoryAllocator::Allocate	manual	prints \"Heap overrun\"; thiscall (size, align). Class name from the neighbouring message \"memMemoryAllocator::FindHeap failed\"
 00576a20	86			
 00576a80	334			
 00576bd0	81			
@@ -6044,7 +6045,7 @@ addr	size	name	provenance	note
 00577020	67			
 00577070	198			
 00577140	47	memMemoryAllocator::CompareHeap	string	
-00577170	104			
+00577170	104	mem_report_used	manual	prints \"Heap MemUsed (%s): %2.1fM\"
 005771e0	17			
 00577200	5			
 00577210	103			
@@ -8722,3 +8723,4 @@ addr	size	name	provenance	note
 006830e4		gfx_wanted_zdepth	manual	data: Z bit depth that gfxEnumZ prefers
 00683100		gfx_height	manual	data: copied into the Z-buffer dwHeight
 00683128		gfx_width	manual	data: copied into the Z-buffer dwWidth
+006b46a8		g_heap_allocator	manual	data: pointer to the heap allocator object
