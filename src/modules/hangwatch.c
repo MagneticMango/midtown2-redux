@@ -4,6 +4,7 @@
  * Long loads also trip it; the dump is harmless. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include <tlhelp32.h>
 
 static LONG g_last_frames;
 static DWORD g_last_change, g_dumped_at;
@@ -41,6 +42,34 @@ static void dump_thread(DWORD tid)
     }
 }
 
+/* The process's oldest thread: the game's main thread. Used before any frame has been
+ * drawn, when telemetry cannot name the render thread yet. */
+static DWORD oldest_thread(void)
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 te;
+    ULONGLONG best = ~0ULL;
+    DWORD tid = 0, pid = GetCurrentProcessId();
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    te.dwSize = sizeof(te);
+    if (Thread32First(snap, &te)) do {
+        HANDLE th;
+        FILETIME created, a, b, c;
+        if (te.th32OwnerProcessID != pid) continue;
+        th = OpenThread(THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+        if (!th) continue;
+        if (GetThreadTimes(th, &created, &a, &b, &c)) {
+            ULONGLONG t = ((ULONGLONG)created.dwHighDateTime << 32) | created.dwLowDateTime;
+            if (t < best) { best = t; tid = te.th32ThreadID; }
+        }
+        CloseHandle(th);
+    } while (Thread32Next(snap, &te));
+    CloseHandle(snap);
+    return tid;
+}
+
+static int g_start_dumps;
+
 static void init(void)
 {
     g_stall_ms = cfg_int("hangwatch", "StallSeconds", 10) * 1000;
@@ -58,7 +87,16 @@ static void tick(void)
         g_dumped_at = 0;
         return;
     }
-    if (!tid || frames == 0) return;
+    if (frames == 0) {
+        /* Nothing drawn yet: a start that takes over 30 s is stuck. Dump twice, 30 s apart. */
+        if (g_start_dumps < 2 && now - g_last_change > 30000u * (DWORD)(g_start_dumps + 1)) {
+            log_printf("hangwatch: no frame %lu ms after start", now - g_last_change);
+            dump_thread(oldest_thread());
+            g_start_dumps++;
+        }
+        return;
+    }
+    if (!tid) return;
     /* first dump after the stall time, then one more a minute later to see if it moved */
     if ((!g_dumped_at && now - g_last_change > (DWORD)g_stall_ms) ||
         (g_dumped_at == 1 && now - g_last_change > (DWORD)g_stall_ms + 60000)) {
