@@ -37,3 +37,7 @@ addr	name	note
 005305c0	mmJoystick::SetRanges	sets axis ranges to -2000..2000; an axis is enabled only if SetProperty succeeds ("SetProperty(RANGE, Z-RotAxis) failed.")
 00516050	DMusicObject::InitPerformance	name from its error strings "DMusicObject::InitPerformance() ..."; CoCreateInstance of the performance, then Init, where Wine hangs
 00515f60	DMusicObject::Init	name from its error strings; InitPerformance, InitNotification, InitPort, InitLoader, then the loader directory "\\mm2\\shop\\aud\\dmusic" and ScanDirectory
+0052c380	mmInput::SetControllerType	our name; thiscall (type): writes 0x6B1D14, sets the input mode per type, prints "Default config invalid: No such device" when a joystick type has no device
+006b1d14	g_controller_type	data: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering wheel
+0052d610	mmInput::ProcessContinuous	our name; per control: reads the bound axis and stores throttle/brake/steering values; throttle (io 0x100) only for types 2 and 4
+0052cd50	mmInput::ProcessIOs	our name; loops over the controls, digital (kind 1) and continuous (kind 2)

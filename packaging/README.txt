@@ -24,7 +24,9 @@ Remove
   Delete mm2fix.dll, mm2launch.exe, mm2fix.ini and mm2fix.log from the game folder.
 
 Game pad
-  Options > Control > Joystick, then Customize Controls: click Throttle and pull the
-  right trigger, click Brakes and pull the left trigger.
+  Plug it in before starting; nothing to configure. Right trigger accelerates, left
+  trigger brakes, left stick steers, A handbrake, B horn, X camera, Y map.
   Menus: left stick moves the pointer, A clicks. In a race Start opens the menu, the
   d-pad moves through it and A picks the entry.
+  To press both triggers at once, bind them yourself in Options > Control > Customize
+  Controls (click Throttle, pull the right trigger; click Brakes, pull the left one).

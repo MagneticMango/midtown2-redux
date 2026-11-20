@@ -79,4 +79,17 @@
  * Init call (return address 0x5160F1). Starts with 55 8B EC 8B 41 08. */
 #define GAME_DMUSIC_INITPERF_FN 0x516050
 
+/* The selected controller type: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering
+ * wheel (order of the list in Options > Control; the input code at 0x52D610 and 0x52CD50
+ * indexes the binding table with it and treats 2 and 4 as the types with an analog
+ * throttle). */
+#define GAME_CONTROLLER_TYPE_ADDR 0x6B1D14
+
+/* mmInput::SetControllerType (our name; class from its message "mmInput::AttachToPipe()
+ * required before mmInput::Init()"): thiscall, one argument, the controller type. Stores
+ * it at 0x6B1D14 and sets the input object up for it. Starts with push ebp; mov ebp,esp;
+ * push ebx; push esi (55 8B EC 53 56). Found as a writer of 0x6B1D14. */
+#define GAME_SET_CONTROLLER_TYPE_FN 0x52C380
+#define GAME_SET_CONTROLLER_TYPE_PROLOGUE 5
+
 #endif

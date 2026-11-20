@@ -390,6 +390,25 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      what the two music paths in `aud_music_setup` (flag bits 4 and 0x800 of `0x6B1670`)
      are, and whether music works on Windows at all with this RIP.
 
+39. **Pads work without any set-up** (reproduced 2026-11-20, Wine, virtual pad; fresh
+   game copy with the RIP's stock player settings).
+   - The stock Joystick preset binds Throttle to "Joy Y-Axis Up", Brakes to "Joy Y-Axis
+     Down", handbrake, horn, camera and map to buttons 1 to 4. The module now puts the
+     triggers on Y as one pedal axis (right trigger up, left trigger down) in addition to
+     their own Z and Rz axes.
+   - The game selects its controller type in one function, `0x52C380` (writes
+     `0x6B1D14`, sets the input mode). The module hooks it and turns any type other than
+     Joystick or Steering Wheel into Joystick while an XInput pad is connected
+     (`[pad] AutoSetup`). Writing the variable after the fact did not work: the race
+     had already set its input up for Game Pad.
+   - Result on stock settings: no movement at idle; right trigger 0.6 -> 15.1 m/s over
+     2.5 s; stick right and left turn opposite ways; left trigger brakes to a stop.
+     Same sequence with the saved profile that binds the triggers' own axes: same result.
+   - Limits: with the stock bindings both triggers together cancel out; binding
+     Throttle and Brakes to the triggers themselves (Z and R) allows both at once.
+     A player who wants to use the keyboard while a pad is plugged in must set
+     `AutoSetup=0` (whether keys still drive in the Joystick type is not checked).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

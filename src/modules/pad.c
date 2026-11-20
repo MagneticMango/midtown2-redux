@@ -6,16 +6,19 @@
  * itself and replaces the joystick state the game gets from DirectInput:
  *
  *   X axis   left stick, left/right (steering)
- *   Y axis   left stick, up/down
+ *   Y axis   the triggers as one pedal axis: right trigger up, left trigger down
  *   Z axis   right trigger: centre when released, bottom of the range when fully pressed
  *   Rz axis  left trigger: centre when released, top of the range when fully pressed
  *   Rx, Ry   right stick
  *   POV      d-pad
  *   buttons  1 A, 2 B, 3 X, 4 Y, 5 LB, 6 RB, 7 Back, 8 Start, 9/10 stick clicks
  *
- * In the game: Options > Control, controller "Joystick" (the "Game Pad" type ignores a
- * throttle axis), then Customize Controls: Throttle = right trigger (shows as Joy Z-Axis),
- * Brakes = left trigger (Joy R-Axis). Steering is the X axis by itself.
+ * No set-up is needed: while a pad is connected the module selects the game's controller
+ * type "Joystick" ([pad] AutoSetup), whose stock bindings are throttle and brake on the
+ * two halves of the Y axis, handbrake, horn, camera and map on buttons 1 to 4 (A, B, X,
+ * Y). The "Game Pad" type would ignore an analog throttle. Throttle and Brakes can also
+ * be bound to the triggers' own axes in Customize Controls (they show as Joy Z-Axis and
+ * Joy R-Axis), which allows both at once.
  * The game's own controller settings and binding screen keep working on top of this.
  * With no XInput pad connected the DirectInput state is left alone, so wheels and old
  * joysticks behave as before.
@@ -96,7 +99,11 @@ static void pad_map(const xi_gamepad *p, const pad_config *c, DIJOYSTATE2 *out)
     int i, up = p->buttons & 1, down = p->buttons & 2, left = p->buttons & 4, right = p->buttons & 8;
     memset(out, 0, sizeof(*out));
     out->lX = stick(p->lx, c->deadzone, c->x);
-    out->lY = stick((SHORT)(p->ly == -32768 ? 32767 : -p->ly), c->deadzone, c->y); /* DirectInput: up is low */
+    /* Y carries the triggers as one pedal axis: up (low) is throttle, down is brake. That
+     * is what the game's stock Joystick preset binds ("Joy Y-Axis Up" / "Down"), so a pad
+     * drives without any binding. Both triggers together cancel out here; a player who
+     * wants both at once binds Throttle and Brakes to the triggers' own axes (Z and R). */
+    out->lY = (LONG)((c->y.lo + c->y.hi) / 2.0 + ((int)p->lt - (int)p->rt) / 255.0 * (c->y.hi - c->y.lo) / 2.0);
     out->lZ = trig(p->rt, c->z, 0);
     out->lRz = trig(p->lt, c->rz, 1);
     out->lRx = stick(p->rx, c->deadzone, c->rx);
@@ -242,6 +249,22 @@ static HRESULT WINAPI my_DirectInputCreateA(HINSTANCE inst, DWORD version, IDire
  * and keyboard. */
 static int g_in_menu = 1, g_menu_pad, g_pointer_speed;
 static void (__cdecl *real_BeginPhase)(char);
+
+static int g_auto_setup;
+static void (__thiscall *real_SetControllerType)(void *, int);
+
+/* With a pad connected, whatever controller type the game is about to select becomes
+ * Joystick (unless it already is Joystick or Steering Wheel), at the one place where the
+ * game sets its input up for a type. */
+static void __thiscall my_SetControllerType(void *input, int type)
+{
+    xi_gamepad p;
+    if (g_auto_setup && type != 2 && type != 4 && xi_get_state && read_pads(&p) > 0) {
+        log_printf("pad: controller type %d -> 2 (Joystick), a pad is connected", type);
+        type = 2;
+    }
+    real_SetControllerType(input, type);
+}
 
 static void __cdecl my_BeginPhase(char is_menu)
 {
@@ -421,8 +444,17 @@ static void init(void)
         }
     }
     if (!xi_get_state) { log_printf("pad: no XInput library found, module idle"); return; }
+    g_auto_setup = cfg_int("pad", "AutoSetup", 1);
     g_menu_pad = cfg_int("pad", "Menus", 1);
     g_pointer_speed = cfg_int("pad", "PointerSpeed", 900); /* menu pixels per second at full tilt */
+    if (g_auto_setup) {
+        static const BYTE expect_type[GAME_SET_CONTROLLER_TYPE_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x53, 0x56 };
+        if (memcmp((void *)GAME_SET_CONTROLLER_TYPE_FN, expect_type, sizeof(expect_type)) == 0)
+            *(void **)&real_SetControllerType = hook_function((void *)GAME_SET_CONTROLLER_TYPE_FN, my_SetControllerType,
+                                                              GAME_SET_CONTROLLER_TYPE_PROLOGUE);
+        else
+            log_printf("pad: unexpected code at the controller type function, automatic set-up is off");
+    }
     if (g_menu_pad) {
         static const BYTE expect[GAME_BEGINPHASE_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x6A, 0xFF };
         if (memcmp((void *)GAME_BEGINPHASE_FN, expect, sizeof(expect)) == 0) {

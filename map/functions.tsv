@@ -5130,7 +5130,7 @@ addr	size	name	provenance	note
 0052b1e0	28			
 0052b240	77			
 0052b290	4305			
-0052c380	466	mmInput::AttachToPipe	string-hint	also: mmInput::Init
+0052c380	466	mmInput::SetControllerType	manual	our name; thiscall (type): writes 0x6B1D14, sets the input mode per type, prints \"Default config invalid: No such device\" when a joystick type has no device
 0052c570	27			
 0052c590	23			
 0052c5b0	45			
@@ -5149,13 +5149,13 @@ addr	size	name	provenance	note
 0052ccc0	28			
 0052cce0	71			
 0052cd30	31			
-0052cd50	220			
+0052cd50	220	mmInput::ProcessIOs	manual	our name; loops over the controls, digital (kind 1) and continuous (kind 2)
 0052ce30	403			
 0052cfe0	36			
 0052d010	1253			
 0052d520	177			
 0052d5e0	45			
-0052d610	820			
+0052d610	820	mmInput::ProcessContinuous	manual	our name; per control: reads the bound axis and stores throttle/brake/steering values; throttle (io 0x100) only for types 2 and 4
 0052d950	20			
 0052d970	110			
 0052d9e0	20			
@@ -8724,4 +8724,5 @@ addr	size	name	provenance	note
 00683100		gfx_height	manual	data: copied into the Z-buffer dwHeight
 00683114		gfx_pump_flags	manual	data: bit 2 = not the active application, bit 1 = close requested
 00683128		gfx_width	manual	data: copied into the Z-buffer dwWidth
+006b1d14		g_controller_type	manual	data: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering wheel
 006b46a8		g_heap_allocator	manual	data: pointer to the heap allocator object

@@ -127,8 +127,8 @@ Things that will trip you:
   `MM2_PREFIX` for a second prefix only when nothing else is running.
 - Sound works; music does not (research 36-38). Never leave `[wine] NoMusic=0` in
   `work/mm2fix.ini` after a test: with Play Music ticked the game then crashes at race load.
-- When the owner is going to play, start with `MM2_PROFILE=pad` (the other profiles have
-  no pad bindings, so only the pad's menu functions work).
+- Pads need no profile any more: the `pad` module selects the Joystick controller type
+  itself (`[pad] AutoSetup`). `MM2_PROFILE=cruise-max` is fine for the owner's sessions.
 - `WINEDEBUG=+d3d` or `+ddraw` logs reach hundreds of MB per minute. Keep such runs under a
   minute and delete the logs after extracting what you need.
 - In zsh a command held in a variable is not word-split; use `sh -c` or a script.
