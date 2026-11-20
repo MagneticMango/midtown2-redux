@@ -330,6 +330,19 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      only in part of the screen); it now sets a full-frame viewport for its own draw.
      Checked by screenshot in five places on the main menu, corners included.
 
+34. **No sound on the owner's stream** (reported and fixed 2026-11-20). The game played
+   into a 5.1 surround sink while the system default, which the stream captures,
+   was a stereo sink (`wpctl status`). The game rates every DirectSound device
+   (`DirSnd::SetDeviceRating`) and opens its own pick. Module `audio` replaces the device
+   in `DirectSoundCreate` (imported by ordinal, slot `0x5B0020`) with the default one;
+   the stream then showed the game on the stereo sink and the owner confirmed hearing it.
+35. **"Play Music" in Options > Audio freezes the game under Wine** (reported by the
+   owner as a crash; reproduced as the DirectMusic hang of finding 7, same stack through
+   `0x5160F1`). `-nomusic` only covers the start. Forcing `DMusicObject::InitPerformance`
+   (`0x516050`) to fail is no fix: the game logs "InitPerformance() error", then faults
+   at `0x517A0C`, and the owner saw a "FindHeap failed" error box in that run (link to
+   the experiment likely, that run's log was overwritten). Open.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

@@ -49,6 +49,6 @@ void telemetry_set_overlay(void (*draw)(void *d3d_device));
 void display_window_to_picture(POINT *pt, int *pic_w, int *pic_h);
 DWORD telemetry_render_thread(void);
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud;
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio;
 
 #endif

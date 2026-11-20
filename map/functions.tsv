@@ -4575,7 +4575,7 @@ addr	size	name	provenance	note
 00515df0	272			
 00515f00	91			
 00515f60	234	DMusicObject::Init	string	
-00516050	208	DMusicObject::InitPerformance	string	
+00516050	208	DMusicObject::InitPerformance	manual	name from its error strings \"DMusicObject::InitPerformance() ...\"; CoCreateInstance of the performance, then Init, where Wine hangs
 005160f1		dmusic_init_call	manual	game return address inside its DirectMusic set-up, calling into dmime.dll (hangwatch stack dump)
 00516120	251	DMusicObject::InitNotificationThread	string	
 00516220	136			

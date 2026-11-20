@@ -70,4 +70,13 @@
 #define GAME_BEGINPHASE_FN 0x401AA0
 #define GAME_BEGINPHASE_PROLOGUE 5
 
+/* Import slot of DSOUND.dll ordinal 1 (DirectSoundCreate); the exe imports DirectSound
+ * by ordinal, so it cannot be found by name. From the import table (objdump -p). */
+#define GAME_IAT_DIRECTSOUNDCREATE 0x5B0020
+/* DMusicObject::InitPerformance (name from its error strings): creates the DirectMusic
+ * performance and calls its Init, returns 1 on success, 0 on failure (thiscall, one
+ * argument). The Wine hang at race load and when music is switched on sits inside that
+ * Init call (return address 0x5160F1). Starts with 55 8B EC 8B 41 08. */
+#define GAME_DMUSIC_INITPERF_FN 0x516050
+
 #endif

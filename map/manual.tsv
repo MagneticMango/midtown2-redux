@@ -35,3 +35,4 @@ addr	name	note
 00530970	mmJoystick::GetAxis	thiscall (kind): 0xa X, 0xb Y, 0xc Z (negated), 0xe R, 0x11-0x14 half axes of X and Y; class name is a guess (neighbour of mmJoyMan::EnumDevices)
 00530860	mmJoystick::Poll	reads the DirectInput state (DIJOYSTATE, 80 bytes) and normalises each axis to -1..1
 005305c0	mmJoystick::SetRanges	sets axis ranges to -2000..2000; an axis is enabled only if SetProperty succeeds ("SetProperty(RANGE, Z-RotAxis) failed.")
+00516050	DMusicObject::InitPerformance	name from its error strings "DMusicObject::InitPerformance() ..."; CoCreateInstance of the performance, then Init, where Wine hangs
