@@ -26,6 +26,30 @@ static int g_keep_aspect;
 
 static HWND game_window(void) { return *(HWND *)GAME_HWND_ADDR; }
 
+/* Where the picture sits in the window and how big the game thinks it is; set on every
+ * present, used to translate mouse positions back into the game's coordinates. */
+static RECT g_dest;
+static int g_pic_w = 640, g_pic_h = 480;
+static WNDPROC g_real_wndproc;
+static HWND g_subclassed;
+
+/* In windowed mode the game takes mouse positions from window messages, in pixels of its
+ * own picture. The picture is scaled now, so scale the positions back. */
+static LRESULT CALLBACK my_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL) {
+        int dw = g_dest.right - g_dest.left, dh = g_dest.bottom - g_dest.top;
+        if (dw > 0 && dh > 0) {
+            int x = ((short)LOWORD(lp) - g_dest.left) * g_pic_w / dw;
+            int y = ((short)HIWORD(lp) - g_dest.top) * g_pic_h / dh;
+            if (x < 0) x = 0; else if (x >= g_pic_w) x = g_pic_w - 1;
+            if (y < 0) y = 0; else if (y >= g_pic_h) y = g_pic_h - 1;
+            lp = MAKELPARAM(x, y);
+        }
+    }
+    return CallWindowProcA(g_real_wndproc, hwnd, msg, wp, lp);
+}
+
 static void __cdecl my_SetRes(int w, int h, int cdepth, int zdepth, char parse_args)
 {
     /* We are entered by a jump from the first instruction of the real function, so our
@@ -67,6 +91,10 @@ static void fit_window(HWND hwnd)
 {
     RECT want, have;
     LONG style = GetWindowLongA(hwnd, GWL_STYLE);
+    if (g_subclassed != hwnd) {
+        g_real_wndproc = (WNDPROC)SetWindowLongA(hwnd, GWL_WNDPROC, (LONG)my_wndproc);
+        g_subclassed = hwnd;
+    }
     monitor_rect(hwnd, &want);
     GetWindowRect(hwnd, &have);
     if ((style & (WS_CAPTION | WS_THICKFRAME)) == 0 && EqualRect(&want, &have)) return;
@@ -105,6 +133,9 @@ static int WINAPI my_MapWindowPoints(HWND from, HWND to, POINT *pts, UINT count)
             pts[0].y = (client.bottom - dh) / 2;
             pts[1].x = pts[0].x + dw;
             pts[1].y = pts[0].y + dh;
+            g_pic_w = pw;
+            g_pic_h = ph;
+            SetRect(&g_dest, pts[0].x, pts[0].y, pts[1].x, pts[1].y);
         }
     }
     return real_MapWindowPoints(from, to, pts, count);

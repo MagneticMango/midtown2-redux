@@ -130,14 +130,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
 10. **Menu and race are reachable by script.** Mouse clicks at fixed window coordinates
    (Quick Race, then Go Drive) get from the main menu into a race; arrow keys drive.
 
-11. **First unattended drive: about six and a half minutes without a crash** (Quick Race,
-   San Francisco, sound off, random steering, 16-bit, uncapped). The run was then spoiled
-   by a second game instance started next to it, so it says little. Proper soak runs are
-   still to do.
+11. **Soak 1: 30 minutes without a crash.** Quick Race (blitz), San Francisco, sound off,
+   60 fps cap, 640x480 16-bit, `zbuffer` fix on, feedback-driven driver: 15.9 km driven,
+   175 back-outs, 24 race restarts, no exceptions recorded, memory flat at 213 MB. The
+   crash the project owner knows does not show up under these conditions. Untested
+   suspects: sound on, uncapped or high frame rates, London, cruise mode with dense
+   traffic, native resolution, opening the in-race menu, losing focus (the owner
+   remembers crashes around menus and tabbing out, but also without either).
 12. **Two uncapped game instances disturb the desktop stream.** The project owner's
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now
    one at a time and capped at 60 fps by default.
+
+13. **Display module works on gamescope** (`display`, off by default). The game runs in a
+   borderless window; menus render at 640x480 and are scaled to the screen; races render
+   at the desktop size (1280x960 in the test) through the game's own windowed present
+   path; mode switches are swallowed; mouse positions are scaled back for the menus.
+   Verified by screenshots and by clicking through the scaled menus into a race. Not yet
+   checked: widescreen sizes (field of view, HUD placement), 1080p/1440p/4K, Xvfb,
+   Windows, a long run.
+14. **Loading screen background does not scale.** At a race resolution above 640x480 the
+   loading picture sits in the top-left corner while the progress bar is placed for the
+   full size (seen by the project owner at 1280x960). To fix.
+15. **HUD text and gauges keep their pixel size** at higher resolutions, so they shrink
+   relative to the picture. To decide: scale them or leave as is.
 
 ### Reported, not yet reproduced
 
