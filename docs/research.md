@@ -341,7 +341,24 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    `0x5160F1`). `-nomusic` only covers the start. Forcing `DMusicObject::InitPerformance`
    (`0x516050`) to fail is no fix: the game logs "InitPerformance() error", then faults
    at `0x517A0C`, and the owner saw a "FindHeap failed" error box in that run (link to
-   the experiment likely, that run's log was overwritten). Open.
+   the experiment likely, that run's log was overwritten). Fixed by finding 36.
+
+36. **The music hang is a Wine bug in unloading its MIDI driver, and can be sidestepped**
+   (reproduced and fixed 2026-11-20, Wine 11.0, winepulse, a machine where Wine finds no
+   MIDI devices). Trace (`+winmm,+mmdevapi,+dmusic`) and symbols of Wine's own DLLs:
+   DirectMusic lists its ports -> winmm `MMDRV_GetNum` -> `MMDRV_Install('mmdevapi')` ->
+   0 aux, 0 MIDI in, 0 MIDI out -> `CloseDriver` -> `DRIVER_RemoveFromList` ->
+   mmdevapi `DriverProc` (+0x156) -> wait that never ends; no other thread does anything
+   afterwards. Which object it waits on is a hypothesis (its MIDI notification thread).
+   The `audio` module points mmdevapi's exported `DriverProc` at a wrapper that answers
+   `DRV_FREE` itself (`[wine] MidiUnloadFix`). Result: with music enabled (`NoMusic=0`)
+   a race loads in 2 seconds and runs at 60 fps, and ticking Play Music in Options >
+   Audio no longer freezes; the wrapper logged one skipped unload each time.
+   Whether Proton or a machine with MIDI devices hits the hang at all is untested.
+37. **The RIP version has no music to play**: with the hang out of the way the game logs
+   "DMusicObject::ScanDirectory no files found". Where the retail game keeps its music
+   and whether the ISO has it is not looked at yet. The launcher's `-nomusic` under Wine
+   is therefore harmless and stays for now.
 
 ### Reported, not yet reproduced
 

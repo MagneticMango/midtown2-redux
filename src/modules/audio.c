@@ -11,6 +11,7 @@
  * crashes in its music code (0x517A0C), so that is no workaround. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include <string.h>
 
 static HRESULT (WINAPI *real_DirectSoundCreate)(const GUID *, void **, void *);
 
@@ -20,8 +21,59 @@ static HRESULT WINAPI my_DirectSoundCreate(const GUID *device, void **out, void 
     return real_DirectSoundCreate(NULL, out, outer);
 }
 
+/* ---- Wine: the MIDI driver unload that never returns ----
+ * Any first use of winmm's MIDI functions (here: DirectMusic listing its ports) makes
+ * winmm load its low-level driver from mmdevapi.dll. When that driver reports no aux or
+ * MIDI devices at all, winmm closes it again, and mmdevapi's DriverProc(DRV_FREE) waits
+ * for its MIDI notification thread, which does not end (Wine 11.0, winepulse, no MIDI
+ * devices; stack: MMDRV_Install -> CloseDriver -> DRIVER_RemoveFromList -> DriverProc ->
+ * wait). The game freezes: at race load with music on, or when music is switched on.
+ * winmm finds DriverProc through mmdevapi's export table, so we point that export at a
+ * wrapper that answers DRV_FREE itself. One idle thread stays behind. */
+static LRESULT (WINAPI *real_DriverProc)(DWORD_PTR, HANDLE, UINT, LPARAM, LPARAM);
+
+static LRESULT WINAPI my_DriverProc(DWORD_PTR id, HANDLE drv, UINT msg, LPARAM p1, LPARAM p2)
+{
+    if (msg == 0x0006 /* DRV_FREE */) {
+        log_printf("audio: Wine: skipped the MIDI driver unload that hangs");
+        return 1;
+    }
+    return real_DriverProc(id, drv, msg, p1, p2);
+}
+
+static void wine_midi_unload_fix(void)
+{
+    HMODULE mod = LoadLibraryA("mmdevapi.dll");
+    BYTE *base = (BYTE *)mod;
+    IMAGE_NT_HEADERS *nt;
+    IMAGE_EXPORT_DIRECTORY *exp;
+    DWORD *names, *funcs, i;
+    WORD *ords;
+    if (!mod) return;
+    nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    if (!nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress) return;
+    exp = (IMAGE_EXPORT_DIRECTORY *)(base + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress);
+    names = (DWORD *)(base + exp->AddressOfNames);
+    funcs = (DWORD *)(base + exp->AddressOfFunctions);
+    ords = (WORD *)(base + exp->AddressOfNameOrdinals);
+    for (i = 0; i < exp->NumberOfNames; i++) {
+        if (strcmp((const char *)(base + names[i]), "DriverProc") == 0) {
+            DWORD rva = (DWORD)((BYTE *)my_DriverProc - base); /* 32-bit: wraps to the right address */
+            *(void **)&real_DriverProc = base + funcs[ords[i]];
+            patch_bytes(&funcs[ords[i]], &rva, sizeof(rva));
+            if (GetProcAddress(mod, "DriverProc") == (FARPROC)my_DriverProc)
+                log_printf("audio: Wine: guarding the MIDI driver unload");
+            else
+                log_printf("audio: Wine: could not redirect mmdevapi's DriverProc");
+            return;
+        }
+    }
+}
+
 static void init(void)
 {
+    if (GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") && cfg_int("wine", "MidiUnloadFix", 1))
+        wine_midi_unload_fix();
     if (cfg_int("audio", "DefaultDevice", 1)) {
         void **slot = (void **)GAME_IAT_DIRECTSOUNDCREATE;
         void *mine = (void *)my_DirectSoundCreate;
