@@ -58,4 +58,10 @@
 #define GAME_PUMP_FLAGS_ADDR 0x683114
 #define GAME_PUMP_INACTIVE 0x2
 
+/* In BeginPhase, between "Just before loading screen" and "Just after loading screen":
+ * "call 0x4AEDC0" (thiscall: image, width, height), which resizes the loading picture
+ * to the race resolution the game chose. Found by decompiling BeginPhase. */
+#define GAME_LOADSCREEN_SCALE_CALL 0x401C75
+#define GAME_IMAGE_SCALE_FN 0x4AEDC0
+
 #endif

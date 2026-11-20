@@ -31,3 +31,4 @@ addr	name	note
 004a9110	gfx_pump_messages	message loop: PeekMessage normally, blocking GetMessage while the pause flags (0x683114 bits 2/8) are set; found from the focus-loss hang stack
 004a88f0	gfxWindowProc	name from its log strings "gfxWindowProc: WM_CLOSE received", "... WM_ACTIVATEAPP ..."; sets and clears the pause flag
 00683114	gfx_pump_flags	data: bit 2 = not the active application, bit 1 = close requested
+004aedc0	gfxImage::Scale	thiscall (image, width, height); BeginPhase uses it to resize the loading picture. Class name is a guess from neighbouring gfx image code

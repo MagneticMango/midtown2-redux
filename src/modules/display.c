@@ -74,6 +74,15 @@ static void __cdecl my_SetRes(int w, int h, int cdepth, int zdepth, char parse_a
     *(char *)GAME_IN_WINDOW_ADDR = 1; /* the real function may have re-read the switches */
 }
 
+/* The loading picture is resized to the resolution the game asked for, which is no
+ * longer the one the race gets. Resize it to the real one. */
+static void __thiscall my_scale_loading(void *image, int w, int h)
+{
+    void (__thiscall *real)(void *, int, int) = (void *)GAME_IMAGE_SCALE_FN;
+    log_printf("display: loading picture %dx%d -> %dx%d", w, h, g_native_w, g_native_h);
+    real(image, g_native_w, g_native_h);
+}
+
 static void monitor_rect(HWND hwnd, RECT *out)
 {
     MONITORINFO mi;
@@ -188,6 +197,16 @@ static void init(void)
         g_native_h = GetSystemMetrics(SM_CYSCREEN);
     }
     g_keep_aspect = cfg_int("display", "KeepAspect", 1);
+    {
+        BYTE *site = (BYTE *)GAME_LOADSCREEN_SCALE_CALL;
+        LONG old_rel = (LONG)(GAME_IMAGE_SCALE_FN - (GAME_LOADSCREEN_SCALE_CALL + 5));
+        if (site[0] == 0xE8 && memcmp(site + 1, &old_rel, 4) == 0) {
+            LONG rel = (LONG)((DWORD)(void *)my_scale_loading - (GAME_LOADSCREEN_SCALE_CALL + 5));
+            patch_bytes(site + 1, &rel, 4);
+        } else {
+            log_printf("display: unexpected code at %p, loading picture not resized", (void *)site);
+        }
+    }
     {
         /* [display] MaxFps: -1 (default) = the display's refresh rate, 0 = no limit. */
         int fps = cfg_int("display", "MaxFps", -1);

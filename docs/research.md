@@ -233,6 +233,16 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    0 = none); measured 57 to 60 per second while driving. Side effect of the oversight:
    soak 4 already covered 30 minutes at an uncapped rate without a crash.
 
+26. **Loading picture in the top-left corner at higher resolutions** (reported by the
+   owner, with the `display` module): BeginPhase resizes the picture to the resolution
+   the game chose (`call 0x4AEDC0` at `0x401C75`), which the module then replaces with
+   the window's. The module now redirects that call to resize to the real resolution.
+   Reproduced fixed at 1280x960: the picture fills the window, progress bar in place.
+   On a widescreen display it will be stretched; untested.
+27. **The start stall (finding 20) did not recur** in 8 consecutive starts on the same
+   day. `hangwatch` now records the main thread's stack when no frame has been drawn 30
+   seconds after start, so the next occurrence leaves evidence.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

@@ -2237,7 +2237,7 @@ addr	size	name	provenance	note
 004aeb60	63			
 004aeba0	227			
 004aec90	301	gfxImage::GenerateMipmaps	string-hint	2 functions mention this
-004aedc0	992	gfxImage::Scale	string	
+004aedc0	992	gfxImage::Scale	manual	thiscall (image, width, height); BeginPhase uses it to resize the loading picture. Class name is a guess from neighbouring gfx image code
 004af1a0	297	gfxImage::Reformat	string	
 004af2d0	409			
 004af470	108			
