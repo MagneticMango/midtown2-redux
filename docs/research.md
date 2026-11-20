@@ -144,6 +144,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    suspects: sound on, uncapped or high frame rates, London, cruise mode with dense
    traffic, native resolution, opening the in-race menu, losing focus (the owner
    remembers crashes around menus and tabbing out, but also without either).
+    **Soak 2: 30 minutes without a crash**, same race with sound on (`-nomusic`) and the
+   in-race menu opened and closed every 90 seconds: 12.9 km, 30 restarts, 19 menu cycles,
+   no exceptions.
 12. **Two uncapped game instances disturb the desktop stream.** The project owner's
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now
@@ -161,6 +164,17 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    full size (seen by the project owner at 1280x960). To fix.
 15. **HUD text and gauges keep their pixel size** at higher resolutions, so they shrink
    relative to the picture. To decide: scale them or leave as is.
+
+16. **The game heap is one fixed 32 MB block**, sized by a constant at `0x4015D7`. A race
+   uses 10.7 MB of it at the start on default detail and 13.3 MB with every graphics
+   option at maximum. Telemetry now logs heap use. The `heap` module can enlarge the
+   block (256 MB default when on; the limit is the 32-bit program's 2 GB address space,
+   the exe has no large-address flag). Whether the heap ever fills during play is what
+   the maximum-detail soaks are for.
+17. **Screenshots through the X window go stale under gamescope** (seconds behind, or
+   stuck). `ctl.sh shot` now asks gamescope itself for the picture.
+18. **Menu lists cannot be chosen with the mouse in our automation**; arrow keys and
+   Return work. Not checked by hand, so it may be an artefact of synthetic input.
 
 ### Reported, not yet reproduced
 

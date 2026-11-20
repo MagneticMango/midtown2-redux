@@ -93,6 +93,9 @@ scripts/analyze.sh                                  # Ghidra analysis -> work/gh
 
 Things that will trip you:
 
+- The owner plays with every graphics option at maximum. `MM2_PROFILE=max` applies saved
+  settings with maximum detail and draw distance (`work/profiles/max`, made by clicking
+  through Options > Graphics); test with it, not only with defaults.
 - **One game instance at a time, frame-capped.** Two uncapped instances coincided with the
   owner's remote desktop stream dropping (same GPU encodes the stream). gamescope runs default to
   `-r 60`; uncap only for a deliberate frame-rate test and say so first.

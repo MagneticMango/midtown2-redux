@@ -16,8 +16,22 @@ RUN="$ROOT/work/run/$NAME"
 DISPLAY=$(cat "$RUN/display"); export DISPLAY
 win() { xdotool search --onlyvisible --name 'Midtown Madness' 2>/dev/null | head -1; }
 case "$CMD" in
-  shot)  w=$(win); f="$RUN/${1:-shot}.png"
-         if [ -n "$w" ]; then import -window "$w" "$f"; else import -window root "$f"; fi; echo "$f" ;;
+  shot)  f="$RUN/${1:-shot}.png"
+         # Under gamescope ask the compositor for the picture (SIGUSR2 writes an AVIF to
+         # /tmp): reading the X window there returns stale content, up to seconds old.
+         gs=$(pgrep -x gamescope-wl | while read -r pid; do
+                tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q "run-wine.sh $NAME " && echo "$pid"; done | head -1)
+         if [ -n "$gs" ]; then
+           before=$(ls /tmp/gamescope_*.avif 2>/dev/null | wc -l)
+           kill -USR2 "$gs"; i=0
+           until [ "$(ls /tmp/gamescope_*.avif 2>/dev/null | wc -l)" -gt "$before" ] || [ $i -ge 50 ]; do sleep 0.1; i=$((i + 1)); done
+           sleep 0.3; new=$(ls -t /tmp/gamescope_*.avif 2>/dev/null | head -1)
+           [ -n "$new" ] && magick "$new" "$f" && rm -f "$new"
+         else
+           w=$(win)
+           if [ -n "$w" ]; then import -window "$w" "$f"; else import -window root "$f"; fi
+         fi
+         echo "$f" ;;
   key)   for k in "$@"; do xdotool key "$k"; sleep 0.3; done ;;
   down)  for k in "$@"; do xdotool keydown "$k"; done ;;
   up)    for k in "$@"; do xdotool keyup "$k"; done ;;

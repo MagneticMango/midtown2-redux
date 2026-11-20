@@ -20,6 +20,7 @@
 #   MM2_KEYS="k k"     xdotool keys sent every 8 s after the EULA is accepted
 #   MM2_EULA=0         do not send Alt+A (the prefix has already accepted the EULA)
 #   MM2_OVERRIDES      extra WINEDLLOVERRIDES, e.g. "dinput=n,b;ddraw=n,b"
+#   MM2_PROFILE        saved game settings to apply (see work/profiles)
 #   MM2_FIX            launch | proxy | off: how our mm2fix.dll gets into the game
 #   MM2_WINEDEBUG      WINEDEBUG channels (default fixme-all,err+all,+seh)
 set -eu
@@ -72,6 +73,9 @@ case "$FIX" in
   launch) cp "$ROOT/build/mm2fix.dll" "$ROOT/build/mm2launch.exe" "$GAME/"; EXE=mm2launch.exe ;;
   proxy)  cp "$ROOT/build/mm2fix.dll" "$ROOT/build/dinput.dll" "$GAME/" ;;
 esac
+# MM2_PROFILE=<name>: copy saved player settings (work/profiles/<name>: players/, gfxconf.dat)
+# over the run's game folder, e.g. "max" for maximum detail and draw distance.
+if [ -n "${MM2_PROFILE:-}" ]; then cp -r "$ROOT/work/profiles/$MM2_PROFILE/." "$GAME/"; fi
 [ -f "$ROOT/work/mm2fix.ini" ] && cp "$ROOT/work/mm2fix.ini" "$GAME/" || rm -f "$GAME/mm2fix.ini"
 
 LOG="$RUN/wine.log"
