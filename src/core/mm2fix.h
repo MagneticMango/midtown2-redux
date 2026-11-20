@@ -20,7 +20,12 @@ const char *game_dir(void); /* with trailing backslash */
 BOOL patch_bytes(void *addr, const void *bytes, size_t len);
 /* Replace an import of the game exe; returns the previous function or NULL. */
 void *patch_import(const char *dll, const char *func, void *replacement);
-/* Replace one slot of a COM vtable; returns the previous function. */
+/* Divert a game function to `replacement`. `stolen` is the length of the whole instructions
+ * at its start that get overwritten (at least 5 bytes, no relative jumps or calls among
+ * them). Returns a trampoline that runs the original function. */
+void *hook_function(void *target, void *replacement, size_t stolen);
+/* Hook one slot of a COM vtable. Returns the function to call next, or NULL when this
+ * replacement is already installed in that slot (keep the pointer you got the first time). */
 void *patch_vtable(void **vtable, int index, void *replacement);
 
 /* Describe an address as "module+offset" for logs. */
@@ -34,6 +39,6 @@ typedef struct mm2_module {
     void (*tick)(void);      /* optional: called from the watcher thread every 50 ms */
 } mm2_module;
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer;
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry;
 
 #endif

@@ -4,7 +4,7 @@
 #include <stdarg.h>
 #include <string.h>
 
-static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_d3dtrace, &mod_zbuffer };
+static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_d3dtrace, &mod_zbuffer, &mod_display, &mod_telemetry };
 #define NMODULES (sizeof(modules) / sizeof(modules[0]))
 static BOOL active[NMODULES];
 
@@ -57,12 +57,41 @@ BOOL patch_bytes(void *addr, const void *bytes, size_t len)
     return TRUE;
 }
 
+/* Several modules may hook the same vtable slot, and the game recreates its Direct3D
+ * device (same vtable) on every resolution change. Remember every hook installed so that
+ * each replacement goes into a slot's chain exactly once. */
+static struct { void **slot; void *replacement; } g_vhooks[64];
+static int g_nvhooks;
+
 void *patch_vtable(void **vtable, int index, void *replacement)
 {
-    void *prev = vtable[index];
-    if (prev == replacement) return NULL;
-    patch_bytes(&vtable[index], &replacement, sizeof(void *));
+    void **slot = &vtable[index];
+    void *prev;
+    int i;
+    for (i = 0; i < g_nvhooks; i++)
+        if (g_vhooks[i].slot == slot && g_vhooks[i].replacement == replacement) return NULL;
+    if (g_nvhooks == (int)(sizeof(g_vhooks) / sizeof(g_vhooks[0]))) return NULL;
+    prev = *slot;
+    patch_bytes(slot, &replacement, sizeof(void *));
+    g_vhooks[g_nvhooks].slot = slot;
+    g_vhooks[g_nvhooks].replacement = replacement;
+    g_nvhooks++;
     return prev;
+}
+
+void *hook_function(void *target, void *replacement, size_t stolen)
+{
+    /* Trampoline: the function's first `stolen` bytes, then a jump back to the rest. */
+    BYTE *tramp = VirtualAlloc(NULL, stolen + 5, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    BYTE jmp[5];
+    if (!tramp || stolen < 5) return NULL;
+    memcpy(tramp, target, stolen);
+    tramp[stolen] = 0xE9;
+    *(DWORD *)(tramp + stolen + 1) = (DWORD)(((BYTE *)target + stolen) - (tramp + stolen + 5));
+    jmp[0] = 0xE9;
+    *(DWORD *)(jmp + 1) = (DWORD)((BYTE *)replacement - ((BYTE *)target + 5));
+    if (!patch_bytes(target, jmp, sizeof(jmp))) return NULL;
+    return tramp;
 }
 
 void *patch_import(const char *dll, const char *func, void *replacement)

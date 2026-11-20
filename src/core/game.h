@@ -28,4 +28,18 @@
 /* "call dword [ecx+0x18]; cmp eax, ebx": the CreateSurface call for the Z-buffer. */
 #define GAME_ZBUFFER_CREATE_CALL 0x4A9C0E
 
+/* void gfxSetRes(int width, int height, int cdepth, int zdepth, char parseArgs), cdecl.
+ * Found as the one function reading the "width", "height", "cdepth", "zdepth" switches;
+ * starts with push ebp; mov ebp,esp; sub esp,0x8c (9 bytes). The name is ours. */
+#define GAME_SETRES_FN        0x4A8CE0
+#define GAME_SETRES_PROLOGUE  9
+/* Return address of the gfxSetRes call in the function that starts a game phase (menu or
+ * race). That function has an ebp frame and its first argument is "is menu". */
+#define GAME_SETRES_RET_BEGINPHASE 0x401BF5
+/* char: 1 while the renderer runs windowed. Set by the "-window" switch and by the phase
+ * start code; read when surfaces are created and when a frame is presented. */
+#define GAME_IN_WINDOW_ADDR   0x6830D0
+/* HWND of the game window, passed to MoveWindow and MapWindowPoints. */
+#define GAME_HWND_ADDR        0x6830B8
+
 #endif

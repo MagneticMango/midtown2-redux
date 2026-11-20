@@ -1,0 +1,64 @@
+/* telemetry: publish frame count and camera position to "mm2fix.status" in the game
+ * folder, a few times a second. Test tooling reads it to tell whether the game is still
+ * drawing and whether the car is moving. A diagnostic; it changes nothing in the game. */
+#define COBJMACROS
+#include "../core/mm2fix.h"
+#include "../core/game.h"
+#include <d3d.h>
+#include <stdio.h>
+#include <stddef.h>
+
+static IDirect3DDevice7 *g_dev;
+static volatile LONG g_frames;
+static volatile float g_cam[3];
+static int g_ticks;
+
+static HRESULT (WINAPI *real_EndScene)(IDirect3DDevice7 *);
+static HRESULT (WINAPI *real_SetTransform)(IDirect3DDevice7 *, D3DTRANSFORMSTATETYPE, D3DMATRIX *);
+
+static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
+{
+    InterlockedIncrement(&g_frames);
+    return real_EndScene(d);
+}
+
+static HRESULT WINAPI my_SetTransform(IDirect3DDevice7 *d, D3DTRANSFORMSTATETYPE which, D3DMATRIX *m)
+{
+    if (which == D3DTRANSFORMSTATE_VIEW && m) {
+        /* View matrix = inverse of the camera's placement: position = -(translation * R^T). */
+        g_cam[0] = -(m->_41 * m->_11 + m->_42 * m->_12 + m->_43 * m->_13);
+        g_cam[1] = -(m->_41 * m->_21 + m->_42 * m->_22 + m->_43 * m->_23);
+        g_cam[2] = -(m->_41 * m->_31 + m->_42 * m->_32 + m->_43 * m->_33);
+    }
+    return real_SetTransform(d, which, m);
+}
+
+static void tick(void)
+{
+    IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
+    if (dev && dev != g_dev) {
+        void **vt = (void **)dev->lpVtbl;
+        void *prev;
+        g_dev = dev;
+        prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene);
+        if (prev) *(void **)&real_EndScene = prev;
+        prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, SetTransform) / sizeof(void *)), my_SetTransform);
+        if (prev) *(void **)&real_SetTransform = prev;
+    }
+    if (++g_ticks % 4 == 0) { /* every 200 ms */
+        char tmp[MAX_PATH], path[MAX_PATH], line[160];
+        HANDLE f;
+        DWORD n;
+        snprintf(tmp, sizeof(tmp), "%smm2fix.status.tmp", game_dir());
+        snprintf(path, sizeof(path), "%smm2fix.status", game_dir());
+        f = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (f == INVALID_HANDLE_VALUE) return;
+        n = (DWORD)snprintf(line, sizeof(line), "%lu %ld %.2f %.2f %.2f\n", (unsigned long)GetTickCount(),
+                            g_frames, (double)g_cam[0], (double)g_cam[1], (double)g_cam[2]);
+        WriteFile(f, line, n, &n, NULL);
+        CloseHandle(f);
+        MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);
+    }
+}
+
+const mm2_module mod_telemetry = { "telemetry", 1, NULL, tick };

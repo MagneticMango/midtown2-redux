@@ -1,0 +1,21 @@
+addr	name	note
+004a91a0	gfxEnumZ	callback passed to IDirect3D7::EnumZBufferFormats (Wine +ddraw trace shows this address as the callback); prints "D3D: Z bit depth"
+004a91f0	gfxEnumTexs	callback passed to IDirect3DDevice7::EnumTextureFormats (Wine +ddraw trace)
+004a9c0e	gfx_create_zbuffer_call	call site of lpDD->CreateSurface for lpdsZ, next to its error string; patched by the zbuffer module
+005c28fc	g_build_string	data: "Angel: 3393 / Nov  3 2000 14:34:22"
+006830a8	lpDD	data: IDirectDraw7*, loaded before the CreateSurface calls
+006830c8	lpD3DDev	data: IDirect3DDevice7*, output pointer of CreateDevice (Wine +ddraw trace)
+006830cc	lpdsRend	data: render target surface, loaded before AddAttachedSurface(lpdsZ)
+00682fa4	lpdsZ	data: Z-buffer surface, output pointer of its CreateSurface call
+00683100	gfx_height	data: copied into the Z-buffer dwHeight
+00683128	gfx_width	data: copied into the Z-buffer dwWidth
+006830e4	gfx_wanted_zdepth	data: Z bit depth that gfxEnumZ prefers
+004a8ce0	gfxSetRes	sets render size and depths: the only function reading the width/height/cdepth/zdepth switches; (w, h, cdepth, zdepth, parseArgs) cdecl. Name is ours
+004aa330	gfxEndFrame	ends the scene and presents: carries the lpdsFront->Blt / Flip error strings. Name is ours
+004a96c0	gfxCreateSurfaces	creates front, back, render and Z surfaces and the device: carries their error strings. Name is ours
+00401aa0	BeginPhase	starts a menu or race phase (arg: is menu), picks the resolution, calls gfxSetRes. Name is ours
+004c6190	arg_present	command-line switch lookup: called with every switch name ("nomovie", "window", ...)
+004c61c0	arg_int	command-line switch lookup with an integer value ("width", "height", ...)
+006830d0	gfx_in_window	data: char, renderer runs windowed
+006830b8	hwndMain	data: game window handle, passed to MoveWindow
+006830b0	lpdsFront	data: front surface, target of the present Blt/Flip
