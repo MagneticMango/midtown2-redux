@@ -314,6 +314,19 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - Not done: the pointer does not move in the game's own fullscreen mode if that reads
      the mouse through DirectInput (untested); B does not close the in-race menu.
 
+33. **Pad follow-ups after the owner's first session with a real pad** (Xbox One S pad
+   through remote desktop, 2026-11-20):
+   - Reported: menus worked with the pad, driving no longer did. Cause (reproduced from
+     the log): the game had opened my virtual test pad as its DirectInput joystick
+     ("Controller (XBOX 360 For Windows)") and I removed that pad while the game ran.
+     The game calls `Poll` before `GetDeviceState` and skips the read when `Poll` fails.
+     The module now answers `Poll` and `Acquire` itself for the joystick device while
+     any XInput pad is connected. The fix is not yet re-tested by unplugging a pad.
+   - Reported: no visible pointer when the pad moves it. In nested gamescope the pointer
+     on screen is the host's; a pointer warp inside the nested display moves only the
+     logical position. The module now draws its own arrow at the end of the Direct3D
+     scene while the pad was the last thing to move the pointer (checked by screenshot).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

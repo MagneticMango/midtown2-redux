@@ -26,6 +26,7 @@
 #include "../core/mm2fix.h"
 #include "../core/game.h"
 #include <dinput.h>
+#include <d3d.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -114,6 +115,27 @@ static HRESULT (WINAPI *real_CreateDevice)(IDirectInputA *, REFGUID, IDirectInpu
 static HRESULT (WINAPI *real_GetDeviceState)(IDirectInputDeviceA *, DWORD, void *);
 static HRESULT (WINAPI *real_SetProperty)(IDirectInputDeviceA *, REFGUID, const DIPROPHEADER *);
 static int g_announced = -1;
+static IDirectInputDeviceA *g_joy_dev; /* the device the game set axis ranges on: its joystick */
+static HRESULT (WINAPI *real_Poll)(IDirectInputDevice2A *);
+static HRESULT (WINAPI *real_Acquire)(IDirectInputDeviceA *);
+/* The DirectInput device behind the joystick can go away (pad unplugged, or a different
+ * pad than the one being held). The game then stops reading it. While any XInput pad is
+ * connected we have a state to give, so report success. */
+static HRESULT WINAPI my_Poll(IDirectInputDevice2A *dev)
+{
+    HRESULT hr = real_Poll(dev);
+    xi_gamepad p;
+    if (FAILED(hr) && (void *)dev == (void *)g_joy_dev && xi_get_state && read_pads(&p) > 0) return DI_OK;
+    return hr;
+}
+
+static HRESULT WINAPI my_Acquire(IDirectInputDeviceA *dev)
+{
+    HRESULT hr = real_Acquire(dev);
+    xi_gamepad p;
+    if (FAILED(hr) && dev == g_joy_dev && xi_get_state && read_pads(&p) > 0) return DI_OK;
+    return hr;
+}
 static int g_raw_test;
 
 static HRESULT WINAPI my_GetDeviceState(IDirectInputDeviceA *dev, DWORD size, void *data)
@@ -168,6 +190,7 @@ static HRESULT WINAPI my_SetProperty(IDirectInputDeviceA *dev, REFGUID prop, con
         case offsetof(DIJOYSTATE2, lRy): g_cfg.ry = v; break;
         case offsetof(DIJOYSTATE2, lRz): g_cfg.rz = v; break;
         }
+        g_joy_dev = dev;
         log_printf("pad: game set axis at offset %lu to %ld..%ld", (unsigned long)h->dwObj, (long)r->lMin, (long)r->lMax);
     }
     {
@@ -192,6 +215,10 @@ static HRESULT WINAPI my_CreateDevice(IDirectInputA *di, REFGUID guid, IDirectIn
         if (prev) *(void **)&real_GetDeviceState = prev;
         prev = patch_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, SetProperty) / sizeof(void *)), my_SetProperty);
         if (prev) *(void **)&real_SetProperty = prev;
+        prev = patch_vtable(vt, (int)(offsetof(IDirectInputDevice2AVtbl, Poll) / sizeof(void *)), my_Poll);
+        if (prev) *(void **)&real_Poll = prev;
+        prev = patch_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, Acquire) / sizeof(void *)), my_Acquire);
+        if (prev) *(void **)&real_Acquire = prev;
     }
     return hr;
 }
@@ -246,6 +273,66 @@ static void mouse_event_now(DWORD flags, LONG dx, LONG dy)
     SendInput(1, &in, sizeof(in));
 }
 
+/* The pointer the pad moves is not always visible (a nested compositor shows the host's
+ * pointer, not ours), so draw one ourselves while the pad was the last thing to move it. */
+static volatile LONG g_pad_ptr_x = -1, g_pad_ptr_y = -1; /* screen position the pad last set */
+
+static void draw_pad_cursor(void *device)
+{
+    IDirect3DDevice7 *d = device;
+    HWND hwnd = *(HWND *)GAME_HWND_ADDR;
+    POINT pt, cl;
+    int pw, ph, i, layer;
+    float k, x, y;
+    DWORD z, cull, blend, light, fog, atest;
+    IDirectDrawSurface7 *tex = NULL;
+    static const float shape[2][3][2] = {
+        { { 0, 0 }, { 0, 19 }, { 13.5f, 13.5f } },      /* black outline */
+        { { 1.5f, 3.5f }, { 1.5f, 15.5f }, { 10, 12 } }, /* white inside */
+    };
+    if (!g_in_menu || !hwnd || g_pad_ptr_x < 0) return;
+    if (!GetCursorPos(&pt) || pt.x != g_pad_ptr_x || pt.y != g_pad_ptr_y) return; /* the mouse took over */
+    cl = pt;
+    ScreenToClient(hwnd, &cl);
+    display_window_to_picture(&cl, &pw, &ph);
+    k = ph / 480.0f;
+    x = (float)cl.x;
+    y = (float)cl.y;
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_ZENABLE, &z);
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_CULLMODE, &cull);
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_ALPHABLENDENABLE, &blend);
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_LIGHTING, &light);
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_FOGENABLE, &fog);
+    IDirect3DDevice7_GetRenderState(d, D3DRENDERSTATE_ALPHATESTENABLE, &atest);
+    IDirect3DDevice7_GetTexture(d, 0, &tex);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ZENABLE, 0);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ALPHABLENDENABLE, 0);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_LIGHTING, 0);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_FOGENABLE, 0);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ALPHATESTENABLE, 0);
+    IDirect3DDevice7_SetTexture(d, 0, NULL);
+    for (layer = 0; layer < 2; layer++) {
+        struct { float x, y, z, rhw; DWORD color; } v[3];
+        for (i = 0; i < 3; i++) {
+            v[i].x = x + shape[layer][i][0] * k;
+            v[i].y = y + shape[layer][i][1] * k;
+            v[i].z = 0;
+            v[i].rhw = 1;
+            v[i].color = layer ? 0xFFFFFFFF : 0xFF000000;
+        }
+        IDirect3DDevice7_DrawPrimitive(d, D3DPT_TRIANGLELIST, D3DFVF_XYZRHW | D3DFVF_DIFFUSE, v, 3, 0);
+    }
+    IDirect3DDevice7_SetTexture(d, 0, tex);
+    if (tex) IDirectDrawSurface7_Release(tex);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ZENABLE, z);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_CULLMODE, cull);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ALPHABLENDENABLE, blend);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_LIGHTING, light);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_FOGENABLE, fog);
+    IDirect3DDevice7_SetRenderState(d, D3DRENDERSTATE_ALPHATESTENABLE, atest);
+}
+
 static DWORD WINAPI menu_thread(void *unused)
 {
     WORD prev = 0;
@@ -290,6 +377,7 @@ static DWORD WINAPI menu_thread(void *unused)
                 pt = cl;
                 ClientToScreen(hwnd, &pt);
                 SetCursorPos(pt.x, pt.y);
+                if (GetCursorPos(&pt)) { g_pad_ptr_x = pt.x; g_pad_ptr_y = pt.y; } /* where it really ended up */
                 PostMessageA(hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(cl.x, cl.y));
                 carry_x -= (LONG)carry_x;
                 carry_y -= (LONG)carry_y;
@@ -328,6 +416,7 @@ static void init(void)
         if (memcmp((void *)GAME_BEGINPHASE_FN, expect, sizeof(expect)) == 0) {
             *(void **)&real_BeginPhase = hook_function((void *)GAME_BEGINPHASE_FN, my_BeginPhase, GAME_BEGINPHASE_PROLOGUE);
             CloseHandle(CreateThread(NULL, 0, menu_thread, NULL, 0, NULL));
+            telemetry_set_overlay(draw_pad_cursor);
         } else {
             log_printf("pad: unexpected code at BeginPhase, menus with the pad are off");
         }

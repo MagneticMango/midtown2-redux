@@ -50,6 +50,25 @@ static LRESULT CALLBACK my_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return CallWindowProcA(g_real_wndproc, hwnd, msg, wp, lp);
 }
 
+static int g_display_on;
+
+void display_window_to_picture(POINT *pt, int *pic_w, int *pic_h)
+{
+    int dw = g_dest.right - g_dest.left, dh = g_dest.bottom - g_dest.top;
+    if (g_display_on && dw > 0 && dh > 0) {
+        pt->x = (pt->x - g_dest.left) * g_pic_w / dw;
+        pt->y = (pt->y - g_dest.top) * g_pic_h / dh;
+        *pic_w = g_pic_w;
+        *pic_h = g_pic_h;
+    } else {
+        RECT rc = { 0, 0, 640, 480 };
+        HWND hwnd = game_window();
+        if (hwnd) GetClientRect(hwnd, &rc);
+        *pic_w = rc.right;
+        *pic_h = rc.bottom;
+    }
+}
+
 static void __cdecl my_SetRes(int w, int h, int cdepth, int zdepth, char parse_args)
 {
     /* We are entered by a jump from the first instruction of the real function, so our
@@ -203,6 +222,7 @@ static void init(void)
         g_native_w = GetSystemMetrics(SM_CXSCREEN);
         g_native_h = GetSystemMetrics(SM_CYSCREEN);
     }
+    g_display_on = 1;
     g_keep_aspect = cfg_int("display", "KeepAspect", 1);
     {
         BYTE *site = (BYTE *)GAME_LOADSCREEN_SCALE_CALL;

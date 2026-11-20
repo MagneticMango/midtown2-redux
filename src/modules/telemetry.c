@@ -19,6 +19,8 @@ static HRESULT (WINAPI *real_SetTransform)(IDirect3DDevice7 *, D3DTRANSFORMSTATE
 
 static volatile DWORD g_render_thread;
 
+static void (*g_overlay)(void *);
+void telemetry_set_overlay(void (*draw)(void *)) { g_overlay = draw; }
 LONG telemetry_frames(void) { return g_frames; }
 DWORD telemetry_render_thread(void) { return g_render_thread; }
 
@@ -26,6 +28,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
 {
     g_render_thread = GetCurrentThreadId();
     InterlockedIncrement(&g_frames);
+    if (g_overlay) g_overlay(d);
     return real_EndScene(d);
 }
 
