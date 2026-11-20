@@ -41,6 +41,8 @@ case "$CMD" in
   log)   grep -aoE 'warn:seh:dispatch_exception ".*' "$RUN/wine.log" | sed -E 's/^warn:seh:dispatch_exception //' \
            | grep -vE '^"(\\n)?"$' | awk 'NR % 2 == 1' | tail -n "${1:-30}" ;;
   trace) : > "$RUN/game/mm2fix.trace" ;;   # ask mm2fix for a one-frame Direct3D trace
+  dump) rm -f "$RUN/game/mm2fix.frame"; : > "$RUN/game/mm2fix.dump" ;;   # one frame's draw stream -> game/mm2fix.frame
+  vkr) : > "$RUN/game/mm2fix.vkr" ;;   # toggle the experimental renderer (module vkr)
   fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;
   alive) pgrep -f 'midtown2.exe' >/dev/null ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;

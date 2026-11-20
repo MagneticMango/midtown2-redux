@@ -1,0 +1,60 @@
+/* vkr: a renderer of our own. This header is the seam: the renderer is handed a plain
+ * description of a frame (vertices, triangles, draws with their material and state,
+ * lights, camera) and knows nothing about the game or Direct3D. Today the frame comes
+ * from capturing the game's Direct3D 7 calls (modules/vkr.c); later it can come from
+ * hooks higher up in the engine, or from our own game code.
+ *
+ * Conventions follow the game's: row-vector matrices as 16 floats (v' = v * M), depth
+ * 0..1, colours in display (gamma) space, vertex colour bytes in b, g, r, a order. */
+#ifndef VKR_H
+#define VKR_H
+#include <stdint.h>
+
+typedef struct { float pos[3]; float normal[3]; uint8_t bgra[4]; float uv[2]; } vkr_vertex;
+
+enum {
+    VKR_LIT = 1,          /* light the vertex from normal, material and the frame's lights */
+    VKR_TEXTURED = 2,     /* multiply by the texture */
+    VKR_ALPHATEST = 4,    /* drop pixels whose alpha is not above alpha_ref */
+    VKR_BLEND_ALPHA = 8,
+    VKR_BLEND_ADD = 16,
+    VKR_NO_ZTEST = 32,
+    VKR_NO_ZWRITE = 64,
+    VKR_CULL_CW = 128,    /* drop triangles that are clockwise on screen */
+    VKR_CULL_CCW = 256,
+    VKR_CLAMP_U = 512,
+    VKR_CLAMP_V = 1024,
+};
+
+typedef struct {
+    uint32_t first_index, index_count; /* into the frame's index list; triangles */
+    uint32_t texture;                  /* from vkr_texture_set, 0 = none */
+    uint32_t flags;
+    float world[16];
+    float diffuse[4], ambient[3], alpha_ref, emissive[3];
+} vkr_draw;
+
+typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
+
+typedef struct {
+    float view[16], proj[16];
+    float ambient[3];
+    int nlights;
+    vkr_light lights[4];
+    const vkr_vertex *verts; uint32_t nverts;
+    const uint32_t *indices; uint32_t nindices;
+    const vkr_draw *draws; uint32_t ndraws;
+} vkr_frame;
+
+typedef void (*vkr_log_fn)(const char *fmt, ...);
+
+/* Start rendering into a window (Win32: HINSTANCE and HWND). Returns 0 on failure. */
+int vkr_start(void *instance_handle, void *window_handle, vkr_log_fn log);
+void vkr_stop(void);
+/* Create (handle 0) or replace a texture from 8-bit r, g, b, a pixels. Returns its handle, 0 on failure. */
+uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
+void vkr_texture_free(uint32_t handle);
+/* Draw and present one frame at the window's current size. Returns 0 if nothing was presented. */
+int vkr_render(const vkr_frame *frame, int width, int height);
+
+#endif

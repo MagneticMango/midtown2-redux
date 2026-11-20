@@ -1,6 +1,11 @@
 /* d3dtrace: on request, write one frame's draw calls with the render state each was
  * drawn under. Request a frame by creating the file "mm2fix.trace" in the game folder;
- * the file is deleted when the trace starts. A diagnostic, off unless asked for. */
+ * the file is deleted when the trace starts. A diagnostic, off unless asked for.
+ *
+ * A second request file, "mm2fix.dump", writes the frame's complete draw stream in binary
+ * to "mm2fix.frame": every draw's vertices, indices, matrices, material, lights and the
+ * main render states, plus each texture's pixels once. tools/framedump.py reads it. The
+ * file is game data and stays under work/. */
 #define COBJMACROS
 #include "../core/mm2fix.h"
 #include "../core/game.h"
@@ -11,6 +16,12 @@
 static IDirect3DDevice7 *g_dev;
 static BOOL g_tracing;
 static int g_draw;
+
+/* ---- binary frame dump ---- */
+static volatile LONG g_dump_request;
+static FILE *g_dump;
+static void *g_dumped_tex[2048];
+static int g_ndumped_tex, g_dump_draws, g_dump_failed;
 
 static HRESULT (WINAPI *real_BeginScene)(IDirect3DDevice7 *);
 static HRESULT (WINAPI *real_EndScene)(IDirect3DDevice7 *);
@@ -110,6 +121,113 @@ static void trace_draw(IDirect3DDevice7 *d, const char *call, D3DPRIMITIVETYPE p
                tss(d, 1, D3DTSS_ALPHAOP), tss(d, 1, D3DTSS_ALPHAARG1), tss(d, 1, D3DTSS_ALPHAARG2), t1);
 }
 
+static DWORD fvf_size(DWORD fvf)
+{
+    DWORD n = 0;
+    switch (fvf & D3DFVF_POSITION_MASK) {
+    case D3DFVF_XYZ: n = 12; break;
+    case D3DFVF_XYZRHW: n = 16; break;
+    default: return 0;
+    }
+    if (fvf & D3DFVF_NORMAL) n += 12;
+    if (fvf & D3DFVF_RESERVED1) n += 4;
+    if (fvf & D3DFVF_DIFFUSE) n += 4;
+    if (fvf & D3DFVF_SPECULAR) n += 4;
+    n += 8 * ((fvf & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT);
+    return n;
+}
+
+static void put(const void *p, size_t n) { fwrite(p, 1, n, g_dump); }
+static void put32(DWORD v) { put(&v, 4); }
+
+/* Texture record, once per surface: "TEX ", id, width, height, bits, four masks, pixels. */
+static DWORD dump_texture(IDirect3DDevice7 *d)
+{
+    IDirectDrawSurface7 *tex = NULL;
+    DDSURFACEDESC2 sd;
+    int i;
+    if (FAILED(IDirect3DDevice7_GetTexture(d, 0, &tex)) || !tex) return 0;
+    IDirectDrawSurface7_Release(tex); /* the device keeps its own reference */
+    for (i = 0; i < g_ndumped_tex; i++)
+        if (g_dumped_tex[i] == tex) return (DWORD)(ULONG_PTR)tex;
+    if (g_ndumped_tex == (int)(sizeof(g_dumped_tex) / sizeof(g_dumped_tex[0]))) return 0;
+    g_dumped_tex[g_ndumped_tex++] = tex;
+    memset(&sd, 0, sizeof(sd));
+    sd.dwSize = sizeof(sd);
+    if (SUCCEEDED(IDirectDrawSurface7_Lock(tex, NULL, &sd, DDLOCK_READONLY | DDLOCK_WAIT, NULL))) {
+        DWORD y, bytes = sd.ddpfPixelFormat.dwRGBBitCount / 8;
+        put("TEX ", 4);
+        put32((DWORD)(ULONG_PTR)tex); put32(sd.dwWidth); put32(sd.dwHeight); put32(sd.ddpfPixelFormat.dwRGBBitCount);
+        put32(sd.ddpfPixelFormat.dwRBitMask); put32(sd.ddpfPixelFormat.dwGBitMask); put32(sd.ddpfPixelFormat.dwBBitMask);
+        put32((sd.ddpfPixelFormat.dwFlags & DDPF_ALPHAPIXELS) ? sd.ddpfPixelFormat.dwRGBAlphaBitMask : 0);
+        for (y = 0; y < sd.dwHeight; y++) put((BYTE *)sd.lpSurface + y * sd.lPitch, sd.dwWidth * bytes);
+        IDirectDrawSurface7_Unlock(tex, NULL);
+    } else {
+        g_dump_failed++;
+    }
+    return (DWORD)(ULONG_PTR)tex;
+}
+
+/* Draw record: "DRAW", prim, fvf, vertex count, index count, vertex size, texture id,
+ * 16 render states, world/view/projection, material (17 floats), 8 light slots of
+ * (enabled, type, diffuse rgb, direction xyz), then the vertices and 16-bit indices. */
+static void dump_draw(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, const void *verts, DWORD nverts,
+                      const WORD *idx, DWORD nidx)
+{
+    static const D3DRENDERSTATETYPE states[16] = {
+        D3DRENDERSTATE_ZENABLE, D3DRENDERSTATE_ZWRITEENABLE, D3DRENDERSTATE_ALPHABLENDENABLE, D3DRENDERSTATE_SRCBLEND,
+        D3DRENDERSTATE_DESTBLEND, D3DRENDERSTATE_ALPHATESTENABLE, D3DRENDERSTATE_ALPHAREF, D3DRENDERSTATE_ALPHAFUNC,
+        D3DRENDERSTATE_LIGHTING, D3DRENDERSTATE_CULLMODE, D3DRENDERSTATE_FOGENABLE, D3DRENDERSTATE_COLORKEYENABLE,
+        D3DRENDERSTATE_AMBIENT, D3DRENDERSTATE_COLORVERTEX, D3DRENDERSTATE_DIFFUSEMATERIALSOURCE, D3DRENDERSTATE_FOGCOLOR };
+    static const D3DTRANSFORMSTATETYPE which[3] = { D3DTRANSFORMSTATE_WORLD, D3DTRANSFORMSTATE_VIEW, D3DTRANSFORMSTATE_PROJECTION };
+    D3DMATERIAL7 m;
+    DWORD vsize = fvf_size(fvf), texid, i;
+    if (!g_dump) return;
+    if (!vsize || !verts) { g_dump_failed++; nverts = 0; nidx = 0; }
+    texid = dump_texture(d);
+    put("DRAW", 4);
+    put32(prim); put32(fvf); put32(nverts); put32(nidx); put32(vsize); put32(texid);
+    for (i = 0; i < 16; i++) put32(rs(d, states[i]));
+    for (i = 0; i < 3; i++) {
+        D3DMATRIX t;
+        memset(&t, 0, sizeof(t));
+        IDirect3DDevice7_GetTransform(d, which[i], &t);
+        put(&t, 64);
+    }
+    memset(&m, 0, sizeof(m));
+    IDirect3DDevice7_GetMaterial(d, &m);
+    put(&m, 68);
+    for (i = 0; i < 8; i++) {
+        BOOL on = FALSE;
+        D3DLIGHT7 l;
+        memset(&l, 0, sizeof(l));
+        if (SUCCEEDED(IDirect3DDevice7_GetLightEnable(d, i, &on)) && on) IDirect3DDevice7_GetLight(d, i, &l);
+        put32(on ? 1 : 0); put32(l.dltType);
+        put(&l.dcvDiffuse, 12); put(&l.dvDirection, 12);
+    }
+    if (nverts) put(verts, nverts * vsize);
+    if (nidx) put(idx, nidx * 2);
+    g_dump_draws++;
+}
+
+static void dump_draw_vb(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, IDirect3DVertexBuffer7 *vb, DWORD start, DWORD n,
+                         const WORD *idx, DWORD nidx)
+{
+    D3DVERTEXBUFFERDESC desc;
+    void *data = NULL;
+    DWORD size = 0;
+    if (!g_dump) return;
+    memset(&desc, 0, sizeof(desc));
+    desc.dwSize = sizeof(desc);
+    if (vb && SUCCEEDED(IDirect3DVertexBuffer7_GetVertexBufferDesc(vb, &desc)) &&
+        SUCCEEDED(IDirect3DVertexBuffer7_Lock(vb, DDLOCK_READONLY | DDLOCK_WAIT, &data, &size)) && data) {
+        dump_draw(d, prim, desc.dwFVF, (BYTE *)data + start * fvf_size(desc.dwFVF), n, idx, nidx);
+        IDirect3DVertexBuffer7_Unlock(vb);
+    } else {
+        dump_draw(d, prim, desc.dwFVF, NULL, 0, NULL, 0);
+    }
+}
+
 static DWORD vb_fvf(IDirect3DVertexBuffer7 *vb)
 {
     D3DVERTEXBUFFERDESC desc;
@@ -131,6 +249,18 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
         log_printf("d3dtrace: frame begin, viewport %lux%lu at %lu,%lu minz=%.3f maxz=%.3f",
                    vp.dwWidth, vp.dwHeight, vp.dwX, vp.dwY, vp.dvMinZ, vp.dvMaxZ);
     }
+    if (!g_dump && InterlockedExchange(&g_dump_request, 0)) {
+        char out[MAX_PATH];
+        D3DVIEWPORT7 vp;
+        snprintf(out, sizeof(out), "%smm2fix.frame", game_dir());
+        g_dump = fopen(out, "wb");
+        if (g_dump) {
+            memset(&vp, 0, sizeof(vp));
+            IDirect3DDevice7_GetViewport(d, &vp);
+            g_ndumped_tex = g_dump_draws = g_dump_failed = 0;
+            put("MM2FRAME", 8); put32(1); put32(vp.dwWidth); put32(vp.dwHeight);
+        }
+    }
     return real_BeginScene(d);
 }
 
@@ -140,21 +270,27 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         log_printf("d3dtrace: frame end, %d draws", g_draw);
         g_tracing = FALSE;
     }
+    if (g_dump) {
+        fclose(g_dump);
+        g_dump = NULL;
+        log_printf("d3dtrace: frame dumped to mm2fix.frame: %d draws, %d textures, %d not readable",
+                   g_dump_draws, g_ndumped_tex, g_dump_failed);
+    }
     return real_EndScene(d);
 }
 
 static HRESULT WINAPI my_DrawPrimitive(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, void *v, DWORD n, DWORD fl)
-{ trace_draw(d, "DP", p, fvf, n, 0); return real_DrawPrimitive(d, p, fvf, v, n, fl); }
+{ trace_draw(d, "DP", p, fvf, n, 0); dump_draw(d, p, fvf, v, n, NULL, 0); return real_DrawPrimitive(d, p, fvf, v, n, fl); }
 static HRESULT WINAPI my_DrawIndexedPrimitive(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, void *v, DWORD n, WORD *ix, DWORD ni, DWORD fl)
-{ trace_draw(d, "DIP", p, fvf, n, ni); return real_DrawIndexedPrimitive(d, p, fvf, v, n, ix, ni, fl); }
+{ trace_draw(d, "DIP", p, fvf, n, ni); dump_draw(d, p, fvf, v, n, ix, ni); return real_DrawIndexedPrimitive(d, p, fvf, v, n, ix, ni, fl); }
 static HRESULT WINAPI my_DrawPrimitiveStrided(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, D3DDRAWPRIMITIVESTRIDEDDATA *v, DWORD n, DWORD fl)
-{ trace_draw(d, "DPS", p, fvf, n, 0); return real_DrawPrimitiveStrided(d, p, fvf, v, n, fl); }
+{ trace_draw(d, "DPS", p, fvf, n, 0); dump_draw(d, p, 0, NULL, 0, NULL, 0); return real_DrawPrimitiveStrided(d, p, fvf, v, n, fl); }
 static HRESULT WINAPI my_DrawIndexedPrimitiveStrided(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, D3DDRAWPRIMITIVESTRIDEDDATA *v, DWORD n, WORD *ix, DWORD ni, DWORD fl)
-{ trace_draw(d, "DIPS", p, fvf, n, ni); return real_DrawIndexedPrimitiveStrided(d, p, fvf, v, n, ix, ni, fl); }
+{ trace_draw(d, "DIPS", p, fvf, n, ni); dump_draw(d, p, 0, NULL, 0, NULL, 0); return real_DrawIndexedPrimitiveStrided(d, p, fvf, v, n, ix, ni, fl); }
 static HRESULT WINAPI my_DrawPrimitiveVB(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, IDirect3DVertexBuffer7 *vb, DWORD s, DWORD n, DWORD fl)
-{ trace_draw(d, "DPVB", p, vb_fvf(vb), n, 0); return real_DrawPrimitiveVB(d, p, vb, s, n, fl); }
+{ trace_draw(d, "DPVB", p, vb_fvf(vb), n, 0); dump_draw_vb(d, p, vb, s, n, NULL, 0); return real_DrawPrimitiveVB(d, p, vb, s, n, fl); }
 static HRESULT WINAPI my_DrawIndexedPrimitiveVB(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, IDirect3DVertexBuffer7 *vb, DWORD s, DWORD n, WORD *ix, DWORD ni, DWORD fl)
-{ trace_draw(d, "DIPVB", p, vb_fvf(vb), n, ni); return real_DrawIndexedPrimitiveVB(d, p, vb, s, n, ix, ni, fl); }
+{ trace_draw(d, "DIPVB", p, vb_fvf(vb), n, ni); dump_draw_vb(d, p, vb, s, n, ix, ni); return real_DrawIndexedPrimitiveVB(d, p, vb, s, n, ix, ni, fl); }
 
 /* The device does not exist at load time and is recreated on resolution changes, so the
  * watcher thread checks the game's device pointer and hooks each new vtable once. */
@@ -163,6 +299,11 @@ static void tick(void)
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     void **vt;
     void *prev;
+    {
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), "%smm2fix.dump", game_dir());
+        if (DeleteFileA(path)) InterlockedExchange(&g_dump_request, 1);
+    }
     if (!dev || dev == g_dev) return;
     g_dev = dev;
     vt = (void **)dev->lpVtbl;

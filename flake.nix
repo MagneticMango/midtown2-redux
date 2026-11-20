@@ -9,7 +9,8 @@
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
-      devShells.${system}.default = pkgs.mkShell {
+      devShells.${system} = {
+      default = pkgs.mkShell {
         packages = with pkgs; [
           # run the game
           wineWow64Packages.stable
@@ -30,7 +31,16 @@
           # Python tooling goes through uv
           uv
           python3
+
+          # our own renderer (module vkr): GLSL -> SPIR-V at build time; the Vulkan headers
+          # are header-only, so the 32-bit MinGW compiler can use them as they are
+          glslang
         ];
+        VULKAN_HEADERS = "${pkgs.vulkan-headers}/include";
+      };
+      # Renderer experiments only (tools/render_frame.py): `nix develop .#gfx`. Kept out
+      # of the default shell because Blender is a large download.
+      gfx = pkgs.mkShell { packages = [ pkgs.blender ]; };
       };
     };
 }

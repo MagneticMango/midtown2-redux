@@ -4,7 +4,7 @@
 #include <stdarg.h>
 #include <string.h>
 
-static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_d3dtrace, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_perf };
+static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_d3dtrace, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_perf, &mod_vkr };
 #define NMODULES (sizeof(modules) / sizeof(modules[0]))
 static BOOL active[NMODULES];
 
@@ -60,7 +60,7 @@ BOOL patch_bytes(void *addr, const void *bytes, size_t len)
 /* Several modules may hook the same vtable slot, and the game recreates its Direct3D
  * device (same vtable) on every resolution change. Remember every hook installed so that
  * each replacement goes into a slot's chain exactly once. */
-static struct { void **slot; void *replacement; } g_vhooks[64];
+static struct { void **slot; void *replacement; } g_vhooks[256];
 static int g_nvhooks;
 
 void *patch_vtable(void **vtable, int index, void *replacement)

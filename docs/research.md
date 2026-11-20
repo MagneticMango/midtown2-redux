@@ -425,6 +425,80 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      grows with the number of objects in view and is several times higher on the Deck's
      processor. Not shown yet: no measurement at the bridge and none from the Deck. The
      frame limiter as the cause is not excluded until a Deck log shows the work time.
+41. **Renderer spike: one frame's Direct3D draw stream is enough to rebuild the scene
+   and light it anew** (reproduced, run `spike`: San Francisco cruise spawn, all options
+   at maximum, 1280x800). `scripts/ctl.sh <run> dump` makes the `d3dtrace` module write
+   every draw of one frame (vertices, indices, matrices, material, lights, main render
+   states, texture pixels) to `mm2fix.frame`; `tools/framedump.py` reads it and
+   `tools/render_frame.py` rebuilds it in Blender (`nix develop .#gfx`) and path-traces
+   it. Pictures in `work/report/spike/`.
+   - The stream: 2,245 draws, 14,021 triangles, 22,593 vertices, 233 textures (182 of
+     them 64x64, 16-bit). All vertices are untransformed; one view and one projection
+     matrix for the whole frame; 1,434 draws with an identity world matrix. All vertex
+     buffers and textures could be read back.
+   - The rebuilt scene seen through the game's camera matches the game's screenshot
+     (`compare.png`), and gets cast shadows, sky light and glossy paint from the path
+     tracer with no information beyond the stream (`modern.png`, `clay.png`).
+   - The game's world is right-handed, y up: the view matrix has determinant -1 and
+     carries the mirror into Direct3D's left-handed clip space.
+   - 811 of the 2,245 draws are a second, alpha-blended pass over geometry already drawn
+     opaque, all with the same 128x128 texture of mean alpha 0.14. Hypothesis: the cloud
+     shadows. A renderer of our own would do this in a shader, which removes over a third
+     of the draws. Another 31 draws repeat opaque geometry with additive blending (a
+     different effect, not identified).
+   - Without those copies there are 1,402 draws. 839 (60 %) are pre-lit without normals,
+     sent as fans and strips: the city. 90 % of their vertex colours are grey levels
+     (10th percentile 0.46, 23 % white), read here as baked light (hypothesis) and left
+     out of the render. 563 draws carry normals; 437 of them are drawn with lighting and
+     a material (378 with a specular colour above 0.5), 126 with lighting off.
+   - The HUD is on the screenshot but not in the stream: no pre-transformed vertices,
+     and the only draw without depth test is the sky. So the HUD does not go through
+     Direct3D draws; it must use the 2D (DirectDraw) path, which a renderer of our own
+     has to carry too.
+   - Limits seen in `overview.png` and `overview_clay.png`: the stream holds only what
+     the game chose to draw. Ground outside the view and behind buildings is missing,
+     and many buildings show no roof or back faces from above. Whether those faces are
+     culled per frame or absent from the models is not determined; either way shadows
+     from a sun behind such a building would be wrong.
+   - Left out of `modern.png` by the script, not by any limit: the sky dome, additive
+     glows (traffic lights), the overlay pass, vertex colours.
+   - Not shown by this: real-time cost (the path tracer is offline; 14,000 triangles are
+     trivial for any GPU, but that is an argument, not a measurement), and a renderer
+     running inside the 32-bit game process next to its DirectDraw window on Wine, Proton
+     and Windows.
+
+42. **Renderer prototype: our own Vulkan renderer draws the race inside the game process,
+   with the original look, at a third of the frame cost** (reproduced under Wine 11 in
+   gamescope, run `vkr`, `scripts/vkr-test.sh`; module `vkr`, off by default). Proton and
+   Windows are untested.
+   - How it works: the module remembers the game's Direct3D state as it is set, does not
+     pass the draw calls on, turns each into a plain draw record (`src/vkr/vkr.h`) and
+     at the end of the scene hands the frame to a Vulkan renderer (`src/vkr/vkr_vk.c`,
+     about 500 lines, shaders that do what the fixed pipeline did). The picture goes to
+     a child window over the game's; F10 or `scripts/ctl.sh <run> vkr` switches back to
+     the game's own picture at once.
+   - Vulkan is usable from the 32-bit game process: `vulkan-1.dll` loads, the device is
+     the real GPU (RADV), present mode mailbox.
+   - Picture: screenshots of the same standing scene with the renderer on and off match
+     except for the HUD (`work/report/vkr/compare.png`). The HUD and the pause menu go
+     through the game's 2D path and are covered by the child window: not solved.
+   - Cost, same scene, same run, 60 fps cap, all options at maximum, 1280x800, about
+     3,900 draws per frame: with the renderer a frame's work is 3.5 to 4.0 ms (worst
+     6.5 ms, no frame over 20 ms); with the game's own Direct3D path 10.7 to 12.4 ms
+     (worst 45 to 48 ms, 16 to 32 frames over 20 ms in each 10 s). Of the renderer's
+     share, capturing takes 0.7 ms and drawing 1.4 ms of CPU time per frame.
+   - Where the original cost sits: with the draw calls merely dropped
+     (`[vkr] Swallow=1`) a frame at the spawn costs 1.3 to 1.7 ms instead of 9.5 to 10.
+     So about 8 ms and the 35 to 39 ms spikes are spent below the Direct3D interface
+     (Wine's Direct3D), not in the game's own code. This supports the hypothesis of
+     finding 40 for this machine; the Deck is still unmeasured.
+   - Checks: remembered state against what Direct3D reports over 120 frames: no
+     mismatch. No skipped draws, one camera per frame, no exceptions in a 2-minute run.
+   - Not tested or not done: driving through the city (the test car stayed in the
+     traffic at the spawn, so the caches for reused textures and vertex buffers saw
+     little churn), fog, other texture stage set-ups than "texture times colour", London,
+     weather and night, replays, menus (the module only acts in a race), window resize,
+     a machine without Vulkan beyond the code path that turns the module off.
 
 ### Reported, not yet reproduced
 

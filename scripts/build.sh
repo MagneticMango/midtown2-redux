@@ -10,7 +10,13 @@ CC=i686-w64-mingw32-gcc
 CFLAGS="-O2 -g -Wall -Wextra -Wno-format-truncation -Wno-cast-function-type -static -static-libgcc -fno-omit-frame-pointer"
 mkdir -p "$ROOT/build"
 cd "$ROOT/src"
-$CC $CFLAGS -shared -o "$ROOT/build/mm2fix.dll" core/main.c modules/*.c -Wl,--enable-stdcall-fixup
+# Shaders of our renderer (src/vkr): GLSL -> SPIR-V, as C arrays the DLL carries.
+mkdir -p "$ROOT/build/gen"
+for sh in orig.vert orig.frag; do
+  name=$(echo "$sh" | tr . _)
+  glslangValidator -V --quiet --vn "$name" -o "$ROOT/build/gen/$name.h" "vkr/shaders/$sh"
+done
+$CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/main.c modules/*.c vkr/*.c -Wl,--enable-stdcall-fixup
 $CC $CFLAGS -mwindows -o "$ROOT/build/mm2launch.exe" launcher/launcher.c
 $CC $CFLAGS -shared -o "$ROOT/build/dinput.dll" proxy/dinput.c proxy/dinput.def -Wl,--enable-stdcall-fixup
 ls -la "$ROOT/build"
