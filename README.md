@@ -107,7 +107,9 @@ parts replaced piece by piece. That is a long road; stable play through Wine com
    overlay zip.
    Running through all steps: **map the executable** (functions, classes, data) so each fix
    rests on understood code.
-6. **Stretch**: renderer modernisation, upgraded textures and models, a native Linux build.
+6. **Stretch**: an alternate graphics mode next to the original look (better shadows,
+   real-time reflections, ambient occlusion), upgraded textures and models, a native Linux
+   build.
 
 ## Repository layout
 
