@@ -1,0 +1,261 @@
+# Research: why Midtown Madness 2 is hard to play today
+
+State as of 2026-11-20. Every finding carries one of three labels:
+
+- **Reproduced**: seen on this project's machine (NixOS, Wine 11.0 wow64, Xvfb).
+- **Reported**: stated by a named source; not yet reproduced here.
+- **Hypothesis**: our reading; needs a test.
+
+So far only the menu has been reached here. Nothing in a race has been tested yet, so most
+crash causes are still "reported".
+
+## The downloads
+
+All six files come from the MyAbandonware page for the game. Game executables carry a build
+string (`Angel: <build> / <date>`), which is how the builds are told apart.
+
+| Download | What it contains | Exe build |
+|---|---|---|
+| RIP version | Installed game folder, cracked exe, no extras | 3393 (Nov 3 2000) |
+| Preinstalled | Same game files as the RIP plus dgVoodoo2, IPXWrapper, DirectPlay and launcher scripts | 3393, byte-identical exe to the RIP |
+| ISO version | Nero image of the retail CD, installer, SafeDisc files, a `crack/` folder | 3390 (Aug 27 2000), version 1.0 |
+| XP patch | Microsoft's `mm2xppat.exe`: replaces `midtown2.exe` and `midtown2.icd` only, sets version 2.01 | Encrypted, so the build string is unreadable. PE timestamp is Nov 3 2000, which matches 3393 (hypothesis) |
+| NoCD | A single cracked exe with an extra PE section of unknown origin | 3393 |
+| Mods/cities/cars | Add-on content, no engine files | n/a |
+
+`midtown2.icd` is the SafeDisc-encrypted game exe; the cracked `midtown2.exe` in the RIP has
+the same section layout without the encryption. The RIP's `.icd` and the XP patch's `.icd`
+have different hashes; why is not known.
+
+**Chosen base: the RIP version.** Reasons:
+
+- Its exe is build 3393, the only build the community hook (mm2hook) supports. mm2hook's
+  `src/mm2.h` marks 3393 as supported and 3390 (the CD's 1.0) as "don't see a point in
+  supporting this".
+- It has no SafeDisc, which cannot run on Windows 10/11 or Wine at all.
+- It is a plain folder: no installer, no registry dependency for unpacking.
+- The preinstalled download has the same exe and data, so a patch for the RIP also applies to
+  it once its bundled third-party DLLs are set aside.
+
+Data files: `mm2core.ar` and `mm2tex.ar` are identical across RIP, preinstalled and ISO. The
+RIP's `mm2aud.ar` and `mm2audex.ar` have the same size as the ISO's but different hashes (they
+were touched in 2016); what changed is not yet known.
+
+### Hashes of the supported input (sha256)
+
+| File | sha256 |
+|---|---|
+| `Midtown-Madness-2_Win_EN_RIP-Version.zip` | `9c4f90737828061b34829e927390f87ecb96197c48e4a1326d49ed9966259b7c` |
+| `midtown2.exe` (build 3393, cracked) | `4f24cf2d1ee4f883fc005f875ca0226653a74a8cbef00a871cd1acf7d5174eb0` |
+| `mm2core.ar` | `d4768421c7435faba1e17773a39053227deb87ffbcbba2931cf47b061c21505e` |
+| `mm2tex.ar` | `5d24906bebf634804804d1108bd7307a96f80d1530ad35d81b5765ca1961a42b` |
+| `mm2aud.ar` | `d3e28d0319d21b4c9ccee1cf2744dc2a00dbe13ce6c5ffca7ed023257e3bd788` |
+| `mm2audex.ar` | `4b6acadd79f267c80d3ab8b989ac1322d5f806630f4b432df804e6f545e198d7` |
+| `blade.dll` | `93a83c06273c93a9c846cc474e17441034a3fb2227a5f855af6e17bb7bf6ffb5` |
+| `mmlang.dll` | `1726d4848e7c6bd879fad808618981ae81f9bf9f99884f1681916e4e2d38ac0a` |
+
+Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO zip
+`5179c65c…5e604`, ISO 1.0 crack exe `93afb6c0…f98a2`, NoCD exe `a71978d3…e0e68`.
+
+## How the game is built
+
+- 32-bit Windows exe from 2000, Angel Game Engine (AGE), image base `0x400000`, not relocatable.
+- Imports: `DDRAW` (loaded at run time), `DINPUT`, `DSOUND`, `DPLAYX`, `WINMM`. Rendering is
+  DirectDraw plus Direct3D 7 (`IDirect3D7`, `DrawPrimitiveStrided`), with a software
+  rasteriser in `blade.dll` (`-blade`, the "Safe Mode" shortcut).
+- Game data sits in four `.ar` archives in Angel's own `DAVE` container format (not zip; 7z
+  cannot open them). mm2hook shows that loose files in a folder can override
+  archive contents.
+- Command-line switches, from the string tables next to the code that parses them (not
+  all tried): renderer `-ref -blade -bladed -swage -sw -sysmem -triple -nomultitexture
+  -nomt -novblank -nohwtnl -tex32 -primary -display -single -window -max -fs -fullscreen
+  -width -height -cdepth -zdepth`; start-up `-nomovie -nolog -nolockcheck -noime -archive
+  -checkalloc -level -car`; audio `-noaudio -nosoundfx`; `-config` redetects video.
+- `gfxconf.dat` caches the detected video devices and the list of allowed resolutions.
+  `badvideo.txt` is a blacklist of old cards by PCI id.
+
+## Findings
+
+### Reproduced here
+
+1. **"Your machine does not have a display adapter that meets the minimum requirements."**
+   Seen in headless Xvfb only, which cannot switch display modes at all: the video
+   autodetect calls `SetDisplayMode`, Wine answers `80004001`, and the game gives up before
+   the menu. Inside a Wine virtual desktop, where mode switches are emulated, the same
+   build reaches the menu. The same message is reported by Windows 10 users, and the
+   project owner reports the game normally starts under Wine on a real desktop. Whether
+   this failure happens on any real desktop or on the Steam Deck is untested.
+2. **Video memory overflows.** The game logs `Total video memory: -614401`: it reads the
+   amount into a signed 32-bit number, and a modern card's memory does not fit.
+   Whether this later disables features or textures is not yet known.
+3. **Resolution list is capped.** The game logs `Max display resolution restricted to
+   1600 x 1200`, and only offers modes from its own detection pass.
+4. **A killed run leaves `MM2.lock` behind.** What the lock does on the next start was not
+   isolated here. The game's README (3.01) says a troubleshooting document opens on the
+   next start after a crash.
+5. **EULA dialog on first start** in a fresh prefix (state lives in the registry).
+6. **It does start.** Wine 11.0 with built-in wined3d, no wrappers: intro skipped with
+   `-nomovie`, archives load, DirectSound initialises, the menu renders at 640x480.
+
+7. **Race load hangs with sound on (Wine 11, gamescope, PipeWire/Pulse).** Quick Race in
+   San Francisco: after the waypoints are read the loading screen stays forever. The game's
+   main thread sleeps while a Wine audio thread (`mmdevapi`) spins at 100% CPU. The same
+   steps with `-noaudio` load the race in seconds. Seen once each way so far; needs
+   repeats, the same test in Xvfb, and a look at which DirectSound call the main thread is
+   waiting in.
+8. **Geometry renders see-through.** In vehicle select and in the race the car body is
+   translucent, with wheels and interior visible through it; the project owner also sees
+   distant cars, buildings and objects through nearer buildings on the live display. Wine
+   11 built-in Direct3D, AMD GPU, gamescope. An old Vogons report describes see-through car
+   parts too. What the traces show so far:
+   - The game creates a 16-bit Z-buffer, attaches it to the back buffer before creating the
+     device, and Wine binds it and sets depth testing on. The game clears colour and depth
+     every frame.
+   - The game reads the depth render states once and never sets them; per frame it only
+     toggles alpha blending (source-alpha/inverse-source-alpha, and one/one), alpha testing
+     and ambient light.
+   - Ruled out by A/B screenshots of the same screen: Z-buffer depth (`-zdepth 32`), colour
+     and texture depth (`-cdepth 32 -tex32`), hardware T&L (`-nohwtnl`). All four look the
+     same.
+   - Leading hypothesis: opaque surfaces are drawn with alpha blending on and an alpha
+     value below one (texture alpha, material alpha or vertex alpha that old drivers
+     treated differently), not a depth-buffer failure. Next step is to capture one frame
+     (apitrace on the OpenGL side, or our own DLL logging each draw's state) and look at
+     the car body's draw call.
+9. **No mode-switch failure under gamescope.** The game starts in a nested gamescope
+   session without Wine's virtual desktop, which is the Steam Deck's setup. The menu draws
+   at 640x480 in the corner of the larger surface; the race view likewise.
+10. **Menu and race are reachable by script.** Mouse clicks at fixed window coordinates
+   (Quick Race, then Go Drive) get from the main menu into a race; arrow keys drive.
+
+11. **First unattended drive: about six and a half minutes without a crash** (Quick Race,
+   San Francisco, sound off, random steering, 16-bit, uncapped). The run was then spoiled
+   by a second game instance started next to it, so it says little. Proper soak runs are
+   still to do.
+12. **Two uncapped game instances disturb the desktop stream.** The project owner's
+   remote desktop session dropped three times while two instances rendered uncapped on the GPU
+   that also encodes the stream; no drops with one instance. Not proven, but runs are now
+   one at a time and capped at 60 fps by default.
+
+### Reported, not yet reproduced
+
+| Problem | Source | Stated fix |
+|---|---|---|
+| **The game starts under Wine but crashes after a while of driving.** This is the main complaint and the one to chase first | Project owner, own experience | None known |
+| SafeDisc DRM on the CD exe does not load on modern Windows | MyAbandonware notes | Use the RIP or a cracked exe |
+| Heap overrun and random crashes; fixed 32 MB game heap | mm2hook README and `memSafeHeapHandler` (default raised to 128 MB) | mm2hook |
+| Crash from the "available memory" check | mm2hook `CheckGlobalMemory` patch | mm2hook |
+| Slow start from CPU speed measurement and the video autodetect | mm2hook `ComputeCpuSpeed`, `AutoDetectCallback` | mm2hook |
+| Timers freeze when two frames land on the same tick (a high frame rate effect) | mm2hook `mmTimerHandler` | mm2hook |
+| Frame-rate dependent behaviour (gold rotation, others) | mm2hook `mmMultiCRHandler` | mm2hook, case by case |
+| Uninitialised memory used after `operator new` | mm2hook `memMemoryAllocatorHandler` | mm2hook zero-fills |
+| Crashes on missing images, missing dashboards, vehicle select, sirens, results screen | mm2hook bugfix handlers | mm2hook |
+| Kicked from multiplayer on losing focus | mm2hook patch in `main.cpp` | mm2hook |
+| `memMemoryAllocator::FindHeap failed` at race load under Wine | WineHQ bug 21249 (closed, fixed in Wine 5.0) | Historic: `winetricks directmusic directplay` |
+| Page fault at `0x0040e41a` on start under Wine 9.0 | WineHQ bug 57006 (unconfirmed, no cause given) | None |
+| Fullscreen glitches that vanish in a virtual desktop | WineHQ bug list (search result) | Virtual desktop |
+| Lag and low frame rate on Windows 10 without a wrapper | MyAbandonware comments | dgVoodoo2 or DDrawCompat |
+| No sound in races unless "default device" is chosen | MyAbandonware comment | Pick the default device |
+| Game cannot start at ultrawide desktop resolutions | MyAbandonware comment | Lower the desktop resolution |
+| New dgVoodoo2 builds fail under Wine; 2.79.3 and 2.80.2 named as last working | WineHQ bug 58731 (search result) | Pin an old build, or avoid dgVoodoo2 on Linux |
+| Widescreen needs a `gfxconf.dat` hex edit or the MM2 Extreme widescreen tool; dashboards need a fix | WSGF, Lutris installer (`MM2WidescreenDashFix.zip`) | Those tools |
+| DirectPlay missing on modern Windows (multiplayer) | Preinstalled download ships `dplay-setup.exe` and IPXWrapper | Install DirectPlay |
+
+The Lutris "CD + fixes" installer is the closest existing recipe for Linux: XP patch,
+`speedboot.zip`, the widescreen dash fix, the NuHook release of mm2hook, dgVoodoo2, and
+overrides `ddraw=native`, `dinput=n,b`, plus `winetricks directmusic`.
+
+### The crash while driving: how to chase it
+
+The crash shows up only after minutes of play, so start-up checks cannot find it. Candidate
+causes, all hypotheses until a run shows one: the fixed 32 MB heap filling up as the city
+streams in (mm2hook's "heap overrun"), the uninitialised-memory and timer bugs listed above,
+audio (the old Wine bug crashed in the DirectMusic path at race load and after a few races),
+and frame-rate dependent logic running far faster than it was written for.
+
+What is needed to pin it down:
+
+1. **A way to get into a race without hands.** Scripted menu input, or a start-up path that
+   skips the menu. Then input that keeps the car moving through the city (cruise mode with
+   traffic, police and pedestrians on gives the most streaming and the most objects).
+2. **Long soak runs on the real GPU**, since Xvfb's software renderer runs at a different
+   frame rate and would hide timing bugs. One run per scenario: city, mode, traffic density,
+   sound on and off, frame rate capped and uncapped, each suspected fix on and off.
+3. **A crash record for every run.** The engine has its own exception filter that prints a
+   stack (`datStack::ExceptionFilter`); together with Wine's `+seh` log and the game's
+   `Heap MemUsed` lines this gives the faulting address and the heap level at the time.
+   Addresses are resolved against our own map of the 3393 exe.
+4. **Bisecting by switches**: each suspected cause gets a toggle (heap size, zero-filled
+   allocations, frame cap, audio off) so a crash that disappears names its cause.
+
+### Open questions
+
+- What actually crashes in a race today, on Wine and on Windows 10/11. Nothing in-race has
+  been run here yet.
+- What limits the frame rate (vsync only, or a frame limiter), and what breaks above
+  60 fps beyond the timer bug above. mm2hook offers `-novsync`; nothing says it makes the
+  physics frame-rate independent.
+- How far `-width`/`-height` go (4K), and whether HUD, menus and field of view scale.
+  mm2hook replaces `gfxPipeline::SetRes` and the window creation, and adds `-borderless`.
+- Renderer path on Linux, to be measured rather than assumed: Wine's built-in ddraw,
+  dgVoodoo2 (version trouble under Wine, see above), or a Vulkan translation layer for
+  Direct3D 7 if one works with this game.
+- Controllers: the game uses DirectInput. In our headless run it logged `no JOYSTICK device
+  found`, which is expected there. To test: an Xbox One pad and Steam Input on Wine/Proton,
+  trigger axes (DirectInput merges both triggers into one axis on Windows), force feedback.
+- The engine's crash handler looks for a `.MAP` file to turn addresses into names
+  (strings `.MAP`, `Exception %x at EIP=%s`). If we generate one from our own map, crash
+  stacks come out symbolised for free. To verify.
+- Ghidra's automatic analysis finds 8,710 functions in the exe, of which it names 1,539
+  (library code). Raw export in `work/ghidra/out`, made by `scripts/analyze.sh`.
+- The DLL entry point for our code can be `DINPUT.dll`: the exe imports exactly one
+  function from it, `DirectInputCreateA`. Whether Wine loads a local copy without a DLL
+  override, and whether `mmlang.dll` or `blade.dll` (loaded by name at run time) are a
+  better door, is untested.
+- The exe has no MSVC RTTI names. It does carry about 290 `Class::Method` strings in error
+  messages, a first seed for naming functions.
+- What differs in the RIP's audio archives compared with the CD's.
+- Launching through `wine explorer /desktop=...` did not start the game in two runs, while
+  setting the virtual desktop in the registry did. Cause unknown.
+
+## Assets: keeping the originals as reference
+
+A later goal is higher-resolution textures (possibly AI-upscaled) and reworked 3D models,
+edited by hand in Blender. That needs the original textures, vehicle and prop models and the
+city geometry extracted into editable form and kept as the reference, and a way to load
+replacements without rewriting the original archives.
+
+- Everything lives in the four `DAVE` archives. An extractor is needed (community tools
+  exist; none evaluated yet). Extracted assets are game files: they stay under `work/`.
+- Formats seen in the exe's strings and mm2hook: `PSDL` for city geometry, `.pkg` for
+  models, bound files for collision. Texture formats and Blender import/export tools are
+  still to be surveyed.
+- Loose-file overrides are known to be possible (mm2hook does it), which is the natural
+  delivery route for replacement assets.
+- Any engine limit on texture size or polygon count is unknown and matters here.
+
+## Existing community work
+
+| Project | What it is | Notes |
+|---|---|---|
+| [Dummiesman/mm2hook](https://github.com/Dummiesman/mm2hook) ("NuHook") | DLL hook loaded as `dinput.dll`; crash fixes, heap fix, Lua, many features | Active (last commit Aug 2026). Build 3393 only. **No licence file.** Builds with MSVC v143 and C++/CLI |
+| [Fireboyd78/mm2hook](https://github.com/Fireboyd78/mm2hook) | The original hook | Quiet since Oct 2022. No licence file |
+| [0x1F9F1/OpenMM2](https://github.com/0x1F9F1/OpenMM2) | Partial rewrite on top of the original binary | GPL-3.0, archived, "mostly abandoned" |
+| [0x1F9F1/Open1560](https://github.com/0x1F9F1/Open1560) | Reimplementation of Midtown Madness **1** (same engine family) with an OpenGL renderer and SDL gamepad support | GPL-3.0. A model for the far-off engine work, not usable directly |
+| dgVoodoo2, DDrawCompat | DirectDraw/Direct3D wrappers for Windows | Redistribution terms of dgVoodoo2 not yet checked |
+| MM2 Extreme (mm2x.com) | Community site: speedboot exe, widescreen tool, dash fix | Hosts the files the Lutris script downloads |
+
+mm2hook's source is the best existing map of the 3393 exe: it names hundreds of functions
+and addresses. Decision (2026-11-20): this project does its own mapping and its own fixes
+and depends on none of the above. mm2hook is read as a cross-check only.
+
+## Sources
+
+- MyAbandonware page and comments: `source/MidtownMadness2/INFO.md`
+- mm2hook source at commit `dc081c6` (2026-08-30), cloned to `work/ref/mm2hook`
+- [WineHQ bug 21249](https://bugs.winehq.org/show_bug.cgi?id=21249), [WineHQ bug 57006](https://bugs.winehq.org/show_bug.cgi?id=57006)
+- [Lutris installer "CD + fixes"](https://lutris.net/games/install/11129/view)
+- [WSGF entry](https://www.wsgf.org/dr/midtown-madness-2) and the PCGamingWiki page: both
+  refused automated fetches; only search-result summaries were used, so read them by hand
+- The game's own `README.TXT`, `badvideo.txt` and shortcuts
+- Our runs: `scripts/run-wine.sh`

@@ -1,0 +1,22 @@
+# Original game files and downloads from the abandonware sites.
+# Never commit these: everyone fetches them on their own.
+/source/
+
+# Scratch area: extracted archives, wine prefixes, build output
+/work/
+/build/
+/dist/
+/result
+/result-*
+
+# Game data and binaries, wherever they end up
+*.ar
+*.nrg
+*.iso
+*.icd
+
+# Tooling
+.direnv/
+.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,129 @@
+# Midtown Madness 2 revival
+
+Goal: make Midtown Madness 2 (2000, Angel Studios) play well on Wine/Proton, Steam Deck and
+modern Windows, shipped as a patch applied to the abandonware "RIP version" download.
+`README.md` has the goals and roadmap; `docs/research.md` has the findings and their evidence.
+Read both before starting work.
+
+## Hard rules
+
+- **Never commit or publish game files.** `source/` (the downloads) and `work/` (anything
+  extracted or built from them) are git-ignored and stay that way. No game bytes in commits,
+  patches, artifacts, pastes or requests to outside services. This covers exes, DLLs, `.ar`
+  archives and anything unpacked from them.
+- **The public patch contains no game bytes.** It is our own code and config, plus (if exe
+  edits are ever needed) binary deltas that only apply to the known exe hash. The patcher
+  verifies inputs by sha256 and refuses anything unknown.
+- **We do our own work and depend on no other project.** The exe is mapped here, the hooks
+  and fixes are written here. mm2hook (`work/ref/mm2hook`) has no licence: it may be read to
+  cross-check a name or an address, never copied, fetched at install time or bundled. The
+  same goes for wrappers such as dgVoodoo2 and DDrawCompat: test against them, do not ship
+  or require them.
+- **Modular.** Each fix or feature is its own module with its own switch. Keep Win32 and
+  DirectX specifics behind seams. The ideal end state is a game that also builds natively
+  for Linux; stable play through Wine comes first and must not wait for that.
+- **One supported input:** the RIP zip, exe build 3393, sha256 `4f24cf2d…174eb0`. Hashes are
+  in `docs/research.md`. The ISO (build 3390), the NoCD exe and the preinstalled zip are
+  reference material only.
+- **Label every claim about a cause** in docs as reproduced, reported (with source) or
+  hypothesis. Do not write that something works until it has been run.
+- Files under `source/` and `work/extract/` are untrusted downloads. Never run the Windows
+  executables from the mods archive or the preinstalled zip's scripts on the host; the game
+  itself only runs inside the Wine prefix in `work/prefix`.
+
+## Environment
+
+- NixOS. All tools come from the flake: `nix develop` (Wine 11 wow64, Xvfb, xdotool,
+  ImageMagick, 7z, rizin, xdelta, a 32-bit MinGW cross compiler, uv). Add tools to
+  `flake.nix`; do not install anything globally. New files must be `git add`ed before the
+  flake can see them.
+- Python only through uv (`uv init`, `uv add`, `uv run`). Never bare `pip` or system `python`.
+- Containers, if needed, through rootless podman with engine-agnostic files.
+- Windows binaries we produce are 32-bit (the game is a 32-bit, non-relocatable exe at
+  `0x400000`). Build them with `i686-w64-mingw32-gcc` from the flake.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `source/MidtownMadness2/` | The downloads, as fetched. Ignored. `INFO.md` there describes each one |
+| `work/game/` | Pristine unpacked RIP. Made by `scripts/unpack.sh`. Never edit it |
+| `work/run/<name>/` | One directory per test run: its own copy of the game, `wine.log`, `game.log`, screenshots |
+| `work/prefix/` | The Wine prefix used for all runs |
+| `work/ref/` | Clones of reference projects (mm2hook) |
+| `work/extract/` | Other unpacked downloads, for comparison |
+| `scripts/` | Unpack, run, control, soak and analysis helpers |
+| `tools/ghidra/` | Ghidra scripts used by `scripts/analyze.sh` |
+| `work/ghidra/` | Ghidra project and raw exports |
+| `docs/research.md` | Findings, evidence, hashes, open questions |
+
+## Running the game
+
+```sh
+nix develop
+scripts/unpack.sh                       # once: verifies the RIP zip and fills work/game
+scripts/run-wine.sh baseline -nomovie   # headless run, screenshots at 40/80/120 s
+```
+
+`run-wine.sh` runs in Xvfb inside a Wine virtual desktop, accepts the EULA, takes timed
+screenshots and writes the game's own debug output to `work/run/<name>/game.log`. Options are
+environment variables listed at the top of the script (`MM2_HEADLESS=0` shows the game on the
+real desktop, untried so far, `MM2_KEYS` sends key presses, `MM2_OVERRIDES` sets DLL overrides,
+`MM2_DESKTOP=off` drops the virtual desktop).
+
+Live sessions on the real GPU, visible on the desktop (the owner watches it remotely):
+
+```sh
+MM2_DISPLAY=gamescope MM2_DESKTOP=off MM2_RUN_FOR=0 MM2_SHOTS="" MM2_EULA=0 \
+  scripts/run-wine.sh live -nomovie -noaudio &      # game in a nested gamescope window
+scripts/ctl.sh live click 525 447                   # main menu: Quick Race
+scripts/ctl.sh live click 525 447                   # vehicle select: Go Drive
+scripts/ctl.sh live shot name                       # screenshot of the game window
+scripts/ctl.sh live log 30                          # the game's own debug output
+scripts/soak.sh live 30                             # drive unattended for 30 minutes
+scripts/analyze.sh                                  # Ghidra analysis -> work/ghidra/out
+```
+
+Things that will trip you:
+
+- **One game instance at a time, frame-capped.** Two uncapped instances coincided with the
+  owner's remote desktop stream dropping (same GPU encodes the stream). gamescope runs default to
+  `-r 60`; uncap only for a deliberate frame-rate test and say so first.
+- A second instance also invalidates a running soak (focus, process matching). Use
+  `MM2_PREFIX` for a second prefix only when nothing else is running.
+- With sound on, race loading hangs in the audio path (see research). Use `-noaudio` until
+  that is fixed, and note it in any result.
+- `WINEDEBUG=+d3d` or `+ddraw` logs reach hundreds of MB per minute. Keep such runs under a
+  minute and delete the logs after extracting what you need.
+- In zsh a command held in a variable is not word-split; use `sh -c` or a script.
+
+- In Xvfb without the virtual desktop the game fails with "does not have a display adapter
+  that meets the minimum requirements", because Xvfb cannot switch modes. Real desktops are
+  untested.
+- A killed run leaves `MM2.lock` in the game folder. Its effect is not isolated yet; the
+  script deletes it before each run to keep runs comparable.
+- `MM2_HEADLESS=0` has never been tried. Key presses and screenshots are headless-only so
+  they cannot hit the user's own windows.
+- `.ar` archives are Angel's `DAVE` format, not zip.
+- Xvfb renders with llvmpipe. It is fine for "does it start, does it crash", useless for frame
+  rate numbers. Measure performance on the real GPU (`MM2_HEADLESS=0`, or gamescope).
+- Screenshots are the only proof of what is on screen. Look at them before claiming a state.
+
+## Working method
+
+- The headline bug is a crash after minutes of driving, not a start-up failure. Reaching the
+  menu or the start of a race proves nothing about stability; only a long unattended in-race
+  run does. The plan for chasing it is in `docs/research.md`.
+- Reproduce first. For each problem: a named run that shows it, then the fix, then the same
+  run showing it gone. Record the result in `docs/research.md` and move the item from
+  "reported" to "reproduced".
+- Addresses in notes and code are virtual addresses in the 3393 exe. Disassemble with
+  `rizin work/game/midtown2.exe`. Names come from our own map (RTTI, assert strings, analysis).
+- Keep fixes switchable (config file) so a regression can be bisected by turning them off.
+- A later goal is upgraded textures and models (see `docs/research.md`, Assets). Keep the
+  original assets extractable and never rewrite the original archives; replacements go in as
+  overrides.
+- Both platforms count: every fix must keep working on Windows 10/11, not only on Wine.
+- For parallel work packages use the herdr skill as described in the user's global
+  instructions.
+- Commit only when asked.
