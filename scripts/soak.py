@@ -13,7 +13,8 @@ frame count, camera position and direction, heap use) for feedback:
   - when the car stops moving it backs out with the wheel turned, then drives on;
   - when backing out does not help for a while (sunk, wrecked, race over: a menu is up),
     it clicks the menu's first entry, Restart Race;
-  - optionally opens and closes the in-race menu (Escape) at a fixed interval;
+  - optionally opens the in-race menu (Escape) at a fixed interval and closes it again
+    with its Resume Driving button;
   - a frame counter that stops while the process lives is a hang; a vanished process is
     a crash. Either ends the run.
 Writes a line a minute to work/run/<name>/soak.log and keeps a screenshot per minute.
@@ -264,7 +265,8 @@ def main():
                 time.sleep(2.5)
                 if menus <= 2:
                     ctl("shot", f"soak-menu-{menus}")
-                xdo("key", "Escape")
+                # A second Escape does not close the menu; its Resume Driving button does.
+                ctl("click", str(round(415 * args.scale)), str(round(413 * args.scale)))
                 time.sleep(1.0)
                 hold("Up", True)
                 slow_since = None

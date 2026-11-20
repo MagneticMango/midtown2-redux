@@ -150,6 +150,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     **Soak 3: 30 minutes without a crash**, same race with every graphics option at
    maximum (`MM2_PROFILE=max`), sound on, menu every 90 seconds, 640x480: 12.8 km, no
    exceptions, heap flat at 13.3 MB.
+    Correction to soaks 2 and 3: a second Escape does not close the in-race menu, so
+   each of the 19 menu openings left the menu up until the driver's stuck handler clicked
+   Restart Race about 25 seconds later. The menu was exercised; the driving time was
+   roughly a third shorter than 30 minutes. From soak 4 on the driver closes the menu
+   with its Resume Driving button.
 12. **Two uncapped game instances disturb the desktop stream.** The project owner's
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now
