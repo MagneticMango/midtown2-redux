@@ -14,6 +14,10 @@
 
 /* IDirect3DDevice7 *lpD3DDev. Found in a Wine +ddraw trace: the game passes this address
  * as the output pointer of IDirect3D7::CreateDevice. */
+/* WinMain's call to the processor speed measurement (function 0x4C9470: three rdtsc/Sleep(100)
+ * measurements that must agree within 5 MHz, repeated until they do). Found from the stack
+ * hangwatch recorded in a stalled start: the main thread sat in Sleep called from 0x4C93F5. */
+#define GAME_CPUSPEED_CALL_ADDR 0x401208
 #define GAME_LPD3DDEV_ADDR 0x6830C8
 
 /* The renderer's DirectDraw objects. Found by disassembling the function that sets up

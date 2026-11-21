@@ -38,7 +38,7 @@ VK_FUNCS(X)
 
 #define SLOTS 2          /* frames whose buffers may be in use by the GPU at once */
 #define MAX_TEXTURES 4096
-#define NPIPELINES 36    /* 3 blend modes x depth test x depth write x 3 cull modes */
+#define NPIPELINES 72    /* 3 blend modes x depth test x depth write x 3 cull modes x triangles or lines */
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
@@ -240,7 +240,7 @@ static int make_swapchain(uint32_t w, uint32_t h)
 
 static int make_pipeline(int key, VkPipeline *out)
 {
-    int blend = key % 3, no_ztest = (key / 3) & 1, no_zwrite = (key / 6) & 1, cull = (key / 12) % 3;
+    int blend = key % 3, no_ztest = (key / 3) & 1, no_zwrite = (key / 6) & 1, cull = (key / 12) % 3, lines = key / 36;
     VkPipelineShaderStageCreateInfo stages[2] = {
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_vs, .pName = "main" },
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_fs, .pName = "main" } };
@@ -250,7 +250,7 @@ static int make_pipeline(int key, VkPipeline *out)
         { 2, 0, VK_FORMAT_B8G8R8A8_UNORM, offsetof(vkr_vertex, bgra) }, { 3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(vkr_vertex, uv) } };
     VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
         .vertexBindingDescriptionCount = 1, .pVertexBindingDescriptions = &bind, .vertexAttributeDescriptionCount = 4, .pVertexAttributeDescriptions = attrs };
-    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
+    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = lines ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
     /* The viewport is flipped (negative height), so what is clockwise on screen is
      * clockwise for Vulkan too. Front = counter-clockwise; cull back drops clockwise. */
@@ -322,7 +322,7 @@ static int pipeline_key(uint32_t flags)
 {
     int blend = (flags & VKR_BLEND_ADD) ? 2 : (flags & VKR_BLEND_ALPHA) ? 1 : 0;
     int cull = (flags & VKR_CULL_CW) ? 1 : (flags & VKR_CULL_CCW) ? 2 : 0;
-    return blend + 3 * ((flags & VKR_NO_ZTEST) ? 1 : 0) + 6 * ((flags & VKR_NO_ZWRITE) ? 1 : 0) + 12 * cull;
+    return blend + 3 * ((flags & VKR_NO_ZTEST) ? 1 : 0) + 6 * ((flags & VKR_NO_ZWRITE) ? 1 : 0) + 12 * cull + 36 * ((flags & VKR_LINES) ? 1 : 0);
 }
 
 /* Things the GPU may still be using. Each frame slot has a list, emptied when the slot comes

@@ -110,8 +110,9 @@ Things that will trip you:
   asked for both.
 - With the display module on, menus are scaled: pass game coordinates and set
   `MM2_SCALE=2` for `ctl.sh click` (1280x960 window), `--scale 2` for `soak.py`.
-- The game sometimes stalls at start (no window, log ends after "VTUNE"). Kill and start
-  again; see research finding 20.
+- A start with no window and a log ending after "VTUNE" was the game's processor speed
+  measurement looping (research 44); module `cpuspeed` replaces it. If it still happens,
+  keep the run: it would be a different cause.
 - gamescope's `-r 60` only caps the game's own fullscreen mode. With the display module
   the cap is `[display] MaxFps` (default: refresh rate). Setting it to 0 is an uncapped
   run: say so first.

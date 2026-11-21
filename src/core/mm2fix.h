@@ -54,6 +54,6 @@ DWORD telemetry_render_thread(void);
  * the module is off). For the perf module. */
 LONG display_take_limiter_us(void);
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf, mod_vkr, mod_where;
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf, mod_vkr, mod_where, mod_cpuspeed;
 
 #endif

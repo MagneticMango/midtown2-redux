@@ -52,6 +52,7 @@ static uint32_t *f_idx; static uint32_t f_nidx, f_cap_idx;
 static vkr_draw *f_draws; static uint32_t f_ndraws, f_cap_draws;
 static vkr_frame f_frame;
 static int f_have_lights;
+static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
 static int f_clear_depth, f_clear_color; static D3DCOLOR f_clear_argb; /* clears since the last draw */
@@ -634,7 +635,7 @@ static int is_identity(const D3DMATRIX *m)
 static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD stride, const BYTE *src, DWORD nverts, const WORD *idx, DWORD nidx)
 {
     LONGLONG t0 = now_us();
-    DWORD off_normal = 0, off_diffuse = 0, off_uv = 0, o = 12, n = idx ? nidx : nverts, ntri, i;
+    DWORD off_normal = 0, off_diffuse = 0, off_uv = 0, o = 12, n = idx ? nidx : nverts, ntri, nlines, nindex, i;
     uint32_t base = f_nverts, first = f_nidx;
     vkr_draw *dr;
     vkr_vertex *out;
@@ -656,9 +657,26 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     }
     if (g_verify_frames > 0) verify_state(d);
     ntri = prim == D3DPT_TRIANGLELIST ? n / 3 : (prim == D3DPT_TRIANGLESTRIP || prim == D3DPT_TRIANGLEFAN) ? (n >= 3 ? n - 2 : 0) : 0;
-    if ((fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZ || !ntri || !src) { /* lines, points, pre-transformed */
+    nlines = prim == D3DPT_LINELIST ? n / 2 : prim == D3DPT_LINESTRIP ? (n >= 2 ? n - 1 : 0) : 0; /* the game's sparks */
+    nindex = ntri ? ntri * 3 : nlines * 2;
+    if ((fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZ || !nindex || !src) { /* points, pre-transformed */
         static int said;
-        if (said < 6) { said++; log_printf("vkr: draw not handled: primitive type %d, vertex format %lx, %lu vertices, %lu indices", (int)prim, fvf, nverts, nidx); }
+        if (said < 6) {
+            said++;
+            log_printf("vkr: draw not handled: primitive type %d, vertex format %lx, %lu vertices, %lu indices", (int)prim, fvf, nverts, nidx);
+            if (src && (fvf & D3DFVF_POSITION_MASK) == D3DFVF_XYZ && nverts >= 4) { /* what is it? where, how long, what colour, drawn how */
+                const float *p0 = (const float *)src, *p1 = (const float *)(src + stride), *p2 = (const float *)(src + 2 * stride), *p3 = (const float *)(src + 3 * stride);
+                DWORD col = 0; float cam[3], fwd[2];
+                if (fvf & D3DFVF_DIFFUSE) memcpy(&col, src + 12 + ((fvf & D3DFVF_NORMAL) ? 12 : 0) + ((fvf & D3DFVF_RESERVED1) ? 4 : 0), 4);
+                telemetry_camera(cam, fwd);
+                log_printf("vkr:   vertices %.2f %.2f %.2f | %.2f %.2f %.2f | %.2f %.2f %.2f | %.2f %.2f %.2f, colour %08lx, world offset %.1f %.1f %.1f, camera %.1f %.1f %.1f",
+                           (double)p0[0], (double)p0[1], (double)p0[2], (double)p1[0], (double)p1[1], (double)p1[2], (double)p2[0], (double)p2[1], (double)p2[2], (double)p3[0], (double)p3[1], (double)p3[2],
+                           col, (double)s_world._41, (double)s_world._42, (double)s_world._43, (double)cam[0], (double)cam[1], (double)cam[2]);
+                log_printf("vkr:   blend %lu (%lu, %lu), depth test %lu write %lu, texture %d, lighting %lu, fog %lu, after %lu draws of the frame",
+                           s_rs[D3DRENDERSTATE_ALPHABLENDENABLE], s_rs[D3DRENDERSTATE_SRCBLEND], s_rs[D3DRENDERSTATE_DESTBLEND], s_rs[D3DRENDERSTATE_ZENABLE], s_rs[D3DRENDERSTATE_ZWRITEENABLE],
+                           s_tex0 != NULL, s_rs[D3DRENDERSTATE_LIGHTING], s_rs[D3DRENDERSTATE_FOGENABLE], (unsigned long)f_ndraws);
+            }
+        }
         st_skipped++;
         return;
     }
@@ -668,7 +686,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     if (fvf & D3DFVF_SPECULAR) o += 4;
     off_uv = o;
     if (!reserve((void **)&f_verts, &f_cap_verts, f_nverts + nverts, sizeof(*f_verts)) ||
-        !reserve((void **)&f_idx, &f_cap_idx, f_nidx + ntri * 3, sizeof(*f_idx)) ||
+        !reserve((void **)&f_idx, &f_cap_idx, f_nidx + nindex, sizeof(*f_idx)) ||
         !reserve((void **)&f_draws, &f_cap_draws, f_ndraws + 1, sizeof(*f_draws))) return;
 
     out = f_verts + f_nverts;
@@ -702,7 +720,11 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     }
     f_nverts += nverts;
 #define V(k) (base + (idx ? idx[k] : (k)))
-    if (prim == D3DPT_TRIANGLELIST) {
+    if (prim == D3DPT_LINELIST) {
+        for (i = 0; i < nlines * 2; i++) f_idx[f_nidx++] = V(i);
+    } else if (prim == D3DPT_LINESTRIP) {
+        for (i = 0; i < nlines; i++) { f_idx[f_nidx++] = V(i); f_idx[f_nidx++] = V(i + 1); }
+    } else if (prim == D3DPT_TRIANGLELIST) {
         for (i = 0; i < ntri * 3; i++) f_idx[f_nidx++] = V(i);
     } else if (prim == D3DPT_TRIANGLESTRIP) {
         for (i = 0; i < ntri; i++) { /* every second triangle is wound the other way */
@@ -715,9 +737,10 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
 
     dr = &f_draws[f_ndraws++];
     dr->first_index = first;
-    dr->index_count = ntri * 3;
-    dr->flags = 0;
+    dr->index_count = nindex;
+    dr->flags = ntri ? 0 : VKR_LINES;
     dr->layer = 0;
+    if (!ntri) st_lines++;
     dr->texture = 0;
     if (s_tex0 && s_tss0[D3DTSS_COLOROP] != D3DTOP_DISABLE && has_uv) {
         dr->texture = texture_for(s_tex0);
@@ -731,7 +754,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     if (!s_rs[D3DRENDERSTATE_ZWRITEENABLE]) dr->flags |= VKR_NO_ZWRITE;
     /* the viewport's depth range: the game changes it within a frame to layer what lies on other surfaces */
     dr->depth_min = s_viewport.dvMinZ; dr->depth_max = s_viewport.dvMaxZ;
-    if (g_layer_walls && !(dr->flags & VKR_NO_ZTEST) && is_identity(&s_world)) {
+    if (g_layer_walls && !(dr->flags & (VKR_NO_ZTEST | VKR_LINES)) && is_identity(&s_world)) {
         const vkr_vertex *a = &f_verts[f_idx[first]], *b = &f_verts[f_idx[first + 1]], *c = &f_verts[f_idx[first + 2]];
         int layer;
         if (dr->flags & (VKR_BLEND_ALPHA | VKR_BLEND_ADD | VKR_NO_ZWRITE)) {
@@ -1115,12 +1138,12 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         st_written = 0;
         if (st_frames)
             log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
-                       "skipped draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld; textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
+                       "skipped draws %ld, line draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld; textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
                        st_frames, st_draws / st_frames, st_capture / 1000.0 / st_frames, st_overlay / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
-                       st_tex_uploads, st_vb_copies, st_skipped, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch,
+                       st_tex_uploads, st_vb_copies, st_skipped, st_lines, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch,
                        st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
                        mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
-        st_viewports = st_zclears = 0; st_layered = 0; st_strided = 0;
+        st_viewports = st_zclears = 0; st_layered = 0; st_strided = 0; st_lines = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
         st_capture = st_render = st_overlay = 0;
         memset(st_by_cause, 0, sizeof(st_by_cause));

@@ -41,3 +41,5 @@ addr	name	note
 006b1d14	g_controller_type	data: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering wheel
 0052d610	mmInput::ProcessContinuous	our name; per control: reads the bound axis and stores throttle/brake/steering values; throttle (io 0x100) only for types 2 and 4
 0052cd50	mmInput::ProcessIOs	our name; loops over the controls, digital (kind 1) and continuous (kind 2)
+004c9470	MeasureCpuMHz	our name; called first thing in WinMain (0x401208), result stored at 0x6b0454; three calls of 0x4c93b0 repeated until they agree within 5 MHz, which can take forever (start stall); seen on the stalled main thread's stack
+004c93b0	MeasureCpuMHzOnce	our name; rdtsc (0x4c9460, low 32 bits) before and after Sleep(100), divided by the timeGetTime difference

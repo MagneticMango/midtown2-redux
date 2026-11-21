@@ -24,11 +24,12 @@ enum {
     VKR_CULL_CCW = 256,
     VKR_CLAMP_U = 512,
     VKR_CLAMP_V = 1024,
+    VKR_LINES = 4096,     /* the indices are pairs: line segments one pixel wide (the game's sparks) */
     VKR_FOG = 2048,       /* fade to the frame's fog colour with distance */
 };
 
 typedef struct {
-    uint32_t first_index, index_count; /* into the frame's index list; triangles */
+    uint32_t first_index, index_count; /* into the frame's index list; triangles, or line segments with VKR_LINES */
     uint32_t texture;                  /* from vkr_texture_set, 0 = none */
     uint32_t flags;
     float world[16];

@@ -602,6 +602,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - Cruise tests start without police: `scripts/enter-race.sh` goes through the Races
      page and turns the cop density slider to zero (the setting is not kept in the
      saved profile). `scripts/vkr-live.sh` starts a session for the owner to drive.
+   - Pause menu panel: the translucent panel behind the pause menu was one of the
+     strided draws; it shows since they are captured (`vkr-pause.png`, reproduced).
+   - Line draws: sparks at the car when it scrapes something (line list, 128 vertices,
+     about 0.1 to 0.2 m long, half-transparent pale yellow fading to nothing, blended,
+     depth-tested without writing, in bursts of some 25 frames). Now drawn as line
+     segments one pixel wide (`VKR_LINES`); seen in `spc.png` after driving into a
+     building. Not compared against the game's own sparks side by side.
    - Module `where` (off by default): camera position at the top of the picture under
      both renderers; F9 writes the position to the log and the frame's draw stream to
      `mm2fix.markN.frame`. `d3dtrace` now sits after `vkr` in the module table so a dump
@@ -630,6 +637,24 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    candidate for the crash while driving. Whether the renderer module plays any part
    is not excluded: it has not been seen without it, but all earlier long soaks ran
    before this log line was searched for.
+
+44. **The start stall (finding 20) is the game's processor speed measurement** (the
+   place is reproduced: the same stack in three stalled starts on 2026-11-21, runs
+   `live` and `play`; what makes a start unlucky is not reproduced). First thing in
+   WinMain (`0x401208`) the game calls `0x4C9470`, which measures the clock rate as
+   time-stamp counter ticks across `Sleep(100)` divided by `timeGetTime` milliseconds
+   (`0x4C93B0`) and repeats until three measurements in a row agree within 5 MHz. A
+   millisecond clock makes one measurement good to about 1 %, 30 MHz at 3 GHz, so
+   agreement depends on the sleeps coming out equal to a fraction of a millisecond.
+   hangwatch found the main thread in that `Sleep` every time. On 2026-11-21 four
+   starts in a row stalled when launched detached from the shell; starts from the test
+   scripts worked before and after. Attempts to provoke it failed: 40 busy loops on
+   32 threads, the game pinned to one core shared with three busy loops, and with or
+   without the run timer all reached the menu. Module `cpuspeed` (on by default)
+   replaces the call with one measurement against the high-resolution counter (logs
+   "3000 MHz, measured once" here). Since the loop cannot be provoked, "fixed" rests
+   on the code reading and on the loop no longer being called, not on a before/after
+   run.
 
 ### Reported, not yet reproduced
 

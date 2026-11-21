@@ -4,7 +4,7 @@
 #include <stdarg.h>
 #include <string.h>
 
-static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_perf, &mod_vkr,
+static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_cpuspeed, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_perf, &mod_vkr,
     /* after vkr, so that it still sees the draws vkr withholds (hooks installed last are called first) */
     &mod_d3dtrace, &mod_where };
 #define NMODULES (sizeof(modules) / sizeof(modules[0]))
