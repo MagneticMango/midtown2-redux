@@ -4,7 +4,7 @@
 //
 // The game's colours, lights and materials were made for arithmetic on display values, so
 // a surface's own colour is still worked out that way (the same formula as the original
-// look, but per pixel and without the clamp at white) and then converted. What happens
+// look, but per pixel) and then converted. What happens
 // between surfaces (blending, edge smoothing) happens in linear light.
 layout(push_constant) uniform Draw {
     mat4 world;
@@ -41,7 +41,10 @@ void main()
         vec3 l = dr.emissive_flags.rgb + lt.ambient.rgb * dr.ambient_ref.rgb;
         int count = int(lt.ambient.w);
         for (int i = 0; i < count; i++) l += lt.lcol[i].rgb * diffuse.rgb * max(dot(n, -lt.ldir[i].xyz), 0.0);
-        c = vec4(l, diffuse.a);
+        // The game's lights add up to more than white on many surfaces and Direct3D cuts
+        // that off. Without the cut those surfaces come out brighter than the original
+        // shows them (seen: a lit floor in London, the car's bonnet).
+        c = vec4(min(l, vec3(1.0)), diffuse.a);
     }
     if ((flags & 2) != 0) c *= texture(tex, vuv);
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;

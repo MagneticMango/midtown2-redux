@@ -628,9 +628,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      noon (clear, foggy, raining), in the evening (cloudy), at night (clear), London at
      noon (clear). In all six the two pictures match by eye; the difference mask shows
      outlines only (our edges are smoothed, the game's are not). Rain streaks, the
-     night's lamp glows and the fog are there. Not compared: morning, snow (the Races
-     page offers Clear, Cloudy, Foggy, Raining; where the exe's "snow" comes in was not
-     looked for), anything away from the spawn in these conditions other than by the
+     night's lamp glows and the fog are there. Not compared: snow (the Races
+     page offers Clear, Cloudy, Foggy, Raining in both cities; where the exe's "snow"
+     comes in was not looked for). Morning was added later with the map shown
+     (`morning-all.png`): the three pictures match, anything away from the spawn in these conditions other than by the
      drive below.
      - The module now logs every state combination the shaders do not reproduce
        (`STATE NOT REPRODUCED`, once per combination, counted in the statistics line):
@@ -647,8 +648,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        those no light from any direction, only ambient light times the material's
        ambient colour, with the alpha from the vertex colour (colour-from-vertices is
        on, diffuse source 1). The prototype drew them with their vertex colour instead.
-       No difference was visible in the screenshots before the change; that it mattered
-       somewhere is a hypothesis.
+       No difference was visible in the screenshots before or after the change, and a
+       dumped frame says why: the draws of this kind in it are the dark layer over
+       distant fixed objects, white vertices with a texture that is black with an
+       alpha channel, so both ways give black. The formula is Direct3D's rule; a case
+       where it changes the picture was not found.
      - Now: the frame carries a list of light sets (at most 64; 5 to 9 seen) and each
        lit draw names its set; the vertex shader uses Direct3D's formula, with the
        vertex colour in place of the material's diffuse colour where the game asks for
@@ -665,7 +669,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        text "Instant Replay" exists in `mmlang.dll` but is not shown). Not reachable, so
        not tested. The results screen after a finished race was not looked at.
    - Not tested or not done: window resize (gamescope fixes the size; the code path that
-     rebuilds our swapchain has only run at start), morning, the dashboard view, text
+     rebuilds our swapchain has only run at start), the dashboard view, text
      with smoothed edges in the 2D layer, a machine without Vulkan beyond the code path
      that turns the module off, Proton, Windows.
 
@@ -769,8 +773,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      stack that point into the game's code (`<dump>.sites`); `tools/drawsites.py` keeps
      those that follow a call instruction whose target fits and prints the frame as a
      tree of functions (`scripts/sites.sh`, run `sites`: 2,357 draws). All but 5 draws
-     of that frame came from nine places in one function, `0x445820` (our name
-     `lvlLevel::DrawRooms`; the exe has no class names of its own).
+     of that frame came from nine places in one function, `0x445820` (`cityLevel::DrawRooms`;
+     the exe has no class names of its own, the name is the one mm2hook has for this
+     address, looked up afterwards as a cross-check, as were the sky, terrain and class
+     draw functions below: all agree).
    - The order (decompiled), for the list of rooms in view: ground and buildings of
      each room (`0x448330`; 1,244 draws, about four vertices each, every piece followed
      by a blended copy) and the batch they leave (`0x4A5B80`, 224); the objects that
@@ -823,7 +829,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      light, with room above white; a second pass applies exposure and a tone curve
      (unchanged below 0.85, a shoulder above instead of a cut-off), converts to display
      values and lays the game's 2D layer on top. Lit surfaces are lit per pixel (the
-     normal is interpolated, not the colour) and without the clamp at white.
+     normal is interpolated, not the colour). The lighting sum is still cut off at
+     white as Direct3D does: a first version without the cut made surfaces whose
+     lights add up to more than white visibly brighter (reproduced, London in rain: a
+     lit floor at 74 percent red against 63 in the original look; with the cut the
+     same patch is back in line, see the numbers below).
    - What it deliberately keeps: the game's colours, lights and materials were made
      for arithmetic on display values, so a surface's own colour (texture times colour,
      the lighting sum, fog) is still worked out on display values and converted
@@ -842,7 +852,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - Compared with the original look of our renderer, same paused frame
      (`VKR_MODERN=1 scripts/vkr-compare.sh 1 <name>`, pictures
      `work/run/vkr/m-all.png`): pixels differing by more than 6 percent: noon 0.34
-     percent of the picture, rain 0.19, night 0.02. Measured at noon inside the
+     percent of the picture, rain 0.19, night 0.02 (before the cut-off at white was
+     restored), morning with the map shown 0.18, London in rain 0.16 (after). Measured at noon inside the
      translucent pause panel over the sky: 18.5, 26.3, 54.4 percent (red, green, blue)
      against 24.3, 27.8, 56.4; outside it the two agree within one percent. At night
      the glows are larger than in the original (by eye).
@@ -851,8 +862,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      to 3,000 draws) and the frame rate stays at the cap. GPU time was not measured.
    - Not done or not checked: textures are still filtered as display values (a
      linear-light filter needs a second view of every texture); no bloom; nothing uses
-     the headroom yet except unclamped lighting and glows; the map's second view and
-     the paused frame were seen only in the comparisons above; exposure other than 1;
+     the headroom yet except glows; the paused frame was seen only in the comparisons above, the map's second view in
+     one (`morning-*.png`, Tab pressed); exposure other than 1;
      a device without a floating-point target falls back to the original look (code
      path not run); whether the blended world layers look right in motion is for the
      owner's eye.

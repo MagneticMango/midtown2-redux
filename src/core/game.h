@@ -148,8 +148,10 @@
 /* ---- what the game draws when (module scene, research finding 45) ----
  * The function that draws a frame of the city for a list of rooms, thiscall(view, mask,
  * list of (room number, distance) pairs, count), returns with ret 0x10. Found as the
- * common caller of nearly every draw of a frame (scripts/sites.sh), then decompiled. Our
- * name: lvlLevel::DrawRooms. It starts "push ebp; mov ebp, esp; sub esp, 0x748". */
+ * common caller of nearly every draw of a frame (scripts/sites.sh), then decompiled.
+ * Cross-checked with mm2hook, which has the same address as cityLevel::DrawRooms; so do
+ * the functions below it was compared for (sky, room terrain, quad batch, the classes'
+ * draw functions). It starts "push ebp; mov ebp, esp; sub esp, 0x748". */
 #define GAME_LEVEL_DRAW_FN 0x445820
 #define GAME_LEVEL_DRAW_PROLOGUE 9
 /* Direct calls inside it, in the order they run, and what they call (each target's
@@ -204,7 +206,8 @@
  * functions these three are not among the above. 0x541680 was then met in a drive (moving,
  * San Francisco); it and 0x543BA0 sit among the rail vehicle code ("Unknown rail type",
  * "SHADOW"/"HLIGHT" loaders at 0x53F7E0 and 0x541A80: the cable cars and subways that
- * aiMap::Init creates). 0x578240 is next to the gizmo code and has not been seen. */
+ * aiMap::Init creates). 0x578240 is next to the gizmo code and has not been seen; mm2hook
+ * lists it as the bridge's draw function, 0x579A00 as the ferry's. */
 #define GAME_DRAW_RAIL_VEHICLE_A_FN 0x541680
 #define GAME_DRAW_RAIL_VEHICLE_B_FN 0x543BA0
 #define GAME_DRAW_GIZMO_OTHER_FN 0x578240

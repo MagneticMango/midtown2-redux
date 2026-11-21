@@ -3,8 +3,8 @@
  *
  * Direct3D only sees triangles. Shadows, reflections and better lighting need to know
  * whether a triangle is road, a car, the sky or one of the game's own fake shadows. The
- * game knows: it draws a frame of the city in one function (0x445820, our name
- * lvlLevel::DrawRooms), in this order, for the list of rooms in view:
+ * game knows: it draws a frame of the city in one function (0x445820,
+ * cityLevel::DrawRooms), in this order, for the list of rooms in view:
  *   1. the ground and buildings of each room (0x448330), then the batch of quads they
  *      left (0x4A5B80);
  *   2. the objects that stand still: for each, virtual function +0x08 (visible? at what
@@ -48,12 +48,13 @@ void scene_current(unsigned int *kind, unsigned int *object)
 /* ---- the direct calls ---- */
 typedef void (__thiscall *terrain_fn)(void *self, DWORD a, DWORD b);
 typedef void (__cdecl *plain_fn)(void);
-typedef void (__stdcall *effects_fn)(DWORD which);
+/* one stack argument, removed by the callee; whatever is in ecx is handed through, in case it is a member function */
+typedef void (__thiscall *effects_fn)(void *self, DWORD which);
 typedef void (__thiscall *this_fn)(void *self);
 
 static void __thiscall w_terrain(void *self, DWORD a, DWORD b) { ENTER(VKR_KIND_WORLD, NULL); ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)(self, a, b); LEAVE(); }
 static void __cdecl w_terrain_flush(void) { ENTER(VKR_KIND_WORLD, NULL); ((plain_fn)GAME_QUAD_FLUSH_FN)(); LEAVE(); }
-static void __stdcall w_effects(DWORD which) { ENTER(VKR_KIND_EFFECT, NULL); ((effects_fn)GAME_EFFECTS_DRAW_FN)(which); LEAVE(); }
+static void __thiscall w_effects(void *self, DWORD which) { ENTER(VKR_KIND_EFFECT, NULL); ((effects_fn)GAME_EFFECTS_DRAW_FN)(self, which); LEAVE(); }
 static void __thiscall w_late_objects(void *self) { ENTER(VKR_KIND_PROP, NULL); ((this_fn)GAME_LATE_OBJECTS_DRAW_FN)(self); LEAVE(); }
 static void __thiscall w_sky(void *self) { ENTER(VKR_KIND_SKY, NULL); ((this_fn)GAME_SKY_DRAW_FN)(self); LEAVE(); }
 
@@ -68,11 +69,11 @@ static const struct { DWORD draw_fn; uint32_t kind; const char *name; } g_known[
     { GAME_DRAW_PROP_FN, VKR_KIND_PROP, "prop" },
     { GAME_DRAW_TRAFFIC_LIGHT_FN, VKR_KIND_PROP, "traffic light" },
     { GAME_DRAW_FIXED_FN, VKR_KIND_STATIC, "fixed object" },
-    { GAME_DRAW_GIZMO_FN, VKR_KIND_MOVING, "moving scenery (ferry, cable car)" },
-    { GAME_DRAW_GIZMO_CAR_FN, VKR_KIND_MOVING, "moving scenery (rail car)" },
+    { GAME_DRAW_GIZMO_FN, VKR_KIND_MOVING, "ferry" },
+    { GAME_DRAW_GIZMO_CAR_FN, VKR_KIND_MOVING, "moving scenery" },
     { GAME_DRAW_RAIL_VEHICLE_A_FN, VKR_KIND_VEHICLE, "rail vehicle (cable car or subway)" },
     { GAME_DRAW_RAIL_VEHICLE_B_FN, VKR_KIND_VEHICLE, "rail vehicle (cable car or subway)" },
-    { GAME_DRAW_GIZMO_OTHER_FN, VKR_KIND_MOVING, "moving scenery (not seen yet)" },
+    { GAME_DRAW_GIZMO_OTHER_FN, VKR_KIND_MOVING, "bridge" },
 };
 
 typedef void (__thiscall *draw_fn)(void *self, int detail);

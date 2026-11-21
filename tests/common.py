@@ -141,7 +141,8 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None):
         proc = start_game(name, secs + 90, display="gamescope", profile="cruise-max")
         try:
             time.sleep(5)
-            (run_dir(name) / "game/mm2fix.hitch").unlink(missing_ok=True)
+            for stale in ("hitch", "modern", "kinds", "vkr"):   # switch files a broken-off run may have left
+                (run_dir(name) / f"game/mm2fix.{stale}").unlink(missing_ok=True)
             entered = subprocess.run([str(ROOT / "scripts/enter-race.sh"), name], env=dict(os.environ, MM2_SCALE="2", **(enter_env or {})),
                                      capture_output=True, text=True)
             if entered.returncode != 0:

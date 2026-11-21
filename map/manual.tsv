@@ -61,18 +61,18 @@ addr	name	note
 0056ddb0	aiVehicleAmbient::AdvanceRail	moves a traffic car on along its rail (road, intersection crossing, lane change); carries "ERROR: Unknown aiVehicle::m_nRailType". At a road's end with no live next road and no way back it takes the car off the map. Name is ours
 0056e318	ai_despawn_intersection_call	inside AdvanceRail: aiMap::Intersection(car place number) then RemoveVehicle with no test of the place kind (research finding 43); replaced by the traffic module
 00551600	aiVehicleAmbient::Update	per-frame update of one traffic car; switch on the car's state with "ERROR: Unknown ambient vehicle state". Name is ours
-00445820	lvlLevel::DrawRooms	draws a frame of the city for a list of rooms: ground and buildings, standing objects, effects, shadows, moving objects, late see-through objects, glows, particles. Common caller of nearly every draw (scripts/sites.sh), decompiled. Name is ours
-00448330	lvlLevel::DrawRoomTerrain	ground and buildings of one room (34 KB); called per room from DrawRooms with a detail level by distance. Name is ours
-004a5b80	gfxFlushQuads	draws the batch of quads the room terrain left (through 0x4A5620 / 0x4A5780). Name is ours
+00445820	cityLevel::DrawRooms	draws a frame of the city for a list of rooms: ground and buildings, standing objects, effects, shadows, moving objects, late see-through objects, glows, particles. Common caller of nearly every draw (scripts/sites.sh), decompiled. Cross-checked: the reference project mm2hook lists this address as cityLevel::DrawRooms; the name follows it
+00448330	sdlPage16::Draw	ground and buildings of one room (34 KB); called per room from DrawRooms with a detail level by distance. Cross-checked: the reference project mm2hook lists this address as a Draw(lod, base colour) of the city block data; the name follows it
+004a5b80	vglEndBatch	draws the batch of quads the room terrain left (through 0x4A5620 / 0x4A5780). Cross-checked: the reference project mm2hook lists this address as vglEndBatch; the name follows it
 00465630	lvlDrawEffects	transparent effects kept back: reaches asParticles::Cull; called twice from DrawRooms. Name is ours
-004615a0	asParticles::Cull	prints "asParticles::Cull: Null texture"
+004615a0	asParticles::Cull	prints "asParticles::Cull: Null texture". Cross-checked: the reference project mm2hook lists this address as the particle class Cull; the name follows it
 00442b50	dgBangerLateList::Draw	draws the props with see-through parts that 0x4415E0 put on a list (0x442B20). Name is ours
 00442b00	dgBangerLateList::Reset	empties that list and makes it the current one (0x627680). Name is ours
-00464fb0	lvlSky::Draw	draws the sky object at 0x628728 with depth test and fog off; the first draw of a frame. Name is ours
+00464fb0	lvlSky::Draw	draws the sky object at 0x628728 with depth test and fog off; the first draw of a frame. Cross-checked: the reference project mm2hook lists this address as lvlSky::Draw; the name follows it
 004457b0	lvlLevel::SetRoomAmbient	sets the ambient light from a room's colour (room +0x1C) through 0x4436A0. Name is ours
-00552160	aiVehicleInstance::Draw	draw function (virtual +0x2C) of traffic cars; class table 0x5B590C. Name is ours
+00552160	aiVehicleInstance::Draw	draw function (virtual +0x2C) of traffic cars; class table 0x5B590C. Cross-checked: the reference project mm2hook lists this address as aiVehicleInstance::Draw; the name follows it
 004ce040	vehCarModel::Draw	draw function of the player's car; class table 0x5B2CB0. Name is ours
-0057b5f0	aiPedestrianInstance::Draw	draw function of pedestrians: world matrix from the ped, then the skeleton draw 0x57B370; class table 0x5B62F0. Name is ours
-004415e0	dgBangerInstance::Draw	draw function of props that can be knocked over; class tables 0x5B150C, 0x5B1494, 0x5B15B8, 0x5B60D4. Name is ours
-0053c960	aiTrafficLightInstance::Draw	draw function of traffic lights; class table 0x5B54AC, glow function 0x53CA70 next to the "REDGLOWDAY" names. Name is ours
-00467420	lvlFixedInstance::Draw	draw function of objects that never move; class tables 0x5B1BE0, 0x5B1A88. Name is ours
+0057b5f0	aiPedestrianInstance::Draw	draw function of pedestrians: world matrix from the ped, then the skeleton draw 0x57B370; class table 0x5B62F0. Cross-checked: the reference project mm2hook lists this address as the pedestrian instance Draw; the name follows it
+004415e0	dgBangerInstance::Draw	draw function of props that can be knocked over; class tables 0x5B150C, 0x5B1494, 0x5B15B8, 0x5B60D4. Cross-checked: the reference project mm2hook lists this address as dgBangerInstance::Draw; the name follows it
+0053c960	aiTrafficLightInstance::Draw	draw function of traffic lights; class table 0x5B54AC, glow function 0x53CA70 next to the "REDGLOWDAY" names. Cross-checked: the reference project mm2hook lists this address as the traffic light Draw; the name follows it
+00467420	lvlFixedAny::Draw	draw function of objects that never move; class tables 0x5B1BE0, 0x5B1A88. Cross-checked: the reference project mm2hook lists this address as the Draw of lvlFixedAny; the name follows it

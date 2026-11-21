@@ -4,7 +4,8 @@
 # where they differ. Run inside `nix develop`.
 #   scripts/vkr-compare.sh [seconds to drive before pausing, default 6] [name, default cmp]
 # Output: work/run/vkr/<name>-vkr.png, <name>-game.png, <name>-diff.png (differences in red);
-# with VKR_MODERN=1 also <name>-modern.png (the renderer's modern mode)
+# with VKR_MODERN=1 also <name>-modern.png (the renderer's modern mode). VKR_KEY: a key to
+# press before pausing (Tab shows the map).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 WAIT=${1:-6}; NAME=${2:-cmp}
@@ -19,6 +20,7 @@ MM2_DISPLAY=gamescope MM2_GS_SIZE=$SIZE MM2_DESKTOP=off MM2_RUN_FOR=$((WAIT + 55
 sleep 5
 MM2_SCALE=$SCALE MM2_XOFF=$XOFF scripts/enter-race.sh vkr || exit 1
 if [ "$WAIT" -gt 0 ]; then scripts/ctl.sh vkr down Up; sleep "$WAIT"; scripts/ctl.sh vkr up Up; fi
+[ -n "${VKR_KEY:-}" ] && { scripts/ctl.sh vkr key "$VKR_KEY"; sleep 1; }   # e.g. Tab: the map
 scripts/ctl.sh vkr key Escape; sleep 2
 scripts/ctl.sh vkr shot "$NAME-vkr"
 if [ -n "${VKR_MODERN:-}" ]; then   # also the modern mode of our renderer
