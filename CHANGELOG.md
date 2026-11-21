@@ -36,6 +36,10 @@ gamescope session. **Nothing has been run on Windows yet.**
   with the game's own picture at noon, in the evening, at night, in fog and rain and in
   London: they match. The game changes its lights several times within a frame; the
   renderer follows that now. It reports every drawing state it does not reproduce. [42]
+- **The renderer is told what it is drawing** (module `scene`, off by default): sky,
+  ground and buildings, standing objects, vehicles, pedestrians, props, the game's own
+  flat shadows, glows, effects, and which object a draw belongs to. The groundwork for
+  real shadows, reflections and lighting. F7 tints the picture by kind. [45]
 
 ### Tooling
 
@@ -44,6 +48,8 @@ gamescope session. **Nothing has been run on Windows yet.**
   file, map, no game files in the repository), a headless start to the menu (1.5
   minutes), drives on the real GPU on demand (10 minutes), the 30-minute soak only on
   request.
+- `scripts/sites.sh` and `tools/drawsites.py`: which game code issues each draw of a
+  frame, as a tree of functions.
 - Module `hitch` (test aid, off): makes the game stutter on purpose to look for faults
   that depend on frame time.
 - `tools/bai.py` also reads each road side's flags (bit 0: no traffic this way).

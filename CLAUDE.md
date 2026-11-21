@@ -140,6 +140,12 @@ Things that will trip you:
   Races page. `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
   through our renderer and the game's; `scripts/vkr-menu.sh` goes race, menu, race.
   "STATE NOT REPRODUCED" in `mm2fix.log` names a drawing state our shaders lack.
+- Module `scene` (off by default, `[scene] Enabled=1`) tells `vkr` what each draw
+  belongs to (research 45); `[vkr] ShowKinds=1`, F7 or the file `mm2fix.kinds` tints the
+  picture by kind. A class of moving objects it does not know is logged as
+  "NOT IN THE TABLE": add its draw function to `g_known` in `src/modules/scene.c`.
+  `scripts/sites.sh` dumps a frame with the code addresses behind every draw and prints
+  the call tree (`tools/drawsites.py`): the way to find where the game draws something.
 - Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
   `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
   ini lines and prints the traffic module's lines.

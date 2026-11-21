@@ -841,7 +841,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         memcpy(push.diffuse, d->diffuse, 16);
         memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
         memcpy(push.emissive_flags, d->emissive, 12);
-        push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = push.depth[3] = 0;
+        push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = f->show_kinds ? (float)(d->kind + 1) : 0.0f; push.depth[3] = 0;
         push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0));
         vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);

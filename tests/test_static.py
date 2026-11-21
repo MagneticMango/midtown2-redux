@@ -64,7 +64,8 @@ class PatchSites(unittest.TestCase):
                 want = bytes(int(x, 0) for x in m[1].replace(" ", "").split(",") if x)
                 # the address: a GAME_ macro (not the array's size) in the lines around it
                 near = " ".join(lines[max(0, i - 2):i + 4]).replace(line, re.sub(r"expect\[[^\]]*\]", "", line))
-                names = [n for n in re.findall(r"GAME_\w+", near) if n in defines and defines[n] >= 0x400000]
+                same_line = re.sub(r"expect\[[^\]]*\]", "", line)
+                names = [n for n in re.findall(r"GAME_\w+", same_line) + re.findall(r"GAME_\w+", near) if n in defines and defines[n] >= 0x400000]
                 self.assertTrue(names, f"{f.name}:{i + 1}: no address macro next to expect[]")
                 found.append((f.name, names[0], defines[names[0]], want))
         return found
@@ -118,7 +119,7 @@ class Modules(unittest.TestCase):
 
     def test_test_aids_are_off_by_default(self):
         mods = modules_in_source()
-        for name in ("hitch", "where", "vkr"):
+        for name in ("hitch", "where", "vkr", "scene"):
             self.assertEqual(mods[name][2], 0, f"{name} must be off by default")
 
     def test_shipped_settings_name_real_modules(self):

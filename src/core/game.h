@@ -145,4 +145,59 @@
  * stack. */
 #define GAME_AICAR_DESPAWN_LEAVE_CALL 0x56E318
 
+/* ---- what the game draws when (module scene, research finding 45) ----
+ * The function that draws a frame of the city for a list of rooms, thiscall(view, mask,
+ * list of (room number, distance) pairs, count), returns with ret 0x10. Found as the
+ * common caller of nearly every draw of a frame (scripts/sites.sh), then decompiled. Our
+ * name: lvlLevel::DrawRooms. It starts "push ebp; mov ebp, esp; sub esp, 0x748". */
+#define GAME_LEVEL_DRAW_FN 0x445820
+#define GAME_LEVEL_DRAW_PROLOGUE 9
+/* Direct calls inside it, in the order they run, and what they call (each target's
+ * arguments read off its "ret N" and the pushes in front of the call):
+ * ground and buildings of one room, thiscall(detail, room data), ret 8 */
+#define GAME_LEVEL_DRAW_TERRAIN_CALL 0x4459D2
+#define GAME_ROOM_TERRAIN_DRAW_FN 0x448330
+/* the batch of quads the rooms left, no arguments */
+#define GAME_LEVEL_DRAW_TERRAIN_FLUSH_CALL 0x4459E5
+#define GAME_QUAD_FLUSH_FN 0x4A5B80
+/* transparent effects kept back until now (particles: it reaches asParticles::Cull,
+ * 0x4615A0), one stack argument, ret 4; called before the shadows and at the end */
+#define GAME_LEVEL_DRAW_EFFECTS1_CALL 0x445D6F
+#define GAME_LEVEL_DRAW_EFFECTS2_CALL 0x446217
+#define GAME_EFFECTS_DRAW_FN 0x465630
+/* objects with see-through parts, put on a list by their draw function (0x442B20 from
+ * 0x4415E0) and drawn after the moving objects; thiscall on a list in the caller's frame */
+#define GAME_LEVEL_DRAW_LATE_OBJECTS_CALL 0x446096
+#define GAME_LATE_OBJECTS_DRAW_FN 0x442B50
+/* The weather's particle object (rain), a pointer; when set, DrawRooms ends by calling its
+ * virtual function +0x04 ("mov eax, [0x62770C] ... call [edx+4]", return address 0x446308;
+ * the rain's draws come from there, through asParticles::Cull). */
+#define GAME_WEATHER_PARTICLES_PTR 0x62770C
+/* The sky: thiscall on the object at 0x628728, called from the function that then goes on
+ * to the rooms; the first draw of a frame comes from it. */
+#define GAME_SKY_DRAW_CALL 0x4454C1
+#define GAME_SKY_DRAW_FN 0x464FB0
+/* Level, room and object layout as DrawRooms walks it: the level's table of rooms
+ * (level +8), a room's list of objects (room +4; from the object at room +8 on they are
+ * the ones that stand still), linked through object +0x10. */
+#define GAME_LEVEL_ROOMS 0x08
+#define GAME_ROOM_OBJECTS 0x04
+#define GAME_ROOM_STANDING_OBJECTS 0x08
+#define GAME_INSTANCE_NEXT 0x10
+/* Virtual functions of an object that DrawRooms calls: +0x08 visible (returns detail + 1),
+ * +0x2C draw(detail), +0x30 its flat shadow, +0x38 its glow. */
+#define GAME_INSTANCE_VT_DRAW 0x2C
+#define GAME_INSTANCE_VT_SHADOW 0x30
+#define GAME_INSTANCE_VT_GLOW 0x38
+/* Draw functions (the +0x2C slot) of the object classes met so far; which class each is
+ * was read off what it draws (module scene logs every class table it meets). */
+#define GAME_DRAW_TRAFFIC_CAR_FN 0x552160
+#define GAME_DRAW_PLAYER_CAR_FN 0x4CE040
+#define GAME_DRAW_PEDESTRIAN_FN 0x57B5F0   /* sets the world matrix, calls the skeleton draw 0x57B370 with "near" */
+#define GAME_DRAW_PROP_FN 0x4415E0         /* props that can be knocked over; puts see-through ones on the late list */
+#define GAME_DRAW_TRAFFIC_LIGHT_FN 0x53C960 /* its class sits next to the "REDGLOWDAY" light names (0x53C6F0) */
+#define GAME_DRAW_FIXED_FN 0x467420        /* objects that never move */
+#define GAME_DRAW_GIZMO_FN 0x579A00        /* moving scenery: next to the "ferry" and "giz_pcar" names */
+#define GAME_DRAW_GIZMO_CAR_FN 0x579F30    /* more of it, right after the "giz_pcar%02d_l" loader (0x579BD0); seen in both cities */
+
 #endif

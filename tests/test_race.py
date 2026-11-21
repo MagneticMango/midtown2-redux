@@ -72,12 +72,13 @@ class TrafficRemoval(unittest.TestCase):
 class OwnRenderer(unittest.TestCase):
     """The experimental renderer (module vkr) on a rainy night, the condition with the most
     kinds of draws: two minutes along the lanes. Everything the game draws must be
-    something the renderer reproduces; what it cannot is logged by the module."""
+    something the renderer reproduces; what it cannot is logged by the module. Module scene
+    is on as well: nearly every draw must come with what it belongs to."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        cls.line = drive("test-vkr", OWNER_INI + "[vkr]\nEnabled=1\nVerify=120\n", 2, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"})
+        cls.line = drive("test-vkr", OWNER_INI + "[vkr]\nEnabled=1\nVerify=120\n[scene]\nEnabled=1\n", 2, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"})
         cls.log = fixlog("test-vkr")
         cls.stats = re.findall(r"vkr: (\d+) frames, (\d+) draws per frame.*?skipped draws (\d+).*?state mismatches (\d+), draws in a state not reproduced (\d+)", cls.log)
 
@@ -98,6 +99,18 @@ class OwnRenderer(unittest.TestCase):
     def test_no_exception_and_survives(self):
         self.assertNotIn("EXCEPTION #", self.log)
         self.assertTrue(result(self.line)["survived"], self.line)
+
+    def test_draws_are_told_apart(self):
+        self.assertIn("scene: the game's drawing is followed", self.log)
+        self.assertNotIn("NOT IN THE TABLE", self.log, "a class of moving objects the scene module does not know: a vehicle?")
+        kinds = [[int(x) for x in re.findall(r"\d+", line)] for line in re.findall(r"vkr: draws per frame by kind: (.*)", self.log)]
+        self.assertGreaterEqual(len(kinds), 6)
+        for k in kinds:
+            with self.subTest(kinds=k):
+                self.assertLessEqual(k[0], 0.02 * sum(k), "draws of unknown kind")
+                self.assertGreater(k[2], 100, "ground and buildings")
+        self.assertTrue(any(k[4] > 0 for k in kinds), "no vehicle draws")
+        self.assertTrue(any(k[8] > 0 for k in kinds), "none of the game's shadows")
 
 
 if __name__ == "__main__":

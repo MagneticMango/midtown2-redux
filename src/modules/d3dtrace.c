@@ -5,7 +5,11 @@
  * A second request file, "mm2fix.dump", writes the frame's complete draw stream in binary
  * to "mm2fix.frame": every draw's vertices, indices, matrices, material, lights and the
  * main render states, plus each texture's pixels once. tools/framedump.py reads it. The
- * file is game data and stays under work/. */
+ * file is game data and stays under work/.
+ *
+ * Next to it goes "<name>.sites": for every draw of that frame, the values on the stack
+ * that point into the game's code, nearest first. Most are return addresses, so the list
+ * shows which game functions the draw came from; tools/drawsites.py sorts out the rest. */
 #define COBJMACROS
 #include "../core/mm2fix.h"
 #include "../core/game.h"
@@ -21,7 +25,7 @@ static int g_draw;
 static volatile LONG g_dump_request;
 static char g_dump_name[64] = "mm2fix.frame";
 void d3dtrace_request_dump(const char *name) { snprintf(g_dump_name, sizeof(g_dump_name), "%s", name); InterlockedExchange(&g_dump_request, 1); }
-static FILE *g_dump;
+static FILE *g_dump, *g_sites;
 static void *g_dumped_tex[2048];
 static int g_ndumped_tex, g_dump_draws, g_dump_failed;
 
@@ -185,6 +189,19 @@ static void dump_draw(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, con
     D3DMATERIAL7 m;
     DWORD vsize = fvf_size(fvf), texid, i;
     if (!g_dump) return;
+    if (g_sites) {
+        /* our caller's frame and upwards, to the top of this thread's stack */
+        DWORD *sp = (DWORD *)__builtin_frame_address(0), *top = (DWORD *)((NT_TIB *)NtCurrentTeb())->StackBase;
+        D3DMATRIX w;
+        int found = 0;
+        memset(&w, 0, sizeof(w));
+        IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_WORLD, &w);
+        fprintf(g_sites, "%d %lu %lu %.1f %.1f %.1f %lu %lu %lu :", g_dump_draws, nverts, nidx, (double)w._41, (double)w._42, (double)w._43,
+                rs(d, D3DRENDERSTATE_ALPHABLENDENABLE), rs(d, D3DRENDERSTATE_ZWRITEENABLE), rs(d, D3DRENDERSTATE_LIGHTING));
+        for (; sp < top && found < 40; sp++)
+            if (*sp >= GAME_TEXT_START && *sp < GAME_TEXT_END) { fprintf(g_sites, " %lx", *sp); found++; }
+        fprintf(g_sites, "\n");
+    }
     if (!vsize || !verts) { g_dump_failed++; nverts = 0; nidx = 0; }
     texid = dump_texture(d);
     put("DRAW", 4);
@@ -261,6 +278,8 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
             IDirect3DDevice7_GetViewport(d, &vp);
             g_ndumped_tex = g_dump_draws = g_dump_failed = 0;
             put("MM2FRAME", 8); put32(1); put32(vp.dwWidth); put32(vp.dwHeight);
+            snprintf(out, sizeof(out), "%s%s.sites", game_dir(), g_dump_name);
+            g_sites = fopen(out, "w");
         }
     }
     return real_BeginScene(d);
@@ -275,6 +294,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
     if (g_dump) {
         fclose(g_dump);
         g_dump = NULL;
+        if (g_sites) fclose(g_sites);
+        g_sites = NULL;
         log_printf("d3dtrace: frame dumped: %d draws, %d textures, %d not readable",
                    g_dump_draws, g_ndumped_tex, g_dump_failed);
     }

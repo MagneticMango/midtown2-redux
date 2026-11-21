@@ -30,6 +30,22 @@ enum {
     VKR_VERTEX_DIFFUSE = 8192, /* with VKR_LIT: the vertex colour takes the place of the material's diffuse colour */
 };
 
+/* What a draw belongs to, where the source of the frame knows it. */
+enum {
+    VKR_KIND_UNKNOWN,
+    VKR_KIND_SKY,
+    VKR_KIND_WORLD,      /* ground and buildings of the city */
+    VKR_KIND_STATIC,     /* an object that stands still */
+    VKR_KIND_VEHICLE,
+    VKR_KIND_PEDESTRIAN,
+    VKR_KIND_PROP,       /* an object that can be knocked over */
+    VKR_KIND_MOVING,     /* a moving object of no known class */
+    VKR_KIND_SHADOW,     /* the game's own flat shadow of an object */
+    VKR_KIND_GLOW,       /* the glow of a lamp or light */
+    VKR_KIND_EFFECT,     /* particles and other transparent effects */
+    VKR_KIND_COUNT
+};
+
 typedef struct {
     uint32_t first_index, index_count; /* into the frame's index list; triangles, or line segments with VKR_LINES */
     uint32_t texture;                  /* from vkr_texture_set, 0 = none */
@@ -42,6 +58,8 @@ typedef struct {
     uint32_t layer;                    /* 0, or 1..3: lies in the plane of something drawn before and must cover it */
     uint32_t pass;                     /* index into the frame's passes; never decreases from draw to draw */
     uint32_t lights;                   /* with VKR_LIT: index into the frame's light sets */
+    uint32_t kind;                     /* VKR_KIND_ */
+    uint32_t object;                   /* the same number for every draw of one object, 0 = none or not known */
 } vkr_draw;
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
@@ -72,6 +90,7 @@ typedef struct {
     /* 2D layer over the picture (HUD, menus): 8-bit r, g, b, a rows of the picture's size,
      * alpha 0 = see-through. Only the listed row ranges hold content and are drawn. */
     const uint8_t *overlay; int overlay_w, overlay_h;
+    int show_kinds;                    /* debugging: tint every draw by its kind */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;

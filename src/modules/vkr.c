@@ -54,6 +54,8 @@ static vkr_draw *f_draws; static uint32_t f_ndraws, f_cap_draws;
 static vkr_frame f_frame;
 static vkr_lightset f_sets[VKR_MAX_LIGHTSETS]; static uint32_t f_nsets, f_cur_set; /* the light sets of the frame; the one in force */
 static LONG st_sets_full;
+static LONG st_kind[VKR_KIND_COUNT]; /* draws by what they belong to (module scene) */
+static int g_show_kinds;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
@@ -818,6 +820,8 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         if (dr->texture) dr->flags |= VKR_TEXTURED;
     }
     dr->lights = 0;
+    scene_current(&dr->kind, &dr->object);
+    if (dr->kind < VKR_KIND_COUNT) st_kind[dr->kind]++;
     if (s_rs[D3DRENDERSTATE_LIGHTING]) {
         dr->flags |= VKR_LIT;
         if (has_diffuse && s_rs[D3DRENDERSTATE_COLORVERTEX] && s_rs[D3DRENDERSTATE_DIFFUSEMATERIALSOURCE] == D3DMCS_COLOR1) dr->flags |= VKR_VERTEX_DIFFUSE;
@@ -1148,6 +1152,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.draws = f_draws; f_frame.ndraws = f_ndraws;
     f_frame.passes = f_passes; f_frame.npasses = f_npasses;
     f_frame.lightsets = f_sets; f_frame.nlightsets = f_nsets;
+    f_frame.show_kinds = g_show_kinds;
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     if (shown) show_child(1);
     st_overlay += t1 - t0;
@@ -1227,6 +1232,12 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                        st_tex_uploads, st_vb_copies, st_skipped, st_lines, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch, st_unhandled, (unsigned long)f_nsets, st_sets_full,
                        st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
                        mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
+        if (st_frames)
+            log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
+                       "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
+                       st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
+                       st_kind[6] / st_frames, st_kind[7] / st_frames, st_kind[8] / st_frames, st_kind[9] / st_frames, st_kind[10] / st_frames);
+        memset(st_kind, 0, sizeof(st_kind));
         st_viewports = st_zclears = 0; st_unhandled = 0; st_sets_full = 0; st_layered = 0; st_strided = 0; st_lines = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
         st_capture = st_render = st_overlay = 0;
@@ -1251,6 +1262,14 @@ static void tick(void)
         int f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
         if (f8 && !f8_was) { g_layer_walls = !g_layer_walls; log_printf("vkr: layering of doubled walls %s", g_layer_walls ? "on" : "off"); }
         f8_was = f8;
+        {
+            static int f7_was;
+            int f7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
+            char kinds[MAX_PATH];
+            snprintf(kinds, sizeof(kinds), "%smm2fix.kinds", game_dir());
+            if ((f7 && !f7_was) || DeleteFileA(kinds)) { g_show_kinds = !g_show_kinds; log_printf("vkr: tint by kind %s", g_show_kinds ? "on" : "off"); }
+            f7_was = f7;
+        }
     }
     snprintf(path, sizeof(path), "%smm2fix.vkr", game_dir());
     if (DeleteFileA(path) || (down && !key_was_down)) {
@@ -1303,6 +1322,7 @@ static void init(void)
     g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
     g_want_active = cfg_int("vkr", "Active", 1);
     g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
+    g_show_kinds = cfg_int("vkr", "ShowKinds", 0);
     QueryPerformanceFrequency(&g_qpf);
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {
         log_printf("vkr: needs [display] Enabled=1; staying off");

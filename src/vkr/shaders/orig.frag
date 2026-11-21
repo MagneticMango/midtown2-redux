@@ -24,4 +24,9 @@ void main()
     if ((flags & 2) != 0) c *= texture(tex, vuv);
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
     outc = vec4(mix(fr.fogcolor.rgb, c.rgb, vfog), c.a);
+    if (dr.depth.z > 0.5) { // debugging: tint by what the draw belongs to (kind + 1)
+        const vec3 tint[12] = vec3[12](vec3(1, 0, 1), vec3(0.3, 0.6, 1), vec3(0.6, 0.6, 0.6), vec3(0.9, 0.6, 0.2), vec3(1, 0.1, 0.1), vec3(1, 1, 0),
+                                       vec3(0.1, 0.8, 0.1), vec3(0, 1, 1), vec3(0, 0, 0), vec3(1, 1, 1), vec3(0.6, 0.2, 1), vec3(1, 0, 1));
+        outc.rgb = mix(outc.rgb, tint[min(int(dr.depth.z) - 1, 11)], 0.55);
+    }
 }

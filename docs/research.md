@@ -760,6 +760,55 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    on the code reading and on the loop no longer being called, not on a before/after
    run.
 
+45. **What the game draws when: one function draws the city, in a fixed order** (read
+   from the code and reproduced as a tagged picture, 2026-11-21; module `scene`, off by
+   default). Needed before any modern effect: shadows, reflections and lighting must
+   know whether a triangle is road, a car, the sky or one of the game's flat shadows,
+   and Direct3D only sees triangles.
+   - How it was found: the frame dump now writes, for every draw, the values on the
+     stack that point into the game's code (`<dump>.sites`); `tools/drawsites.py` keeps
+     those that follow a call instruction whose target fits and prints the frame as a
+     tree of functions (`scripts/sites.sh`, run `sites`: 2,357 draws). All but 5 draws
+     of that frame came from nine places in one function, `0x445820` (our name
+     `lvlLevel::DrawRooms`; the exe has no class names of its own).
+   - The order (decompiled), for the list of rooms in view: ground and buildings of
+     each room (`0x448330`; 1,244 draws, about four vertices each, every piece followed
+     by a blended copy) and the batch they leave (`0x4A5B80`, 224); the objects that
+     stand still (virtual function +0x2C, 153); a first batch of transparent effects
+     (`0x465630`, 8); every object's flat shadow (virtual +0x30, 22), inside the nearer
+     depth range of finding 42; the moving objects (+0x2C, 587); objects with
+     see-through parts put off until then (`0x442B50`, 18); the glows of lamps and
+     lights (+0x38, 49); the particles (`0x465630` again, 47). The sky comes before all
+     that (`0x464FB0`, one draw). Each room also sets its own ambient light
+     (`0x4457B0`, from a colour at room +0x1C), which is where the light changes of
+     finding 42 come from (read from the code).
+   - Module `scene` wraps the direct calls at their call sites and puts its own
+     functions into the draw, shadow and glow slots of every object class it meets
+     (the objects of the rooms in view are walked at the start of the function). While
+     a wrapped call runs, "kind" and the object's address are set, and `vkr` stamps
+     them on each draw it captures (`kind`, `object` in `src/vkr/vkr.h`). Classes met
+     so far, told apart by their draw function: traffic car `0x552160`, player's car
+     `0x4CE040`, pedestrian `0x57B5F0`, prop `0x4415E0`, traffic light `0x53C960`,
+     fixed object `0x467420`, moving scenery `0x579A00` and `0x579F30`; London adds
+     two standing ones (`0x467BA0`, `0x443E00`) that are counted by the list they are
+     in. The rain is the weather's own particle object (pointer at `0x62770C`), drawn
+     at the very end through its second virtual function; a rainy night had up to 195
+     draws of no kind per frame until that was wrapped too (found by the race test). Which class is what was read off the code around each and off the
+     tinted picture; the names are ours.
+   - Result (reproduced): with `[vkr] ShowKinds=1` (or F7) every draw is tinted by its
+     kind; sky, ground, buildings, cars, palms, traffic lights and glows come out in
+     their own colours (`work/run/vkr/kinds.png`). Per frame in San Francisco, driving
+     with police on: ground and buildings about 1,800 to 2,000 draws, standing objects
+     115, vehicles 150 to 200, pedestrians 130 to 220, props 160, the game's shadows 25,
+     glows 55, effects 140, not known 7 (the 4 seen in the dumped frame come through
+     `0x441700` from `0x57954C`, next to the ferry code, outside `DrawRooms`). London:
+     not known 0 to 15 of about 4,000.
+   - Not done: ground and buildings are one kind (the split is inside the 34 KB
+     function `0x448330`); whether police and opponent cars use the traffic car's
+     class was not seen (no unknown moving class appeared in a drive with police on,
+     but no police car was confirmed in view); the map's second view and mirrors were
+     not looked at; the wrappers have only run under Wine.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

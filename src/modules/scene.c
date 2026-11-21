@@ -1,0 +1,239 @@
+/* scene: tells our renderer (module vkr) what each draw belongs to. Off by default and
+ * experimental, like vkr.
+ *
+ * Direct3D only sees triangles. Shadows, reflections and better lighting need to know
+ * whether a triangle is road, a car, the sky or one of the game's own fake shadows. The
+ * game knows: it draws a frame of the city in one function (0x445820, our name
+ * lvlLevel::DrawRooms), in this order, for the list of rooms in view:
+ *   1. the ground and buildings of each room (0x448330), then the batch of quads they
+ *      left (0x4A5B80);
+ *   2. the objects that stand still: for each, virtual function +0x08 (visible? at what
+ *      detail) and +0x2C (draw);
+ *   3. a batch of transparent effects (0x465630), then every object's flat shadow
+ *      (virtual +0x30), drawn into a slightly nearer depth range;
+ *   4. the objects that move (cars, pedestrians, props that were knocked over), +0x2C;
+ *   5. objects with see-through parts that were put off until now (0x442B50);
+ *   6. the glows of lamps and lights (virtual +0x38);
+ *   7. the particles (0x465630 again), and last the weather's own particles (rain): the
+ *      object at 0x62770C, virtual +0x04.
+ * The sky is drawn before all that (0x464FB0, called at 0x4454C1).
+ * Found by recording, for one frame, the code addresses behind every draw
+ * (scripts/sites.sh, tools/drawsites.py), then reading the function (decompiled).
+ *
+ * The module wraps those calls. Around each it sets "what is being drawn now" (a kind and,
+ * for objects, the object's address), which vkr reads for every draw it captures:
+ *   - the direct calls are redirected to wrappers (call sites, original bytes checked);
+ *   - the virtual ones through the objects' class tables: at the start of every frame
+ *     the objects of the rooms in view are walked, and each class table met for the
+ *     first time gets our functions in its draw, shadow and glow slots.
+ * Nothing changes in what the game draws. */
+#include "../core/mm2fix.h"
+#include "../core/game.h"
+#include "../vkr/vkr.h"
+#include <string.h>
+
+static uint32_t g_kind;   /* a VKR_KIND_ value; 0 outside everything we wrap */
+static void *g_object;
+static int g_installed;
+
+void scene_current(unsigned int *kind, unsigned int *object)
+{
+    *kind = g_kind;
+    *object = (unsigned int)(ULONG_PTR)g_object;
+}
+
+#define ENTER(k, obj) uint32_t prev_kind = g_kind; void *prev_object = g_object; g_kind = (k); g_object = (obj)
+#define LEAVE() g_kind = prev_kind; g_object = prev_object
+
+/* ---- the direct calls ---- */
+typedef void (__thiscall *terrain_fn)(void *self, DWORD a, DWORD b);
+typedef void (__cdecl *plain_fn)(void);
+typedef void (__stdcall *effects_fn)(DWORD which);
+typedef void (__thiscall *this_fn)(void *self);
+
+static void __thiscall w_terrain(void *self, DWORD a, DWORD b) { ENTER(VKR_KIND_WORLD, NULL); ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)(self, a, b); LEAVE(); }
+static void __cdecl w_terrain_flush(void) { ENTER(VKR_KIND_WORLD, NULL); ((plain_fn)GAME_QUAD_FLUSH_FN)(); LEAVE(); }
+static void __stdcall w_effects(DWORD which) { ENTER(VKR_KIND_EFFECT, NULL); ((effects_fn)GAME_EFFECTS_DRAW_FN)(which); LEAVE(); }
+static void __thiscall w_late_objects(void *self) { ENTER(VKR_KIND_PROP, NULL); ((this_fn)GAME_LATE_OBJECTS_DRAW_FN)(self); LEAVE(); }
+static void __thiscall w_sky(void *self) { ENTER(VKR_KIND_SKY, NULL); ((this_fn)GAME_SKY_DRAW_FN)(self); LEAVE(); }
+
+/* ---- the objects' class tables ----
+ * What a class is, is told by the function in its draw slot (each read in the decompiler;
+ * names are ours). A class not listed counts as a standing or a moving object by the list
+ * it was first met in, and is logged. */
+static const struct { DWORD draw_fn; uint32_t kind; const char *name; } g_known[] = {
+    { GAME_DRAW_TRAFFIC_CAR_FN, VKR_KIND_VEHICLE, "traffic car" },
+    { GAME_DRAW_PLAYER_CAR_FN, VKR_KIND_VEHICLE, "player's car" },
+    { GAME_DRAW_PEDESTRIAN_FN, VKR_KIND_PEDESTRIAN, "pedestrian" },
+    { GAME_DRAW_PROP_FN, VKR_KIND_PROP, "prop" },
+    { GAME_DRAW_TRAFFIC_LIGHT_FN, VKR_KIND_PROP, "traffic light" },
+    { GAME_DRAW_FIXED_FN, VKR_KIND_STATIC, "fixed object" },
+    { GAME_DRAW_GIZMO_FN, VKR_KIND_MOVING, "moving scenery (ferry, cable car)" },
+    { GAME_DRAW_GIZMO_CAR_FN, VKR_KIND_MOVING, "moving scenery (rail car)" },
+};
+
+typedef void (__thiscall *draw_fn)(void *self, int detail);
+#define NCLASSES 64 /* power of two */
+static struct { void **vt; void *draw, *shadow, *glow; uint32_t kind; } g_classes[NCLASSES];
+static int g_nclasses;
+
+static int class_slot(void **vt)
+{
+    unsigned i = (unsigned)(((ULONG_PTR)vt >> 2) * 2654435761u) & (NCLASSES - 1);
+    while (g_classes[i].vt && g_classes[i].vt != vt) i = (i + 1) & (NCLASSES - 1);
+    return (int)i;
+}
+
+static void __thiscall my_draw(void **self, int detail)
+{
+    int c = class_slot((void **)*self);
+    ENTER(g_classes[c].kind, self);
+    ((draw_fn)g_classes[c].draw)(self, detail);
+    LEAVE();
+}
+
+static void __thiscall my_shadow(void **self)
+{
+    int c = class_slot((void **)*self);
+    ENTER(VKR_KIND_SHADOW, self);
+    ((this_fn)g_classes[c].shadow)(self);
+    LEAVE();
+}
+
+static void __thiscall my_glow(void **self)
+{
+    int c = class_slot((void **)*self);
+    ENTER(VKR_KIND_GLOW, self);
+    ((this_fn)g_classes[c].glow)(self);
+    LEAVE();
+}
+
+static void meet_class(void **vt, int standing)
+{
+    int c = class_slot(vt), k;
+    void *fn;
+    if (g_classes[c].vt || g_nclasses >= NCLASSES / 2) return;
+    fn = vt[GAME_INSTANCE_VT_DRAW / 4];
+    if ((DWORD)(ULONG_PTR)fn < GAME_TEXT_START || (DWORD)(ULONG_PTR)fn >= GAME_TEXT_END) return; /* not a class table of the game */
+    g_classes[c].kind = standing ? VKR_KIND_STATIC : VKR_KIND_MOVING;
+    for (k = 0; k < (int)(sizeof(g_known) / sizeof(g_known[0])); k++)
+        if ((DWORD)(ULONG_PTR)fn == g_known[k].draw_fn) break;
+    if (k < (int)(sizeof(g_known) / sizeof(g_known[0]))) g_classes[c].kind = g_known[k].kind;
+    log_printf("scene: object class %p (%s; first met among the %s objects): draw %p, shadow %p, glow %p", (void *)vt,
+               k < (int)(sizeof(g_known) / sizeof(g_known[0])) ? g_known[k].name : standing ? "not in the table: counts as a standing object" : "NOT IN THE TABLE: counts as a moving object of no known class",
+               standing ? "standing" : "moving",
+               fn, vt[GAME_INSTANCE_VT_SHADOW / 4], vt[GAME_INSTANCE_VT_GLOW / 4]);
+    /* the entry must be complete before the first slot is replaced */
+    g_classes[c].draw = fn;
+    g_classes[c].shadow = vt[GAME_INSTANCE_VT_SHADOW / 4];
+    g_classes[c].glow = vt[GAME_INSTANCE_VT_GLOW / 4];
+    g_classes[c].vt = vt;
+    g_nclasses++;
+    patch_vtable(vt, GAME_INSTANCE_VT_DRAW / 4, my_draw);
+    patch_vtable(vt, GAME_INSTANCE_VT_SHADOW / 4, my_shadow);
+    patch_vtable(vt, GAME_INSTANCE_VT_GLOW / 4, my_glow);
+}
+
+/* The weather's particles (rain), drawn at the end of DrawRooms through the second
+ * virtual function of the object the game keeps at GAME_WEATHER_PARTICLES_PTR. */
+static void **g_weather_vt;
+static void *g_weather_cull;
+
+static void __thiscall my_weather_cull(void **self)
+{
+    ENTER(VKR_KIND_EFFECT, NULL);
+    ((this_fn)g_weather_cull)(self);
+    LEAVE();
+}
+
+/* The level's draw function, thiscall(view, mask, list of (room number, distance), count). */
+typedef void (__thiscall *draw_rooms_fn)(BYTE *level, void *view, DWORD mask, int *rooms, int count);
+static draw_rooms_fn real_draw_rooms;
+
+static void __thiscall my_draw_rooms(BYTE *level, void *view, DWORD mask, int *rooms, int count)
+{
+    BYTE **room_table = *(BYTE ***)(level + GAME_LEVEL_ROOMS);
+    int i;
+    for (i = 0; i < count && room_table; i++) {
+        BYTE *room = room_table[rooms[i * 2]];
+        void **obj, **first_standing;
+        int guard = 0, standing = 0;
+        if (!room) continue;
+        /* one list per room: the moving objects, then (from the second pointer on) the standing ones */
+        first_standing = *(void ***)(room + GAME_ROOM_STANDING_OBJECTS);
+        for (obj = *(void ***)(room + GAME_ROOM_OBJECTS); obj && guard < 20000; obj = (void **)obj[GAME_INSTANCE_NEXT / 4], guard++) {
+            if (obj == first_standing) standing = 1;
+            meet_class((void **)*obj, standing);
+        }
+    }
+    {
+        void ***weather = *(void ****)GAME_WEATHER_PARTICLES_PTR;
+        if (weather && !g_weather_vt) {
+            void *fn = (*weather)[1];
+            if ((DWORD)(ULONG_PTR)fn >= GAME_TEXT_START && (DWORD)(ULONG_PTR)fn < GAME_TEXT_END) {
+                g_weather_cull = fn;
+                g_weather_vt = *weather;
+                patch_vtable(g_weather_vt, 1, my_weather_cull);
+                log_printf("scene: weather particles: class %p, draw function %p", (void *)g_weather_vt, fn);
+            }
+        }
+    }
+    real_draw_rooms(level, view, mask, rooms, count);
+}
+
+static int wrap_call(DWORD site, const BYTE *expect, void *wrapper)
+{
+    BYTE code[5];
+    LONG rel = (LONG)((BYTE *)wrapper - ((BYTE *)(ULONG_PTR)site + 5));
+    if (memcmp((void *)(ULONG_PTR)site, expect, 5) != 0) { log_printf("scene: unexpected code at %p", (void *)(ULONG_PTR)site); return 0; }
+    code[0] = 0xE8;
+    memcpy(code + 1, &rel, 4);
+    return patch_bytes((void *)(ULONG_PTR)site, code, 5) != 0;
+}
+
+static int all_as_expected(const DWORD *sites, const BYTE (*expects)[5], int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (memcmp((void *)(ULONG_PTR)sites[i], expects[i], 5) != 0) { log_printf("scene: unexpected code at %p, nothing patched", (void *)(ULONG_PTR)sites[i]); return 0; }
+    return 1;
+}
+
+static void init(void)
+{
+    /* push ebp; mov ebp, esp; sub esp, 0x748 */
+    static const BYTE prologue_expect[GAME_LEVEL_DRAW_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x48, 0x07, 0x00, 0x00 }; /* GAME_LEVEL_DRAW_FN */
+
+    static const BYTE terrain_expect[5] = { 0xE8, 0x59, 0x29, 0x00, 0x00 }; /* GAME_LEVEL_DRAW_TERRAIN_CALL: call 0x448330 */
+
+    static const BYTE flush_expect[5] = { 0xE8, 0x96, 0x01, 0x06, 0x00 }; /* GAME_LEVEL_DRAW_TERRAIN_FLUSH_CALL: call 0x4A5B80 */
+
+    static const BYTE effects1_expect[5] = { 0xE8, 0xBC, 0xF8, 0x01, 0x00 }; /* GAME_LEVEL_DRAW_EFFECTS1_CALL: call 0x465630 */
+
+    static const BYTE late_expect[5] = { 0xE8, 0xB5, 0xCA, 0xFF, 0xFF }; /* GAME_LEVEL_DRAW_LATE_OBJECTS_CALL: call 0x442B50 */
+
+    static const BYTE effects2_expect[5] = { 0xE8, 0x14, 0xF4, 0x01, 0x00 }; /* GAME_LEVEL_DRAW_EFFECTS2_CALL: call 0x465630 */
+
+    static const BYTE sky_expect[5] = { 0xE8, 0xEA, 0xFA, 0x01, 0x00 }; /* GAME_SKY_DRAW_CALL: call 0x464FB0 */
+
+    static const DWORD sites[6] = { GAME_LEVEL_DRAW_TERRAIN_CALL, GAME_LEVEL_DRAW_TERRAIN_FLUSH_CALL, GAME_LEVEL_DRAW_EFFECTS1_CALL,
+                                    GAME_LEVEL_DRAW_LATE_OBJECTS_CALL, GAME_LEVEL_DRAW_EFFECTS2_CALL, GAME_SKY_DRAW_CALL };
+    BYTE expects[6][5];
+    memcpy(expects[0], terrain_expect, 5); memcpy(expects[1], flush_expect, 5); memcpy(expects[2], effects1_expect, 5);
+    memcpy(expects[3], late_expect, 5); memcpy(expects[4], effects2_expect, 5); memcpy(expects[5], sky_expect, 5);
+    /* all or nothing: check every site before the first change */
+    if (memcmp((void *)GAME_LEVEL_DRAW_FN, prologue_expect, sizeof(prologue_expect)) != 0) {
+        log_printf("scene: unexpected code at %p, nothing patched", (void *)GAME_LEVEL_DRAW_FN);
+        return;
+    }
+    if (!all_as_expected(sites, (const BYTE (*)[5])expects, 6)) return;
+    *(void **)&real_draw_rooms = hook_function((void *)GAME_LEVEL_DRAW_FN, my_draw_rooms, GAME_LEVEL_DRAW_PROLOGUE);
+    if (!real_draw_rooms) { log_printf("scene: could not hook the level's draw function"); return; }
+    g_installed = wrap_call(sites[0], expects[0], w_terrain) & wrap_call(sites[1], expects[1], w_terrain_flush) &
+                  wrap_call(sites[2], expects[2], w_effects) & wrap_call(sites[3], expects[3], w_late_objects) &
+                  wrap_call(sites[4], expects[4], w_effects) & wrap_call(sites[5], expects[5], w_sky);
+    log_printf("scene: %s", g_installed ? "the game's drawing is followed: sky, ground and buildings, objects, shadows, glows, effects"
+                                        : "some call sites could not be patched");
+}
+
+const mm2_module mod_scene = { "scene", 0, init, NULL };
