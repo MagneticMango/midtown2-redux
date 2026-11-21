@@ -988,8 +988,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      it through the depth in up to 44 growing steps, then halves the last step five
      times; what the ray meets is read from the scene's picture. A ray that ends far
      away in front of the sky takes the sky there; one that leaves the picture or
-     turns towards the camera has nothing to show and takes the haze colour at 60
-     percent (a guess). The amount follows the angle: 4 percent head-on, rising steeply
+     turns towards the camera has nothing to show and takes the haze colour at 25
+     percent (a guess; at 60 percent whole cars turned flat grey in fog, seen in the
+     reflections-only view). What the game's haze has swallowed mirrors nothing: the
+     mirror value is scaled by the pixel's share of haze. The amount follows the angle: 4 percent head-on, rising steeply
      at flat angles, as for water or lacquer. The final pass adds the result, in rain
      averaged over a column of pixels at about the same distance: wet asphalt draws
      reflections out towards the viewer. The first version without that looked like a
@@ -997,10 +999,15 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - Seen (`VKR_TOGGLE=reflections scripts/vkr-shadows.sh`, pictures
      `work/report/shadows/refl-*`; `[vkr] ReflShow=1` shows the reflections alone):
      rain by day and at night at the San Francisco start and after a short drive: the
-     road shows the palms, the traffic lights and their red glow, street lamps and
-     oncoming headlights, drawn out vertically. Dry noon: the cars' paint gets a light
-     sheen, 1.4 percent of the picture's pixels change by more than 3 percent at the
-     start, the road and buildings do not change.
+     road and the pavement show the palms, a building front, poles, the traffic lights
+     and their red glow, street lamps and oncoming headlights, drawn out vertically;
+     the far road gets no bright band. Dry noon: the cars' paint gets a light sheen
+     (taken with the fallback at 60 percent, before it was cut); 1.4 percent of the
+     picture's pixels change by more than 3 percent at the start. Whether anything but
+     the cars changes there cannot be read from that pair: two unpaused shots a second
+     apart differ in fine speckle all over. Clear night: a red reflection of the
+     traffic light on the car's roof, otherwise as without (0.65 percent). Fog: the
+     player's car as without, after the cut.
    - Checked: with shadows, occlusion and reflections all off the modern mode still
      matches the original look as before (0.16 percent of pixels differ by more than 6
      percent at noon). Vulkan validation layer, one rainy run toggling reflections: no
@@ -1014,7 +1021,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      missing from the mirror image. Glows are drawn without depth, so their reflection
      takes the place of whatever lies behind them (seen: headlight glare mirrors as a
      blocky patch). The game's own shine layer on cars (additive draws) is still drawn
-     as well. Not checked: fog and cloud (no wet ground by design), the map shown
+     as well. Not checked: cloud, the map shown
      (the same rule as for ambient occlusion leaves its rectangle out; not looked at
      here), London, the dashboard view, in motion for swimming or flicker (the owner's
      eye), anti-aliasing off, other window sizes, Windows, Proton.

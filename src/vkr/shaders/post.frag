@@ -38,7 +38,7 @@ void main()
         if (fr.ao.y > 1.5) c = vec3(open * open * 0.8); // test view: the occlusion alone
         else c *= mix(1.0, open, fr.ao.y);
     }
-    if (fr.misc.y > 0.0) {
+    if (fr.misc.y > 0.0 && fr.ao.y <= 1.5) { // not in the occlusion-only test view
         ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(reflmap, 0) - 1;
         vec3 mirrored = texelFetch(reflmap, at, 0).rgb;
         if (fr.misc.x > 0.0) {

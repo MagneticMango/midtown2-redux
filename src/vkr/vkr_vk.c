@@ -59,6 +59,7 @@ VK_FUNCS(X)
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4]; } frame_ubo;
+_Static_assert(sizeof(frame_ubo) <= 256, "frame_ubo must fit in UBO_STRIDE: a larger one runs into the next view's block");
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 #define UBO_STRIDE 256u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
 typedef struct { float world[16], diffuse[4], ambient_ref[4], emissive_flags[4], depth[4]; } draw_push;
@@ -1169,7 +1170,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         vkCmdEndRenderPass(cmd);
     }
     rb.framebuffer = modern ? g_hdr_fb : g_fbs[image];
-    if (modern) rb.renderPass = g_hdr_pass;
+    if (modern) { rb.renderPass = g_hdr_pass; clear[0].color.float32[3] = clear[2].color.float32[3] = 0.0f; } /* alpha there: how mirror-like, nothing to begin with */
     rb.renderArea.extent = g_extent;
     vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindVertexBuffers(cmd, 0, 1, &g_vb[slot].buf, &zero);

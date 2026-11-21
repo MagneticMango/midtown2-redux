@@ -100,5 +100,5 @@ void main()
         found = texelFetch(scene, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).rgb;
         sure = edge(uv);
     }
-    outc = vec4(mix(nothing * 0.6, found, sure) * amount, amount); // the fallback is a guess: held back
+    outc = vec4(mix(nothing * 0.25, found, sure) * amount, amount); // the fallback is a guess: held back
 }

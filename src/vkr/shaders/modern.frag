@@ -135,6 +135,7 @@ void main()
             c.rgb *= mix(1.0, grass ? 0.9 : mix(0.8, 0.62, puddle), wet);
         }
     }
+    mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);
     if (dr.depth.z > 0.5) { // debugging: tint by what the draw belongs to (kind + 1)
         const vec3 tint[12] = vec3[12](vec3(1, 0, 1), vec3(0.3, 0.6, 1), vec3(0.6, 0.6, 0.6), vec3(0.9, 0.6, 0.2), vec3(1, 0.1, 0.1), vec3(1, 1, 0),
