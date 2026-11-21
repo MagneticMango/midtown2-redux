@@ -166,6 +166,18 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now
    one at a time and capped at 60 fps by default.
+   Later (2026-11-21): the stream (Sunshine on this machine, Moonlight at the owner's)
+   dropped about ten times in an evening with one capped instance. Looked at: Sunshine's
+   journal shows a plain "CLIENT DISCONNECTED" each time, no error; the GPU was 15 %
+   busy and the game at 60 fps; one drop fell into 150 s in which nothing but a wait
+   ran here, so the commands run here did not cause it (reproduced for that one drop).
+   The owner was connected through a tunnel; with a direct connection the drops
+   stopped (reported by the owner; one more drop at 22:56 during a test start is
+   unexplained). Why the tunnel route drops is not established (hypothesis: the
+   stream's UDP traffic does not survive short interruptions of the tunnel that an
+   SSH session rides out). One earlier drop coincided with killing the game and
+   gamescope together; ending only the game (`pkill -x midtown2.exe`) and letting
+   gamescope exit by itself did not drop the stream (seen once).
 
 13. **Display module works on gamescope** (`display`, off by default). The game runs in a
    borderless window; menus render at 640x480 and are scaled to the screen; races render
@@ -1067,7 +1079,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        left after two cuts.
      - Dampness depended on the texture's brightness and puddles needed level ground:
        now every wet road has the sheen and puddles form on gentle slopes too. Seen
-       on two streets at the start; hills not looked at.
+       on two streets at the start and on a steep street 700 m away (road 173, slope
+       0.22; `refl3-hill-*.png`): the slope mirrors the buildings beside it.
+     - Direction: the same spot facing four ways (`refl3-directions.png`): the car
+       carries its reflection each way; only the sun's highlight moves.
+     - A surface's texture name is asked again whenever its content is loaded anew
+       (the game does reuse surfaces: 10 changes in each of two test drives, the ones
+       logged being the player's car taking its damage textures; none to or from
+       water in those drives).
      - Water is told from wet ground by the game's name for the texture (`s_ocean`,
        `s_water`, `s_thames`; the names come from the game's texture list, head at
        0x684D38, 376 of 377 textures named in a run). It gets its own surface: eight
@@ -1079,11 +1098,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        list followed a lower-detail pointer of -1 (a check for readable memory
        overflowed) and the game ended at race load with its "FindHeap" message
        (EXCEPTION record in mm2fix.dll, run `test-vkr`).
-     - Checked after the last change: static level, `OwnRenderer` (6 tests) and
-       `SunShadows` (5 tests); render cost 1.1 to 2.7 ms per frame in the picture
-       runs. Not checked: `FreeRoam`, `TrafficRemoval`, smoke, the validation layer
-       (the probe is bound for reading while it is drawn into; our shaders do not
-       read it then, but the layer may object), London.
+     - Checked after the last change: the whole test level (19 static, 8 smoke, 18
+       race tests); render cost 1.1 to 2.7 ms per frame in the picture runs. The
+       probe is drawn only in the modern mode with reflections on. Not checked: the
+       validation layer (the probe is bound for reading while it is drawn into; our
+       shaders do not read it then, but the layer may object), London.
    - Module `warp` (test aid): puts the player's car at given coordinates. The car's
      object (model + 0x1C) holds its position four times (+0x90, +0x1F8, +0xED8,
      +0xF74, found by search at run time, logged); all are replaced. Used for the

@@ -112,7 +112,7 @@ typedef struct {
     BYTE *raw; DWORD raw_w, raw_h, raw_pitch, raw_cap; DDPIXELFORMAT raw_pf; int have_raw;
     void *last_src;
     /* what the game calls it, asked from module scene: decides the material */
-    int named, name_tries; unsigned long name_frame; uint32_t material;
+    int named, name_tries; unsigned long name_frame; uint32_t material; const char *name; /* (the name only to tell a change by) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
 #define NCACHE 16384 /* power of two */
@@ -122,7 +122,7 @@ static int g_own_lock; /* our own read-only Lock must not mark anything stale */
 
 static unsigned hash_ptr(void *p) { return (unsigned)(((ULONG_PTR)p >> 4) * 2654435761u) & (NCACHE - 1); }
 
-static long st_tex_named, st_tex_unnamed; /* textures the game's name was found for, and given up on */
+static long st_tex_named, st_tex_unnamed, st_tex_renamed; /* textures the game's name was found for, and given up on */
 static tex_entry *tex_find(void *key, int create)
 {
     unsigned i = hash_ptr(key), n;
@@ -131,7 +131,7 @@ static tex_entry *tex_find(void *key, int create)
         if (!g_texs[i].key) {
             if (!create) return NULL;
             g_texs[i].key = key; g_texs[i].stale = 1;
-            g_texs[i].named = g_texs[i].name_tries = 0; g_texs[i].material = VKR_MAT_NONE;
+            g_texs[i].named = g_texs[i].name_tries = 0; g_texs[i].material = VKR_MAT_NONE; g_texs[i].name = NULL;
             return &g_texs[i];
         }
     }
@@ -160,7 +160,7 @@ static ULONG (WINAPI *real_VbRelease)(IDirect3DVertexBuffer7 *);
 static LONG st_slow_reads, st_same_src; static LONGLONG st_load_time;
 static LONG st_why[8]; /* Load outcomes: no source, offset, no description, source lock failed, size or rect differs, copied; slow reads of a texture never loaded / loaded */
 static LONG st_by_cause[5]; /* how textures we know were changed: Lock, Blt, BltFast, Load, Release */
-static void tex_stale_by(void *surface, int cause) { tex_entry *e = tex_find(surface, 0); if (e) { e->stale = 1; e->have_raw = 0; st_by_cause[cause]++; } }
+static void tex_stale_by(void *surface, int cause) { tex_entry *e = tex_find(surface, 0); if (e) { e->stale = 1; e->have_raw = 0; e->named = 0; e->name_tries = 0; st_by_cause[cause]++; } }
 static void tex_stale(void *surface) { tex_stale_by(surface, 1); }
 
 /* Textures being written by the game right now: between its Lock and Unlock of a whole
@@ -174,6 +174,7 @@ static void keep_pixels(tex_entry *e, const BYTE *pixels, DWORD w, DWORD h, DWOR
     DWORD need = pitch * h;
     if (need > e->raw_cap) { BYTE *q = realloc(e->raw, need); if (q) { e->raw = q; e->raw_cap = need; } }
     e->stale = 1;
+    e->named = 0; e->name_tries = 0; /* new content: it may be another texture of the game's (asked again) */
     e->have_raw = 0;
     if (need && need <= e->raw_cap) {
         memcpy(e->raw, pixels, need);
@@ -347,14 +348,18 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
         e->name_frame = (unsigned long)g_frame_no;
         e->name_tries++;
         if (name) {
+            int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8);
             e->named = 1;
-            st_tex_named++;
-            if (!_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8)) {
-                static int said;
-                e->material = VKR_MAT_WATER;
-                if (said < 8) { said++; log_printf("vkr: water texture: %s", name); }
+            if (!e->name) st_tex_named++;
+            else if (e->name != name) {
+                static int told;
+                st_tex_renamed++;
+                if (told < 6) { told++; log_printf("vkr: a surface now holds another texture of the game's: %s%s", name, water != (e->material == VKR_MAT_WATER) ? " (water or not: changed)" : ""); }
             }
-        } else if (e->name_tries == 6) st_tex_unnamed++;
+            e->name = name;
+            if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
+            e->material = water ? VKR_MAT_WATER : VKR_MAT_NONE;
+        } else if (e->name_tries == 6) { if (!e->name) st_tex_unnamed++; e->material = VKR_MAT_NONE; e->name = NULL; }
     }
     if (!e->stale) return e->texture;
     t_tex = now_us();
@@ -389,6 +394,7 @@ static void remember_load(IDirectDrawSurface7 *dst, POINT *pt, IDirectDrawSurfac
     if (!e) return;
     st_by_cause[3]++;
     e->stale = 1;
+    e->named = 0; e->name_tries = 0;
     memset(&dd, 0, sizeof(dd)); dd.dwSize = sizeof(dd);
     memset(&sd, 0, sizeof(sd)); sd.dwSize = sizeof(sd);
     if (!src) st_why[0]++;
@@ -1305,8 +1311,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             {
                 int on, view, casters;
                 vkr_shadow_info(&on, &view, &casters);
-                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s, sky map %s, %d draws of the game's shine left out; textures with the game's name %ld, without %ld", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
-                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn", vkr_env_drawn() ? "drawn" : "not drawn", vkr_shine_hidden(), st_tex_named, st_tex_unnamed);
+                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s, sky map %s, %d draws of the game's shine left out; textures with the game's name %ld, without %ld, surfaces that changed texture %ld", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
+                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn", vkr_env_drawn() ? "drawn" : "not drawn", vkr_shine_hidden(), st_tex_named, st_tex_unnamed, st_tex_renamed);
             }
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",

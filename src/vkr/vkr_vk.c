@@ -1110,7 +1110,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             const vkr_draw *d = &f->draws[i];
             if (d->pass != shadow_pass) continue;
             if (d->kind == VKR_KIND_WORLD || d->kind == VKR_KIND_STATIC) ground++;
-            if (d->kind == VKR_KIND_SKY && g_env_fb) env_on = 1; /* the game's sky is known: the sky map can be drawn */
+            if (d->kind == VKR_KIND_SKY && g_env_fb && modern && f->reflections > 0.0f) env_on = 1; /* the game's sky is known and reflections are wanted: the probe is drawn */
             if (d->flags & VKR_FOG) fogged = 1;
         }
         if (!ground) shadows = 0; /* nothing says what is ground: module scene is off */

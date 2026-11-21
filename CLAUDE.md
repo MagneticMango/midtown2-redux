@@ -126,6 +126,9 @@ Things that will trip you:
 - **One game instance at a time, frame-capped.** Two uncapped instances coincided with the
   owner's remote desktop stream dropping (same GPU encodes the stream). gamescope runs default to
   `-r 60`; uncap only for a deliberate frame-rate test and say so first.
+- End a game with `pkill -x midtown2.exe` and let gamescope exit by itself: never kill
+  gamescope (one stream drop coincided with that; research 12). When the owner has a
+  session open for play-testing, do not end it or send it input: ask.
 - A second instance also invalidates a running soak (focus, process matching). Use
   `MM2_PREFIX` for a second prefix only when nothing else is running.
 - Sound works; music does not (research 36-38). Never leave `[wine] NoMusic=0` in
