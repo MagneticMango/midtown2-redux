@@ -9,14 +9,34 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 light;
     vec4 sun;
     vec4 cam;
+    vec4 proj;
+    vec4 ao;           // y = strength of the ambient occlusion, 0 = off, 2 = show it alone
+    vec4 rect;
 } fr;
+layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
 layout(set = 1, binding = 0) uniform sampler2D scene;
 layout(location = 0) out vec4 outc;
 
 void main()
 {
     const float knee = 0.85;
-    vec3 c = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb * fr.fogrange.w;
+    vec3 c = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb;
+    if (fr.ao.y > 0.0) {
+        // Ambient occlusion: the mean over 4x4 pixels (which takes out the pattern it was
+        // sampled with), counting only neighbours at about the same distance.
+        ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(aomap, 0) - 1;
+        float z0 = texelFetch(aomap, at, 0).g, sum = 0.0, weight = 0.0;
+        for (int y = -2; y <= 1; y++)
+            for (int x = -2; x <= 1; x++) {
+                vec2 s = texelFetch(aomap, clamp(at + ivec2(x, y), ivec2(0), last), 0).rg;
+                float w = max(0.0, 1.0 - abs(s.g - z0) / (0.02 * z0 + 0.05));
+                sum += s.r * w; weight += w;
+            }
+        float open = weight > 0.0 ? sum / weight : 1.0;
+        if (fr.ao.y > 1.5) c = vec3(open * open * 0.8); // test view: the occlusion alone
+        else c *= mix(1.0, open, fr.ao.y);
+    }
+    c *= fr.fogrange.w;
     vec3 over = max(c - knee, vec3(0.0)) / (1.0 - knee);
     c = mix(c, knee + (1.0 - knee) * (1.0 - exp(-over)), step(vec3(knee), c));
     outc = vec4(pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);

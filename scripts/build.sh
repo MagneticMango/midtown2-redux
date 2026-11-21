@@ -12,10 +12,12 @@ mkdir -p "$ROOT/build"
 cd "$ROOT/src"
 # Shaders of our renderer (src/vkr): GLSL -> SPIR-V, as C arrays the DLL carries.
 mkdir -p "$ROOT/build/gen"
-for sh in orig.vert orig.frag overlay.vert overlay.frag modern.vert modern.frag post.vert post.frag shadow.vert shadow.frag; do
+for sh in orig.vert orig.frag overlay.vert overlay.frag modern.vert modern.frag post.vert post.frag shadow.vert shadow.frag ao.frag; do
   name=$(echo "$sh" | tr . _)
   glslangValidator -V --quiet --vn "$name" -o "$ROOT/build/gen/$name.h" "vkr/shaders/$sh"
 done
+# the ambient occlusion shader once more, for a multisampled depth image
+glslangValidator -V --quiet -DMSAA --vn ao_ms_frag -o "$ROOT/build/gen/ao_ms_frag.h" vkr/shaders/ao.frag
 $CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/main.c modules/*.c vkr/*.c -lgdi32 -Wl,--enable-stdcall-fixup
 $CC $CFLAGS -mwindows -o "$ROOT/build/mm2launch.exe" launcher/launcher.c
 $CC $CFLAGS -shared -o "$ROOT/build/dinput.dll" proxy/dinput.c proxy/dinput.def -Wl,--enable-stdcall-fixup

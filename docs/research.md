@@ -931,6 +931,45 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      dashboard view, a tunnel or other covered place (the sun should not reach in:
      the roof must be among the draws for that), the map view (gets none by design),
      window sizes other than 1280 x 960, Windows, Proton.
+48. **Ambient occlusion in the modern mode** (reproduced under Wine 11 in gamescope,
+   2026-11-21; on with the modern mode, needs no other module; `[vkr]
+   AmbientOcclusion=0`, F4 or `scripts/ctl.sh <run> ao` turns it off).
+   - What it does: the modern scene pass now keeps its depth (an image of its own,
+     readable afterwards). A pass after the scene (shader `ao.frag`) works out for
+     every pixel where its surface is and which way it faces, both from the depth
+     alone, and tests twelve points in the half-space above the surface within
+     `AoRadius` (1.2 m): the more of them lie behind something nearby, the more
+     enclosed the pixel is. The final pass averages the result over 4 x 4 pixels,
+     counting only neighbours at about the same distance, and darkens the picture by
+     it (`AoStrength`, 80 percent). The twelve points are turned differently in each
+     pixel of a 4 x 4 pattern, which that average takes out again. It fades out
+     towards 150 m and into the fog, and is left out on the part of the picture that
+     belongs to another view (the map).
+   - Seen (`VKR_TOGGLE=ao scripts/vkr-shadows.sh`, pictures `work/report/shadows/ao-*`;
+     `[vkr] AoShow=1` shows the occlusion alone): the ground under and around cars,
+     the foot of walls, kerbs, the palm crowns and the traffic lights' housings are
+     darkened; open ground and walls stay clean, no grain, no light or dark fringes
+     along edges in the pictures taken. A first version with a 0.8 m radius and the
+     plain fraction was correct in the occlusion-only view but not noticeable in the
+     picture (noon start: under 1 percent of pixels changed by more than 3 percent);
+     the fraction is now doubled and the radius is 1.2 m (1.4 percent at the start,
+     0.6 to 0.9 percent in front of a wall, where it is what one looks at). The
+     strength, radius and doubling are our choice by eye.
+   - Checked: noon, night, fog, the map shown (its rectangle stays untouched), the
+     paused frame. Vulkan validation layer, one noon run toggling it: no message about
+     our renderer.
+   - Cost: 60 fps held in the 1.5-minute test drive with shadows and occlusion (race
+     test `SunShadows`: 13 of 17 readings at 60, lowest 56.2); CPU side unchanged
+     (1.0 to 2.3 ms per frame, as with shadows alone). GPU time was not measured.
+   - Limits. It darkens the finished picture, direct sunlight included, where real
+     ambient occlusion only dims the sky's light; glows, rain and other things drawn
+     without depth get the occlusion of what lies behind them. It only knows what is
+     on screen: something hidden or outside the picture closes nothing in. Draws the
+     game puts into a narrower depth range are placed wrongly (not looked for). With
+     anti-aliasing the depth of the first sample is used (edges were not examined
+     closely). Not checked: rain, London, the dashboard view, in motion for
+     flicker (the owner's eye), anti-aliasing off (`Msaa=1`, a second shader variant
+     that has not run), other window sizes, Windows, Proton.
 
 ### Reported, not yet reproduced
 

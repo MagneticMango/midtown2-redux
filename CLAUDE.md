@@ -54,7 +54,7 @@ Read both before starting work.
 | `work/extract/` | Other unpacked downloads, for comparison |
 | `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
 | `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
-| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
+| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*`, `ao.frag` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
@@ -156,6 +156,10 @@ Things that will trip you:
   absent in rain). `scripts/vkr-shadows.sh <name> [seconds ...]` shows them beside the
   game's flat ones at several stops. `vkr-compare.sh` turns them off for its
   like-for-like modern picture (`VKR_SHADOWS=1` keeps them).
+- The modern mode also has ambient occlusion (research 48; `[vkr] AmbientOcclusion=0`, F4
+  or `scripts/ctl.sh <run> ao`; `[vkr] AoShow=1` shows it alone).
+  `VKR_TOGGLE=ao scripts/vkr-shadows.sh <name> [seconds ...]` takes with/without pictures;
+  `vkr-compare.sh` turns it off together with the shadows.
 - Vulkan validation: `nix build --no-link --print-out-paths nixpkgs#vulkan-validation-layers`,
   then run with `VK_LAYER_PATH=<path>/share/vulkan/explicit_layer.d
   VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`.

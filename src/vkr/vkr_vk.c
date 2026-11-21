@@ -26,6 +26,8 @@
 #include "post_frag.h"
 #include "shadow_vert.h"
 #include "shadow_frag.h"
+#include "ao_frag.h"
+#include "ao_ms_frag.h"
 
 #define VK_FUNCS(X) \
     X(CreateInstance) X(DestroyInstance) X(EnumeratePhysicalDevices) X(GetPhysicalDeviceProperties) X(GetPhysicalDeviceFeatures) \
@@ -54,7 +56,7 @@ VK_FUNCS(X)
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
-typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4]; } frame_ubo;
+typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 #define UBO_STRIDE 256u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
 typedef struct { float world[16], diffuse[4], ambient_ref[4], emissive_flags[4], depth[4]; } draw_push;
@@ -103,6 +105,15 @@ static VkFramebuffer g_shadow_fb;
 static VkSampler g_shadow_sampler;
 static VkShaderModule g_shadow_vs, g_shadow_fs;
 static VkPipeline g_shadow_pipe;
+/* modern mode: the scene's depth, kept and read after the scene, and the ambient occlusion made from it */
+#define AO_FORMAT VK_FORMAT_R16G16_SFLOAT
+static VkImage g_hdr_depth; static VkDeviceMemory g_hdr_depth_mem; static VkImageView g_hdr_depth_view;
+static VkRenderPass g_ao_pass;
+static VkImage g_ao; static VkDeviceMemory g_ao_mem; static VkImageView g_ao_view;
+static VkFramebuffer g_ao_fb;
+static VkShaderModule g_ao_fs;
+static VkPipeline g_ao_pipe;
+static int g_ao_drawn; /* last frame: the occlusion pass ran with the effect on */
 static int g_shadow_info[3]; /* last frame: drawn, which view, how many draws cast */
 static VkSampler g_samplers[4];
 /* the 2D layer: one image of the picture's size, refreshed row range by row range */
@@ -203,6 +214,24 @@ static int make_image(VkImage *img, VkDeviceMemory *mem, VkImageView *view, uint
     return 1;
 }
 
+/* Point every frame slot's descriptors at the images the passes after the scene read: the
+ * scene's depth and the ambient occlusion. Called when those images are (re)made. */
+static void write_scene_views(void)
+{
+    int i;
+    if (!g_set0[0] || !g_hdr_depth_view || !g_hdr_view) return;
+    for (i = 0; i < SLOTS; i++) {
+        VkDescriptorImageInfo di = { g_ov_sampler, g_hdr_depth_view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL };
+        VkDescriptorImageInfo ai = { g_ov_sampler, g_ao_view ? g_ao_view : g_hdr_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; /* without the pass: any image, it is not read */
+        VkWriteDescriptorSet wr[2] = {
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 3, .descriptorCount = 1,
+              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &di },
+            { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 4, .descriptorCount = 1,
+              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ai } };
+        vkUpdateDescriptorSets(g_dev, 2, wr, 0, NULL);
+    }
+}
+
 static void destroy_swapchain_parts(void)
 {
     uint32_t i;
@@ -214,6 +243,10 @@ static void destroy_swapchain_parts(void)
     if (g_depth_view) { vkDestroyImageView(g_dev, g_depth_view, NULL); vkDestroyImage(g_dev, g_depth, NULL); vkFreeMemory(g_dev, g_depth_mem, NULL); }
     if (g_msaa_view) { vkDestroyImageView(g_dev, g_msaa_view, NULL); vkDestroyImage(g_dev, g_msaa, NULL); vkFreeMemory(g_dev, g_msaa_mem, NULL); }
     if (g_hdr_fb) vkDestroyFramebuffer(g_dev, g_hdr_fb, NULL);
+    if (g_ao_fb) vkDestroyFramebuffer(g_dev, g_ao_fb, NULL);
+    if (g_ao_view) { vkDestroyImageView(g_dev, g_ao_view, NULL); vkDestroyImage(g_dev, g_ao, NULL); vkFreeMemory(g_dev, g_ao_mem, NULL); }
+    if (g_hdr_depth_view) { vkDestroyImageView(g_dev, g_hdr_depth_view, NULL); vkDestroyImage(g_dev, g_hdr_depth, NULL); vkFreeMemory(g_dev, g_hdr_depth_mem, NULL); }
+    g_ao_fb = VK_NULL_HANDLE; g_ao_view = VK_NULL_HANDLE; g_hdr_depth_view = VK_NULL_HANDLE;
     if (g_hdr_view) { vkDestroyImageView(g_dev, g_hdr_view, NULL); vkDestroyImage(g_dev, g_hdr, NULL); vkFreeMemory(g_dev, g_hdr_mem, NULL); }
     if (g_hdr_ms_view) { vkDestroyImageView(g_dev, g_hdr_ms_view, NULL); vkDestroyImage(g_dev, g_hdr_ms, NULL); vkFreeMemory(g_dev, g_hdr_ms_mem, NULL); }
     g_hdr_fb = VK_NULL_HANDLE; g_hdr_view = VK_NULL_HANDLE; g_hdr_ms_view = VK_NULL_HANDLE;
@@ -282,9 +315,20 @@ static int make_swapchain(uint32_t w, uint32_t h)
                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
         if (msaa && !make_image(&g_hdr_ms, &g_hdr_ms_mem, &g_hdr_ms_view, g_extent.width, g_extent.height, 1, g_samples, HDR_FORMAT,
                                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
-        if (msaa) { att[0] = g_hdr_ms_view; att[1] = g_depth_view; att[2] = g_hdr_view; }
-        else { att[0] = g_hdr_view; att[1] = g_depth_view; }
+        /* its own depth image: kept after the scene and read by the ambient occlusion pass */
+        if (!make_image(&g_hdr_depth, &g_hdr_depth_mem, &g_hdr_depth_view, g_extent.width, g_extent.height, 1, g_samples, g_dfmt,
+                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)) return 0;
+        if (msaa) { att[0] = g_hdr_ms_view; att[1] = g_hdr_depth_view; att[2] = g_hdr_view; }
+        else { att[0] = g_hdr_view; att[1] = g_hdr_depth_view; }
         CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, &g_hdr_fb));
+        if (g_ao_pass) {
+            VkFramebufferCreateInfo af = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_ao_pass, .attachmentCount = 1,
+                .pAttachments = &g_ao_view, .width = g_extent.width, .height = g_extent.height, .layers = 1 };
+            if (!make_image(&g_ao, &g_ao_mem, &g_ao_view, g_extent.width, g_extent.height, 1, VK_SAMPLE_COUNT_1_BIT, AO_FORMAT,
+                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
+            CHECK(vkCreateFramebuffer(g_dev, &af, NULL, &g_ao_fb));
+        }
+        write_scene_views();
         if (!g_hdr_set) CHECK(vkAllocateDescriptorSets(g_dev, &dai, &g_hdr_set));
         ii.imageView = g_hdr_view;
         wr.dstSet = g_hdr_set;
@@ -399,17 +443,18 @@ static int make_shadow_map(void)
 
 /* A pipeline that covers the picture without vertex data, in the window's pass: the 2D
  * layer's bands (post = 0) or the modern mode's last step (post = 1). */
+/* post: 0 the 2D layer, 1 the final pass, 2 the ambient occlusion pass */
 static int make_cover_pipeline(int post, VkPipeline *out)
 {
     VkPipelineShaderStageCreateInfo stages[2] = {
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = post ? g_post_vs : g_ov_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post ? g_post_fs : g_ov_fs, .pName = "main" } };
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post == 2 ? g_ao_fs : post ? g_post_fs : g_ov_fs, .pName = "main" } };
     VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = post ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
     VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1.0f };
-    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = g_samples };
+    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = post == 2 ? VK_SAMPLE_COUNT_1_BIT : g_samples };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
     VkPipelineColorBlendAttachmentState att = { .colorWriteMask = 0xF };
     VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att };
@@ -417,7 +462,7 @@ static int make_cover_pipeline(int post, VkPipeline *out)
     VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
     VkGraphicsPipelineCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
         .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
-        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = g_pass };
+        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = post == 2 ? g_ao_pass : g_pass };
     CHECK(vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, out));
     return 1;
 }
@@ -725,24 +770,52 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
             att[0].finalLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             att[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             rp.dependencyCount = 2; rp.pDependencies = deps;
+            /* the depth is kept and read after the scene (ambient occlusion) */
+            att[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            att[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+            deps[1].srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+            deps[1].srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
             if ((fp.optimalTilingFeatures & (VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) ==
                 (VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
                 CHECK(vkCreateRenderPass(g_dev, &rp, NULL, &g_hdr_pass));
+            if (g_hdr_pass) { /* the ambient occlusion pass: one small floating-point target, read by the final pass */
+                VkFormatProperties ap, dp2;
+                VkAttachmentDescription aa = { .format = AO_FORMAT, .samples = VK_SAMPLE_COUNT_1_BIT, .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+                    .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+                    .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED, .finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+                VkAttachmentReference ar = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+                VkSubpassDescription as = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &ar };
+                VkSubpassDependency ad[2] = {
+                    { .srcSubpass = VK_SUBPASS_EXTERNAL, .dstSubpass = 0, .srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, .srcAccessMask = VK_ACCESS_SHADER_READ_BIT,
+                      .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT },
+                    { .srcSubpass = 0, .dstSubpass = VK_SUBPASS_EXTERNAL, .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                      .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT } };
+                VkRenderPassCreateInfo arp = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 1, .pAttachments = &aa,
+                    .subpassCount = 1, .pSubpasses = &as, .dependencyCount = 2, .pDependencies = ad };
+                vkGetPhysicalDeviceFormatProperties(g_phys, AO_FORMAT, &ap);
+                vkGetPhysicalDeviceFormatProperties(g_phys, g_dfmt, &dp2);
+                if ((ap.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) && (ap.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) &&
+                    (dp2.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
+                    CHECK(vkCreateRenderPass(g_dev, &arp, NULL, &g_ao_pass));
+                else LOG("vkr: this device cannot read the scene's depth or lacks a two-channel floating-point target: no ambient occlusion");
+            }
             else LOG("vkr: no floating-point target on this device: the modern mode is not available");
         }
     }
     {
-        VkDescriptorSetLayoutBinding b0[3] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+        VkDescriptorSetLayoutBinding b0[5] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
                                                { 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
-                                               { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } }; /* the shadow map */
+                                               { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the shadow map */
+                                               { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the scene's depth */
+                                               { 4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } }; /* the ambient occlusion */
         VkDescriptorSetLayoutBinding b1 = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
-        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 3, .pBindings = b0 };
+        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 5, .pBindings = b0 };
         VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b1 };
         VkDescriptorSetLayout sets[2];
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 + 4 + SLOTS } };
+        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 + 4 + SLOTS * 3 } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
             .maxSets = SLOTS + MAX_TEXTURES * 4 + 4, .poolSizeCount = 2, .pPoolSizes = sizes };
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
@@ -771,6 +844,9 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         CHECK(vkCreateShaderModule(g_dev, &vs, NULL, &g_shadow_vs));
         CHECK(vkCreateShaderModule(g_dev, &fs, NULL, &g_shadow_fs));
         if (!make_shadow_map()) return 0;
+        if (g_samples != VK_SAMPLE_COUNT_1_BIT) { fs.codeSize = sizeof(ao_ms_frag); fs.pCode = ao_ms_frag; }
+        else { fs.codeSize = sizeof(ao_frag); fs.pCode = ao_frag; }
+        CHECK(vkCreateShaderModule(g_dev, &fs, NULL, &g_ao_fs));
         {
             VkSamplerCreateInfo sc = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST, .minFilter = VK_FILTER_NEAREST,
                 .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE };
@@ -821,6 +897,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
             }
         }
     }
+    write_scene_views();
     for (i = 0; i < 8; i++) {
         VkSemaphoreCreateInfo sc = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
         CHECK(vkCreateSemaphore(g_dev, &sc, NULL, &g_rendered[i]));
@@ -885,6 +962,8 @@ static void sun_view(const float *view, const float *sun, float reach, float *m,
     m[12] = -cx / r; m[13] = -cy / r; m[14] = (back - cz) / (back + r); m[15] = 1.0f;
 }
 
+int vkr_ao_drawn(void) { return g_ao_drawn; }
+
 void vkr_shadow_info(int *on, int *view, int *casters) { *on = g_shadow_info[0]; *view = g_shadow_info[1]; *casters = g_shadow_info[2]; }
 
 int vkr_render(const vkr_frame *f, int width, int height)
@@ -902,8 +981,9 @@ int vkr_render(const vkr_frame *f, int width, int height)
     VkResult r;
     frame_ubo ubo;
     uint32_t image, i, offs[2] = { 0, VKR_MAX_PASSES * UBO_STRIDE }, nsets = f->nlightsets < VKR_MAX_LIGHTSETS ? f->nlightsets : VKR_MAX_LIGHTSETS, cur_set = 0xFFFFFFFFu;
-    int slot, last_pipe = -1, overlay_runs = 0, modern, shadows;
+    int slot, last_pipe = -1, overlay_runs = 0, modern, shadows, fogged = 0;
     uint32_t shadow_pass = 0;
+    float other_rect[4] = { 0, 0, 0, 0 };
     VkPipeline *pipes;
     uint32_t last_layer = 0xFFFFFFFFu;
     uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
@@ -914,14 +994,24 @@ int vkr_render(const vkr_frame *f, int width, int height)
     modern = f->modern && g_hdr_pass && g_hdr_fb;
     pipes = modern ? g_pipes_modern : g_pipes;
     shadows = modern && f->shadow_strength > 0.0f && f->shadow_distance > 1.0f && npasses > 0;
-    if (shadows) { /* the road view: the camera that most of the ground and buildings are drawn with */
-        uint32_t count[VKR_MAX_PASSES] = { 0 }, best = 0;
-        for (i = 0; i < f->ndraws; i++)
-            if (f->draws[i].pass < npasses && (f->draws[i].kind == VKR_KIND_WORLD || f->draws[i].kind == VKR_KIND_STATIC)) count[f->draws[i].pass]++;
+    if (modern && npasses > 0) { /* the road view: the camera that most of the frame is drawn with */
+        uint32_t count[VKR_MAX_PASSES] = { 0 }, best = 0, ground = 0;
+        for (i = 0; i < f->ndraws; i++) if (f->draws[i].pass < npasses) count[f->draws[i].pass]++;
         for (i = 0; i < npasses; i++) if (count[i] > best) { best = count[i]; shadow_pass = i; }
-        if (!best) shadows = 0; /* nothing says what is ground: module scene is off */
+        for (i = 0; i < f->ndraws; i++) {
+            const vkr_draw *d = &f->draws[i];
+            if (d->pass != shadow_pass) continue;
+            if (d->kind == VKR_KIND_WORLD || d->kind == VKR_KIND_STATIC) ground++;
+            if (d->flags & VKR_FOG) fogged = 1;
+        }
+        if (!ground) shadows = 0; /* nothing says what is ground: module scene is off */
+        for (i = 0; i < npasses; i++) { /* another view on part of the picture (the map): no ambient occlusion there */
+            const vkr_pass *p = &f->passes[i];
+            if (i != shadow_pass && count[i] && (p->w < 0.99f || p->h < 0.99f)) { other_rect[0] = p->x; other_rect[1] = p->y; other_rect[2] = p->w; other_rect[3] = p->h; break; }
+        }
     }
     g_shadow_info[0] = shadows; g_shadow_info[1] = (int)shadow_pass; g_shadow_info[2] = 0;
+    g_ao_drawn = 0;
     slot = g_slot;
     vkWaitForFences(g_dev, 1, &g_fence[slot], VK_TRUE, UINT64_MAX);
     collect_garbage(slot);
@@ -954,6 +1044,10 @@ int vkr_render(const vkr_frame *f, int width, int height)
         memcpy(ubo.fogcolor, p->fog_color, 12);
         ubo.fogrange[0] = p->fog_start; ubo.fogrange[1] = p->fog_end > p->fog_start ? p->fog_end : p->fog_start + 1.0f;
         ubo.fogrange[2] = f->glow_gain > 0.0f ? f->glow_gain : 1.0f; ubo.fogrange[3] = f->exposure > 0.0f ? f->exposure : 1.0f;
+        ubo.proj[0] = p->proj[0]; ubo.proj[1] = p->proj[5]; ubo.proj[2] = p->proj[10]; ubo.proj[3] = p->proj[14];
+        ubo.ao[0] = f->ao_radius; ubo.ao[1] = modern && g_ao_fb && f->ao_strength > 0.0f ? (f->ao_show ? 2.0f : f->ao_strength < 1.0f ? f->ao_strength : 1.0f) : 0.0f;
+        ubo.ao[2] = f->ao_distance > 1.0f ? f->ao_distance : 1.0f; ubo.ao[3] = (float)fogged;
+        memcpy(ubo.rect, other_rect, sizeof(other_rect));
         if (shadows && i == shadow_pass) { /* other views (the map) get no sun shadows */
             sun_view(p->view, f->sun_dir, f->shadow_distance, ubo.light, ubo.cam);
             memcpy(ubo.sun, f->sun_dir, 12);
@@ -1108,11 +1202,28 @@ int vkr_render(const vkr_frame *f, int width, int height)
     }
     if (modern) { /* the scene is complete: bring it to the window's picture */
         vkCmdEndRenderPass(cmd);
+        if (g_ao_fb && (g_ao_pipe || make_cover_pipeline(2, &g_ao_pipe))) {
+            /* Ambient occlusion from the scene's depth, with the road view's projection. Drawn in
+             * every modern frame (the shader leaves at once when it is off) so the final pass
+             * always finds the image written. */
+            VkRenderPassBeginInfo ab = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_ao_pass, .framebuffer = g_ao_fb, .renderArea = { { 0, 0 }, g_extent } };
+            vkCmdBeginRenderPass(cmd, &ab, VK_SUBPASS_CONTENTS_INLINE);
+            offs[0] = shadow_pass * UBO_STRIDE; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
+            vp = (VkViewport){ 0, 0, (float)g_extent.width, (float)g_extent.height, 0.0f, 1.0f };
+            sc = (VkRect2D){ { 0, 0 }, g_extent };
+            vkCmdSetViewport(cmd, 0, 1, &vp);
+            vkCmdSetScissor(cmd, 0, 1, &sc);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ao_pipe);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+            vkCmdEndRenderPass(cmd);
+            g_ao_drawn = f->ao_strength > 0.0f;
+        }
         rb.renderPass = g_pass;
         rb.framebuffer = g_fbs[image];
         vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
         if (g_post_pipe || make_cover_pipeline(1, &g_post_pipe)) {
-            offs[0] = 0; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
+            offs[0] = shadow_pass * UBO_STRIDE; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
             vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
             sc = (VkRect2D){ { 0, 0 }, g_extent };
             vkCmdSetViewport(cmd, 0, 1, &vp);

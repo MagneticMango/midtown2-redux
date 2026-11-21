@@ -50,6 +50,9 @@ gamescope session. **Nothing has been run on Windows yet.**
   shadows at night, faint ones under clouds and in fog, none in rain. Walls facing away
   from the sun are in shade. They reach 120 m from the camera; beyond that, and in
   rain, the game's own flat shadows stay. [47]
+- **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
+  turns it off): soft darkening where things meet, under cars, at the foot of walls,
+  along kerbs, inside tree crowns. [48]
 
 ### Tooling
 

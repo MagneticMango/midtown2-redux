@@ -102,6 +102,11 @@ typedef struct {
     float sun_dir[3];                  /* the way sunlight travels */
     float shadow_strength;             /* 0 = no sun shadows, 1 = full */
     float shadow_distance;             /* how far from the camera they reach, in the scene's units */
+    /* Modern mode: ambient occlusion, worked out from the finished scene's depth. */
+    float ao_strength;                 /* 0 = none, 1 = full */
+    float ao_radius;                   /* how near something must be to shut a surface in, in the scene's units */
+    float ao_distance;                 /* how far from the camera it reaches */
+    int ao_show;                       /* test view: the occlusion alone, in grey */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;
@@ -122,6 +127,7 @@ void vkr_texture_free(uint32_t handle);
 /* Draw and present one frame at the window's current size. Returns 0 if nothing was presented. */
 /* The last frame's sun shadows, for the log: drawn or not, the view they were made for, the draws that cast. */
 void vkr_shadow_info(int *on, int *view, int *casters);
+int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

@@ -5,7 +5,8 @@
 #   scripts/vkr-shadows.sh <name> [seconds ...]        (default: 0, the start position)
 # Output: work/run/vkr/<name>-<n>-sun.png, <name>-<n>-flat.png, <name>-<n>.png (both side by side).
 # MM2_TIME, MM2_WEATHER, MM2_CITY as for enter-race.sh; VKR_INI: extra ini lines;
-# VKR_TURN=Left or Right: steer that way while driving.
+# VKR_TURN=Left or Right: steer that way while driving. VKR_TOGGLE=ao: compare with and
+# without ambient occlusion instead (then -sun is with, -flat without).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 NAME=${1:-shadows}; [ $# -gt 0 ] && shift
@@ -23,7 +24,7 @@ for s in "$@"; do
   n=$((n + 1))
   if [ "$s" -gt 0 ]; then scripts/ctl.sh vkr down Up ${VKR_TURN:-}; sleep "$s"; scripts/ctl.sh vkr up Up ${VKR_TURN:-}; scripts/ctl.sh vkr down space; sleep 3; scripts/ctl.sh vkr up space; fi
   scripts/ctl.sh vkr shot "$NAME-$n-sun"
-  scripts/ctl.sh vkr shadows; sleep 1; scripts/ctl.sh vkr shot "$NAME-$n-flat"; scripts/ctl.sh vkr shadows; sleep 1
+  scripts/ctl.sh vkr "${VKR_TOGGLE:-shadows}"; sleep 1; scripts/ctl.sh vkr shot "$NAME-$n-flat"; scripts/ctl.sh vkr "${VKR_TOGGLE:-shadows}"; sleep 1
   magick "work/run/vkr/$NAME-$n-flat.png" "work/run/vkr/$NAME-$n-sun.png" +append -resize 60% "work/run/vkr/$NAME-$n.png"
 done
 wait   # the run ends by its own timer
