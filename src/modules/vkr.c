@@ -57,6 +57,7 @@ static LONG st_sets_full;
 static LONG st_kind[VKR_KIND_COUNT]; /* draws by what they belong to (module scene) */
 static int g_show_kinds;
 static int g_modern; static float g_exposure = 1.0f, g_glow_gain = 1.5f;
+static int g_shadows = 1; static float g_shadow_strength = 1.0f, g_shadow_distance = 120.0f;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
@@ -1155,7 +1156,38 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.lightsets = f_sets; f_frame.nlightsets = f_nsets;
     f_frame.show_kinds = g_show_kinds;
     f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
+    {   /* The sun: the brightest light travelling downward in the first light set that has
+         * lights. The game lights with three (seen at noon: the sun and two weaker fill
+         * lights; at night one of them shines upward). How strong its shadows are follows
+         * the weather: under a closed sky there is no sun to cast them. */
+        static const float by_weather[4] = { 1.0f, 0.45f, 0.25f, 0.0f }; /* clear, cloudy, foggy, raining */
+        uint32_t k; int b, best = -1, weather = scene_weather();
+        static int said;
+        f_frame.shadow_strength = 0.0f;
+        f_frame.shadow_distance = g_shadow_distance;
+        for (k = 0; k < f_nsets && !f_sets[k].nlights; k++) {}
+        if (g_modern && g_shadows && weather < 0 && !said) { said = 1; log_printf("vkr: no sun shadows: they need module scene ([scene] Enabled=1)"); }
+        if (g_shadows && k < f_nsets && weather >= 0) {
+            const vkr_light *l = f_sets[k].lights;
+            for (b = 0; b < f_sets[k].nlights; b++)
+                if (l[b].dir[1] < -0.05f && (best < 0 || l[b].color[0] + l[b].color[1] + l[b].color[2] > l[best].color[0] + l[best].color[1] + l[best].color[2])) best = b;
+            if (best >= 0) {
+                memcpy(f_frame.sun_dir, l[best].dir, 12);
+                f_frame.shadow_strength = g_shadow_strength * by_weather[weather];
+            }
+        }
+    }
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
+    {   /* say when the sun's shadows start or stop being drawn */
+        static int was = -1;
+        int on, view, casters;
+        vkr_shadow_info(&on, &view, &casters);
+        if (shown && on != was) {
+            was = on;
+            log_printf("vkr: sun shadows %s: weather %d, view %d of %lu, %d draws cast, strength %.2f, reach %.0f, sunlight travels %.2f %.2f %.2f", on ? "drawn" : "not drawn", scene_weather(), view, (unsigned long)f_npasses, casters,
+                       (double)f_frame.shadow_strength, (double)f_frame.shadow_distance, (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2]);
+        }
+    }
     if (shown) show_child(1);
     st_overlay += t1 - t0;
     st_render += now_us() - t1;
@@ -1234,11 +1266,18 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                        st_tex_uploads, st_vb_copies, st_skipped, st_lines, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch, st_unhandled, (unsigned long)f_nsets, st_sets_full,
                        st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
                        mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
-        if (st_frames)
+        if (st_frames) {
+            {
+                int on, view, casters;
+                vkr_shadow_info(&on, &view, &casters);
+                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
+                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2]);
+            }
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
                        st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
                        st_kind[6] / st_frames, st_kind[7] / st_frames, st_kind[8] / st_frames, st_kind[9] / st_frames, st_kind[10] / st_frames);
+        }
         memset(st_kind, 0, sizeof(st_kind));
         st_viewports = st_zclears = 0; st_unhandled = 0; st_sets_full = 0; st_layered = 0; st_strided = 0; st_lines = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
@@ -1279,6 +1318,14 @@ static void tick(void)
             snprintf(file, sizeof(file), "%smm2fix.modern", game_dir());
             if ((f6 && !f6_was) || DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
             f6_was = f6;
+        }
+        {
+            static int f5_was;
+            int f5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
+            char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.shadows", game_dir());
+            if ((f5 && !f5_was) || DeleteFileA(file)) { g_shadows = !g_shadows; log_printf("vkr: sun shadows %s (modern mode only)", g_shadows ? "on" : "off"); }
+            f5_was = f5;
         }
     }
     snprintf(path, sizeof(path), "%smm2fix.vkr", game_dir());
@@ -1334,6 +1381,9 @@ static void init(void)
     g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
     g_show_kinds = cfg_int("vkr", "ShowKinds", 0);
     g_modern = cfg_int("vkr", "Modern", 0);
+    g_shadows = cfg_int("vkr", "Shadows", 1);                          /* in the modern mode */
+    g_shadow_strength = (float)cfg_int("vkr", "ShadowStrength", 100) / 100.0f; /* percent */
+    g_shadow_distance = (float)cfg_int("vkr", "ShadowDistance", 120);   /* metres from the camera */
     g_exposure = (float)cfg_int("vkr", "Exposure", 100) / 100.0f;   /* percent */
     g_glow_gain = (float)cfg_int("vkr", "GlowGain", 150) / 100.0f; /* percent */
     QueryPerformanceFrequency(&g_qpf);

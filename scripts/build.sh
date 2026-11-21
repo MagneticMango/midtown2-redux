@@ -12,7 +12,7 @@ mkdir -p "$ROOT/build"
 cd "$ROOT/src"
 # Shaders of our renderer (src/vkr): GLSL -> SPIR-V, as C arrays the DLL carries.
 mkdir -p "$ROOT/build/gen"
-for sh in orig.vert orig.frag overlay.vert overlay.frag modern.vert modern.frag post.vert post.frag; do
+for sh in orig.vert orig.frag overlay.vert overlay.frag modern.vert modern.frag post.vert post.frag shadow.vert shadow.frag; do
   name=$(echo "$sh" | tr . _)
   glslangValidator -V --quiet --vn "$name" -o "$ROOT/build/gen/$name.h" "vkr/shaders/$sh"
 done

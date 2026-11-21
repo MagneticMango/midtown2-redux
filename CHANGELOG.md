@@ -44,6 +44,12 @@ gamescope session. **Nothing has been run on Windows yet.**
   linear light, a floating-point picture with room above white, lighting per pixel, a
   tone curve at the end. Made to look like the original for now (measured: within a few
   percent); it is what shadows, reflections and real lighting will be built on. [46]
+- **Sun shadows** in the renderer's modern mode (with `[scene] Enabled=1`; `[vkr]
+  Shadows=0` or F5 turns them off): cars, trees, lamp posts, people and buildings cast
+  shadows where the game's sun stands, long ones in the morning and evening, moonlight
+  shadows at night, faint ones under clouds and in fog, none in rain. Walls facing away
+  from the sun are in shade. They reach 120 m from the camera; beyond that, and in
+  rain, the game's own flat shadows stay. [47]
 
 ### Tooling
 

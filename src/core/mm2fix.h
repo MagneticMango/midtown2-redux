@@ -55,6 +55,7 @@ DWORD telemetry_render_thread(void);
 LONG display_take_limiter_us(void);
 /* From the scene module: what the game is drawing right now, as a VKR_KIND_ value of
  * src/vkr/vkr.h (0 = not known) and the address of the game object (0 = none). */
+int scene_weather(void);
 void scene_current(unsigned int *kind, unsigned int *object);
 
 extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf, mod_vkr, mod_where, mod_cpuspeed, mod_traffic, mod_hitch, mod_scene;

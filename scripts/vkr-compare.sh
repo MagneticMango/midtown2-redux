@@ -4,14 +4,15 @@
 # where they differ. Run inside `nix develop`.
 #   scripts/vkr-compare.sh [seconds to drive before pausing, default 6] [name, default cmp]
 # Output: work/run/vkr/<name>-vkr.png, <name>-game.png, <name>-diff.png (differences in red);
-# with VKR_MODERN=1 also <name>-modern.png (the renderer's modern mode). VKR_KEY: a key to
+# with VKR_MODERN=1 also <name>-modern.png (the renderer's modern mode, without its sun
+# shadows so that it can be held against the original; VKR_SHADOWS=1 keeps them). VKR_KEY: a key to
 # press before pausing (Tab shows the map).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 WAIT=${1:-6}; NAME=${2:-cmp}
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
-printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\nVerify=120\n%s\n' "${VKR_INI:-}" > work/mm2fix.ini
+printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\nVerify=120\nShadows=%s\n%s\n' "${VKR_SHADOWS:-0}" "${VKR_INI:-}" > work/mm2fix.ini
 SIZE=${MM2_GS_SIZE:-1280x960}
 SCALE=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print a[2] / 480 }')
 XOFF=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print int((a[1] - 640 * a[2] / 480) / 2) }')

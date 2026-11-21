@@ -54,7 +54,7 @@ Read both before starting work.
 | `work/extract/` | Other unpacked downloads, for comparison |
 | `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
 | `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
-| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
+| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
@@ -151,6 +151,16 @@ Things that will trip you:
   `modern.*`, `post.*`). It must keep looking like the original until an effect changes
   that on purpose: compare with `VKR_MODERN=1 scripts/vkr-compare.sh 1 <name>`. New
   effects go into the modern mode only; the original shaders stay as they are.
+- The modern mode casts sun shadows (research 47; `[vkr] Shadows=0`, F5 or
+  `scripts/ctl.sh <run> shadows` turns them off; they need `[scene] Enabled=1` and are
+  absent in rain). `scripts/vkr-shadows.sh <name> [seconds ...]` shows them beside the
+  game's flat ones at several stops. `vkr-compare.sh` turns them off for its
+  like-for-like modern picture (`VKR_SHADOWS=1` keeps them).
+- Vulkan validation: `nix build --no-link --print-out-paths nixpkgs#vulkan-validation-layers`,
+  then run with `VK_LAYER_PATH=<path>/share/vulkan/explicit_layer.d
+  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`.
+  gamescope loads the layer too: messages about `vkCmdDispatch` and an image in layout
+  GENERAL are its own.
 - Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
   `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
   ini lines and prints the traffic module's lines.

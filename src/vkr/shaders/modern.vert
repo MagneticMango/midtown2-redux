@@ -4,6 +4,9 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
     vec4 fogcolor;
     vec4 fogrange;     // start, end, gain for additive draws, exposure
+    mat4 light;        // world -> the sun's view of the shadowed area
+    vec4 sun;          // the way sunlight travels; w = strength of its shadows, 0 = none
+    vec4 cam;          // where the camera is; w = how far from it shadows reach
 } fr;
 layout(push_constant) uniform Draw {
     mat4 world;
@@ -20,6 +23,7 @@ layout(location = 0) out vec4 vcol;
 layout(location = 1) out vec2 vuv;
 layout(location = 2) out float vfog; // 1 = no fog, 0 = all fog
 layout(location = 3) out vec3 vnrm;  // in the world; zero for a vertex without a normal
+layout(location = 4) out vec3 vworld; // where the vertex is in the world
 
 invariant gl_Position;
 
@@ -31,5 +35,6 @@ void main()
     vuv = uv;
     vfog = (flags & 8) != 0 ? clamp((fr.fogrange.y - gl_Position.w) / (fr.fogrange.y - fr.fogrange.x), 0.0, 1.0) : 1.0;
     vcol = col;
+    vworld = (dr.world * vec4(pos, 1.0)).xyz;
     vnrm = dot(nrm, nrm) > 0.0 ? mat3(dr.world) * nrm : vec3(0.0);
 }

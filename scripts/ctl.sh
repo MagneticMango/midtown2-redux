@@ -45,6 +45,7 @@ case "$CMD" in
   vkr) : > "$RUN/game/mm2fix.vkr" ;;   # toggle the experimental renderer (module vkr)
   kinds) : > "$RUN/game/mm2fix.kinds" ;;   # module vkr: tint the picture by what each draw belongs to
   modern) : > "$RUN/game/mm2fix.modern" ;;   # module vkr: switch between the original look and the modern mode
+  shadows) : > "$RUN/game/mm2fix.shadows" ;;   # module vkr, modern mode: sun shadows on or off
   mark) : > "$RUN/game/mm2fix.mark" ;;   # module where: log the position and dump the frame to game/mm2fix.markN.frame
   fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;
   alive) pgrep -f 'midtown2.exe' >/dev/null ;;

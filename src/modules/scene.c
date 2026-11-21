@@ -36,6 +36,17 @@ static uint32_t g_kind;   /* a VKR_KIND_ value; 0 outside everything we wrap */
 static void *g_object;
 static int g_installed;
 
+/* The weather of the running session: 0 clear, 1 cloudy, 2 foggy, 3 raining; -1 when not known. */
+int scene_weather(void)
+{
+    const BYTE *state = *(const BYTE **)GAME_STATE_PTR;
+    int w;
+    if (!g_installed || !state) return -1;
+    w = *(const int *)(state + GAME_STATE_WEATHER);
+    return w >= 0 && w <= 3 ? w : -1;
+}
+
+
 void scene_current(unsigned int *kind, unsigned int *object)
 {
     *kind = g_kind;

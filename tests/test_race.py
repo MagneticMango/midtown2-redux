@@ -129,5 +129,35 @@ class OwnRenderer(unittest.TestCase):
         self.assertTrue(any(k[8] > 0 for k in kinds), "none of the game's shadows")
 
 
+class SunShadows(unittest.TestCase):
+    """Research finding 47: the modern mode's sun shadows, on a clear noon (in rain there
+    are none). A minute and a half along the lanes with the shadow map drawn every frame."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.line = drive("test-shadows", OWNER_INI + "[vkr]\nEnabled=1\nModern=1\n[scene]\nEnabled=1\n", 1.5)
+        cls.log = fixlog("test-shadows")
+
+    def test_shadows_were_drawn(self):
+        drawn = re.findall(r"vkr: sun shadows drawn, view \d+ of \d+, (\d+) draws cast", self.log)
+        self.assertGreaterEqual(len(drawn), 4, "fewer than four statistics lines with sun shadows drawn")
+        self.assertTrue(all(int(n) > 300 for n in drawn), f"draws that cast: {drawn}")
+        self.assertIn("sun shadows drawn: weather 0", self.log)
+        self.assertNotIn("sun shadows not drawn", self.log, "they stopped during the drive")
+
+    def test_no_fault(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotIn("STATE NOT REPRODUCED", self.log)
+        self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+", "a Vulkan call failed")
+        self.assertTrue(result(self.line)["survived"], self.line)
+
+    def test_cost(self):
+        cost = [float(x) for x in re.findall(r"render ([\d.]+) ms per frame", self.log)]
+        self.assertTrue(cost and max(cost) < 8.0, f"render cost per frame: {cost}")
+        fps = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", self.log))
+        self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
+
+
 if __name__ == "__main__":
     unittest.main()

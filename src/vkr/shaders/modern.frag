@@ -17,30 +17,71 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
     vec4 fogcolor;
     vec4 fogrange;
+    mat4 light;        // world -> the sun's view of the shadowed area
+    vec4 sun;          // the way sunlight travels; w = strength of its shadows, 0 = none
+    vec4 cam;          // where the camera is; w = how far from it shadows reach
 } fr;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
     vec4 ldir[4];
     vec4 lcol[4];
 } lt;
+layout(set = 0, binding = 2) uniform sampler2DShadow shadowmap; // depth of the scene as the sun sees it
 layout(set = 1, binding = 0) uniform sampler2D tex;
 layout(location = 0) in vec4 vcol;
 layout(location = 1) in vec2 vuv;
 layout(location = 2) in float vfog;
 layout(location = 3) in vec3 vnrm;
+layout(location = 4) in vec3 vworld;
 layout(location = 0, index = 0) out vec4 outc;
 layout(location = 0, index = 1) out vec4 outk; // per colour channel: how much of what is behind is covered (blended draws)
+
+// 0 within the sun shadows' reach, 1 beyond it.
+float beyond(vec3 where) { return smoothstep(0.8, 1.0, distance(where, fr.cam.xyz) / fr.cam.w); }
+
+// How much of the sun reaches a point: 1 = all, 0 = none.
+float sunlight(vec3 where, vec3 normal)
+{
+    vec4 lp = fr.light * vec4(where + normal * 0.05, 1.0); // a little off the surface, so it does not shade itself
+    vec3 at = vec3(lp.xy * 0.5 + 0.5, lp.z);
+    if (any(lessThan(at.xy, vec2(0.0))) || any(greaterThan(at.xy, vec2(1.0))) || at.z >= 1.0) return 1.0;
+    float texel = 1.0 / float(textureSize(shadowmap, 0).x), lit = 0.0;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++) lit += texture(shadowmap, vec3(at.xy + vec2(x, y) * texel, at.z)); // each a smoothed comparison
+    lit /= 9.0;
+    return mix(lit, 1.0, beyond(where)); // fade out where the map ends
+}
 
 void main()
 {
     int flags = int(dr.emissive_flags.w);
+    int kind = int(dr.depth.w);
     vec4 c = vcol;
+    // Sun shadows: on everything but the sky, the game's own shadows, glows, effects and
+    // layers that add light. Blended surfaces take them too: the game draws everything
+    // with a cut-out texture that way (trees, fences, many building fronts), and a
+    // marking painted on a shaded road is in the shade as well.
+    bool shadowed = fr.sun.w > 0.0 && (flags & 64) == 0 && kind != 1 && kind != 8 && kind != 9 && kind != 10;
+    float sun = 1.0; // how much of the sun reaches this pixel
+    vec3 flat_normal = vec3(0.0);
+    if (shadowed) {
+        flat_normal = normalize(cross(dFdx(vworld), dFdy(vworld)));
+        if (dot(flat_normal, fr.cam.xyz - vworld) < 0.0) flat_normal = -flat_normal;
+        sun = mix(1.0, sunlight(vworld, flat_normal), fr.sun.w);
+    }
+    bool lit_here = false; // lit by the game's lights, the sun among them: its share is taken away in the shade
     if ((flags & 1) != 0) {
         vec3 n = dot(vnrm, vnrm) > 0.0 ? normalize(vnrm) : vec3(0.0);
         vec4 diffuse = (flags & 16) != 0 ? vcol : dr.diffuse;
         vec3 l = dr.emissive_flags.rgb + lt.ambient.rgb * dr.ambient_ref.rgb;
         int count = int(lt.ambient.w);
-        for (int i = 0; i < count; i++) l += lt.lcol[i].rgb * diffuse.rgb * max(dot(n, -lt.ldir[i].xyz), 0.0);
+        for (int i = 0; i < count; i++) {
+            // In the sun's shadow its own light is missing; the other lights and the ambient light stay.
+            bool is_sun = dot(lt.ldir[i].xyz, fr.sun.xyz) > 0.999;
+            if (is_sun && dot(n, n) > 0.0) lit_here = true;
+            float reaches = shadowed && is_sun ? sun : 1.0;
+            l += lt.lcol[i].rgb * diffuse.rgb * max(dot(n, -lt.ldir[i].xyz), 0.0) * reaches;
+        }
         // The game's lights add up to more than white on many surfaces and Direct3D cuts
         // that off. Without the cut those surfaces come out brighter than the original
         // shows them (seen: a lit floor in London, the car's bonnet).
@@ -48,6 +89,20 @@ void main()
     }
     if ((flags & 2) != 0) c *= texture(tex, vuv);
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
+    if (shadowed && !lit_here) {
+        // What the game lit beforehand (the city's vertex colours), or lights without the
+        // sun (ambient light only, no normals), knows nothing of where
+        // the sun stands: there the shade is darker and cooler, lit by the sky alone, and
+        // a wall facing away from the sun is in the shade as well.
+        // A cut-out surface (a leaf, a fence) is a thin card: lit from behind it is bright as well.
+        float facing = dot(flat_normal, -fr.sun.xyz);
+        if ((flags & 6) == 6 && (flags & 36) != 0) facing = abs(facing);
+        float lit = mix(1.0, smoothstep(0.0, 0.15, facing), fr.sun.w) * sun;
+        c.rgb *= mix(vec3(0.50, 0.55, 0.68), vec3(1.0), lit);
+    }
+    // The game's own flat shadows stay where the sun's do not reach: beyond the map's
+    // range, and as far as the sun's are weak (overcast).
+    if (kind == 8 && fr.sun.w > 0.0) c.a *= 1.0 - fr.sun.w * (1.0 - beyond(vworld));
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);
     if (dr.depth.z > 0.5) { // debugging: tint by what the draw belongs to (kind + 1)
         const vec3 tint[12] = vec3[12](vec3(1, 0, 1), vec3(0.3, 0.6, 1), vec3(0.6, 0.6, 0.6), vec3(0.9, 0.6, 0.2), vec3(1, 0.1, 0.1), vec3(1, 1, 0),

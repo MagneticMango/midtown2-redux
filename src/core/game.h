@@ -174,6 +174,13 @@
 /* The weather's particle object (rain), a pointer; when set, DrawRooms ends by calling its
  * virtual function +0x04 ("mov eax, [0x62770C] ... call [edx+4]", return address 0x446308;
  * the rain's draws come from there, through asParticles::Cull). */
+/* The game's state for the session (what was chosen on the Races page): a pointer to it,
+ * and in it the weather: 0 clear, 1 cloudy, 2 foggy, 3 raining. Found in cityLevel::Load
+ * (0x443F30), which reads the pointer at its start and creates the rain when the field at
+ * +0x58 is 3; the values were then logged in all four weathers. Cross-checked with mm2hook
+ * (dgStatePack::Instance, WeatherType). */
+#define GAME_STATE_PTR 0x6276F8
+#define GAME_STATE_WEATHER 0x58
 #define GAME_WEATHER_PARTICLES_PTR 0x62770C
 /* The sky: thiscall on the object at 0x628728, called from the function that then goes on
  * to the rooms; the first draw of a frame comes from it. */

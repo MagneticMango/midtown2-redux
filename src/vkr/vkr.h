@@ -96,6 +96,12 @@ typedef struct {
     int modern;
     float exposure;                    /* 1 = as made */
     float glow_gain;                   /* strength of additive draws (glows) in linear light */
+    /* Modern mode: shadows cast by the sun, from a depth picture of the scene as the sun
+     * sees it. Where they reach, and as far as they are strong, the draws of kind
+     * VKR_KIND_SHADOW (the game's own flat ones) fade out. Needs the kinds: without them none are drawn. */
+    float sun_dir[3];                  /* the way sunlight travels */
+    float shadow_strength;             /* 0 = no sun shadows, 1 = full */
+    float shadow_distance;             /* how far from the camera they reach, in the scene's units */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;
@@ -114,6 +120,8 @@ void vkr_stop(void);
 uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
 void vkr_texture_free(uint32_t handle);
 /* Draw and present one frame at the window's current size. Returns 0 if nothing was presented. */
+/* The last frame's sun shadows, for the log: drawn or not, the view they were made for, the draws that cast. */
+void vkr_shadow_info(int *on, int *view, int *casters);
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

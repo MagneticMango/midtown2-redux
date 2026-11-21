@@ -6,6 +6,9 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
     vec4 fogcolor;
     vec4 fogrange;     // w = exposure
+    mat4 light;
+    vec4 sun;
+    vec4 cam;
 } fr;
 layout(set = 1, binding = 0) uniform sampler2D scene;
 layout(location = 0) out vec4 outc;

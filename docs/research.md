@@ -867,6 +867,70 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      a device without a floating-point target falls back to the original look (code
      path not run); whether the blended world layers look right in motion is for the
      owner's eye.
+47. **Sun shadows in the modern mode** (reproduced under Wine 11 in gamescope,
+   2026-11-21; on with the modern mode when module `scene` is on; `[vkr] Shadows=0`, F5
+   or `scripts/ctl.sh <run> shadows` turns them off). The first effect that changes the
+   picture on purpose.
+   - What it does: before the scene, everything solid of the road view is drawn once
+     more as the sun sees it, depth only, into a 4096 x 4096 map (shaders `shadow.*`)
+     that covers the part of the view within `ShadowDistance` (120 m) of the camera;
+     cut-out textures (leaves, fences) cast cut-out shadows. "Solid" cannot mean "not
+     blended": the game draws everything with a cut-out texture blended, alpha-tested
+     and with depth written (659 of the city's draws in one dumped frame, and the palm
+     leaves). A first version left blended draws out, and trees and some building
+     fronts neither cast nor took shadows (reported by the owner watching, then
+     reproduced from the dump's counts and the pictures). Now only layers that add
+     light or write no depth are left out of casting, and only additive layers, the
+     sky, glows, effects and the game's own shadows take no shade. Each pixel of the scene
+     then asks the map whether the sun reaches it (nine smoothed look-ups). The map
+     moves in whole texels, so edges do not crawl when the camera moves.
+   - Where the sun is: the game lights objects with three directional lights (logged
+     at noon: one of 0.95/0.90/1.00 travelling steeply down, two weaker ones from other
+     sides; at night one of the three shines upward). The brightest one travelling
+     downward is taken as the sun, at night that is the blue moonlight. Seen: the sun
+     travels 84 percent downward at noon, 20 percent in the morning and the evening,
+     38 percent at night.
+   - How strong: by the game's weather, which module `scene` reads from the game's
+     session state (pointer at 0x6276F8, weather at +0x58, found in `cityLevel::Load`
+     where the rain is created when it is 3; logged as 0, 1, 2, 3 in clear, cloudy,
+     foggy and raining). Clear 100 percent, cloudy 45, foggy 25, raining none: the
+     numbers are our choice. The lights themselves do not tell the weathers apart
+     (brightest against next: about 1.2 at noon, 1.05 in rain).
+   - What is shaded: on objects the game lights (cars, people, props) only the sun's
+     own share of the light is taken away, the other two lights and the ambient light
+     stay. The city itself comes with its light baked into vertex colours, which know
+     nothing of the sun: there the shade is a darker, cooler tint (factor 0.50, 0.55,
+     0.68; our choice), and surfaces facing away from the sun get it as well, except
+     cut-out cards such as leaves, which count as lit from either side. The same goes
+     for objects lit without the sun among their lights.
+   - The game's own flat shadows (kind "shadow" from module `scene`) fade out where
+     the sun's are drawn and stay beyond their reach, under a weak sun in proportion,
+     and fully in rain.
+   - Seen (`scripts/vkr-shadows.sh`, pictures `work/report/shadows/`, each with the
+     flat shadows on the left): noon, morning, evening, night, cloudy, foggy at the
+     San Francisco start and after a short drive: cars, palms, lamp posts and
+     buildings cast shadows of the right length; rain shows the flat shadows only.
+     In the evening the whole start area is in shade. Reproduced as real: rays traced
+     from the ground towards the sun through a dumped frame's triangles hit large wall
+     pieces for most of the area in front of the camera, with a lit band 30 to 70 m
+     ahead.
+   - Cost: the scene's draws are issued a second time. CPU side 1.1 to 2.0 ms per
+     frame against about 1 ms without; 60 fps held in a 1.5-minute drive (race test
+     `SunShadows`: 13 of 17 readings at 60.0, lowest 55.2). GPU time was not measured.
+   - Vulkan validation layer (1.4.341), one noon run with shadows: no message about
+     our renderer after one fix. It reported that the semaphore handed to presenting
+     was reused per frame slot while presenting may still hold it; it is now one per
+     swapchain image. That fault predates the shadows (reported by the layer, no
+     visible effect was ever seen). The remaining messages are gamescope's own (a
+     compute pass and an image in layout GENERAL, neither of which our code uses).
+   - Limits, known from the design and not looked at on screen (hypothesis): the game
+     only hands over what it draws for the camera, so a building behind the camera
+     casts no shadow, and shadows of things at the edge of the view may appear or go
+     as the camera turns, most with a low sun. Beyond 120 m there are no sun shadows
+     but walls facing away from the sun are still tinted. Not checked: London, the
+     dashboard view, a tunnel or other covered place (the sun should not reach in:
+     the roof must be among the draws for that), the map view (gets none by design),
+     window sizes other than 1280 x 960, Windows, Proton.
 
 ### Reported, not yet reproduced
 
