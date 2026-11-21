@@ -1020,11 +1020,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      reflections fade at the picture's edges; a thing hidden behind another is
      missing from the mirror image. Glows are drawn without depth, so their reflection
      takes the place of whatever lies behind them (seen: headlight glare mirrors as a
-     blocky patch). The game's own shine layer on cars (additive draws) is still drawn
-     as well. Not checked: cloud, the map shown
+     blocky patch). Not checked: cloud, the map shown
      (the same rule as for ambient occlusion leaves its rectangle out; not looked at
      here), London, the dashboard view, in motion for swimming or flicker (the owner's
      eye), anti-aliasing off, other window sizes, Windows, Proton.
+   - Wet ground, second version (the owner found the first too uniform: every wet
+     surface mirrored nearly alike; reproduced in the first pictures). Now two things.
+     Standing water: puddles with a clear outline, from three scales of smooth noise
+     (patches of about 1 to 14 m), only where the ground is
+     level; a sharp, strong mirror, and the ground under it darker. Damp ground between
+     them: a weak sheen that follows the surface's own texture (dark parts such as tar
+     and cracks shine, bright grains and paint do not), stronger only at flat angles,
+     and drawn out a long way by the final pass, which now takes its reach per pixel
+     from the reflection pass (standing water about 1 pixel per step, damp ground 3.4).
+     Seen in rain by day and at night at the start and on a pavement after a short
+     drive (`refl-puddles-*.png`): puddles show the palm, the traffic lights and lamps
+     clearly, the asphalt between them only streaks of the bright things. Where the
+     puddles lie is invented; real ones collect along kerbs and in dips, which the
+     flat road geometry does not show. No ripples from the rain (that needs a clock in
+     the frame description).
+   - The game's own shine on cars. The game adds a fixed 256 x 256 picture over each
+     car body: in a dumped frame 25 draws (14 on traffic cars, 11 on the player's car),
+     inside the cars' draw functions 0x552160 and 0x4CE040, the only additive draws of
+     kind "vehicle" that write depth (lights and glows come through the glow functions
+     and write none). With our reflections on, these draws are left out (31 to 53 per
+     frame in a rainy start; `[vkr] GameShine=1` keeps them). Seen at dry noon with
+     the shine kept and left out, and at night left out
+     (`car-shine-kept-removed-night.png`): only the painted highlight on the bonnet
+     and wings goes; body, windows, number plate, lamps and the tail lights' glow stay.
 
 ### Reported, not yet reproduced
 

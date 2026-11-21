@@ -112,6 +112,8 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     int refl_show;                     /* test view: the reflections alone */
+    int hide_shine;                    /* leave out the game's own shine on vehicles (a fixed picture added over the
+                                          body: additive draws of kind VKR_KIND_VEHICLE that write depth) */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;
@@ -134,6 +136,7 @@ void vkr_texture_free(uint32_t handle);
 void vkr_shadow_info(int *on, int *view, int *casters);
 int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
 int vkr_refl_drawn(void); /* the last frame had reflections */
+int vkr_shine_hidden(void); /* draws of the game's shine left out of the last frame */
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

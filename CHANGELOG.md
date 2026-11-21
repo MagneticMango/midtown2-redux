@@ -55,7 +55,9 @@ gamescope session. **Nothing has been run on Windows yet.**
   along kerbs, inside tree crowns. [48]
 - **Reflections** in the renderer's modern mode (`[vkr] Reflections=0` or F3 turns them
   off): in rain the wet road mirrors lamps, traffic lights, headlights, trees and cars,
-  with puddles and darker asphalt; car paint and glass get a sheen in any weather. [49]
+  in puddles sharply, on the damp asphalt between them as faint drawn-out streaks; car
+  paint and glass get a sheen in any weather, in place of the game's painted-on
+  highlight (`[vkr] GameShine=1` keeps that). [49]
 
 ### Tooling
 

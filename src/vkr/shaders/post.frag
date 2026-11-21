@@ -45,10 +45,12 @@ void main()
             // Wet ground is not a mirror: its roughness draws reflections out along the line
             // of sight, on screen up and down. The mean over a column of pixels at about the
             // same distance (so that it does not run across the edge of a car).
+            // How far: standing water hardly, damp ground a long way.
             float z0 = texelFetch(aomap, at, 0).g, weight = 1.0;
+            float reach = mix(3.4, 0.5, texelFetch(reflmap, at, 0).a);
             for (int k = -7; k <= 7; k++) {
                 if (k == 0) continue;
-                ivec2 q = clamp(at + ivec2(0, k * 2), ivec2(0), last);
+                ivec2 q = clamp(at + ivec2(0, int(round(float(k) * reach))), ivec2(0), last);
                 float w = exp(-float(k * k) / 24.0) * max(0.0, 1.0 - abs(texelFetch(aomap, q, 0).g - z0) / (0.15 * z0 + 0.1));
                 mirrored += texelFetch(reflmap, q, 0).rgb * w; weight += w;
             }

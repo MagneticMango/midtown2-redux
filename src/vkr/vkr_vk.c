@@ -122,7 +122,7 @@ static VkImage g_refl; static VkDeviceMemory g_refl_mem; static VkImageView g_re
 static VkFramebuffer g_refl_fb;
 static VkShaderModule g_refl_fs;
 static VkPipeline g_refl_pipe;
-static int g_refl_drawn;
+static int g_refl_drawn, g_shine_hidden; /* last frame: the pass ran with the effect on; draws of the game's shine left out */
 static int g_ao_drawn; /* last frame: the occlusion pass ran with the effect on */
 static int g_shadow_info[3]; /* last frame: drawn, which view, how many draws cast */
 static VkSampler g_samplers[4];
@@ -1002,6 +1002,7 @@ static void sun_view(const float *view, const float *sun, float reach, float *m,
 
 int vkr_ao_drawn(void) { return g_ao_drawn; }
 int vkr_refl_drawn(void) { return g_refl_drawn; }
+int vkr_shine_hidden(void) { return g_shine_hidden; }
 
 void vkr_shadow_info(int *on, int *view, int *casters) { *on = g_shadow_info[0]; *view = g_shadow_info[1]; *casters = g_shadow_info[2]; }
 
@@ -1050,7 +1051,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         }
     }
     g_shadow_info[0] = shadows; g_shadow_info[1] = (int)shadow_pass; g_shadow_info[2] = 0;
-    g_ao_drawn = 0; g_refl_drawn = 0;
+    g_ao_drawn = 0; g_refl_drawn = 0; g_shine_hidden = 0;
     slot = g_slot;
     vkWaitForFences(g_dev, 1, &g_fence[slot], VK_TRUE, UINT64_MAX);
     collect_garbage(slot);
@@ -1182,6 +1183,9 @@ int vkr_render(const vkr_frame *f, int width, int height)
         VkDescriptorSet set = t->set[((d->flags & VKR_CLAMP_U) ? 1 : 0) | ((d->flags & VKR_CLAMP_V) ? 2 : 0)];
         draw_push push;
         if (!d->index_count || d->pass >= npasses) continue;
+        /* our reflections take the place of the game's painted-on shine */
+        if (modern && f->hide_shine && g_refl_fb && f->reflections > 0.0f && d->kind == VKR_KIND_VEHICLE &&
+            (d->flags & VKR_BLEND_ADD) && !(d->flags & VKR_NO_ZWRITE)) { g_shine_hidden++; continue; }
         if (d->pass != cur_pass) { /* next camera: its rectangle, its clears, its uniforms */
             const vkr_pass *p = &f->passes[d->pass];
             uint32_t na = 0;

@@ -162,7 +162,8 @@ Things that will trip you:
   `vkr-compare.sh` turns it off together with the shadows.
 - The modern mode's reflections (research 49; `[vkr] Reflections=0`, F3 or
   `scripts/ctl.sh <run> reflections`; `[vkr] ReflShow=1` shows them alone): wet roads
-  only in rain (`MM2_WEATHER=3`), car paint always. `VKR_TOGGLE=reflections
+  only in rain (`MM2_WEATHER=3`), car paint always; the game's painted-on car shine is
+  left out with them (`[vkr] GameShine=1` keeps it). `VKR_TOGGLE=reflections
   scripts/vkr-shadows.sh` for with/without; off in `vkr-compare.sh` like the others.
 - Vulkan validation: `nix build --no-link --print-out-paths nixpkgs#vulkan-validation-layers`,
   then run with `VK_LAYER_PATH=<path>/share/vulkan/explicit_layer.d

@@ -67,7 +67,8 @@ void main()
     vec3 v = normalize(p), dir = reflect(v, n);
     // how much a smooth wet or lacquered surface mirrors: little head-on, much at a flat angle
     float facing = clamp(dot(-v, n), 0.0, 1.0);
-    float amount = mirror * (0.04 + 0.96 * pow(1.0 - facing, 5.0)) * fr.misc.y * (1.0 - smoothstep(250.0, 400.0, p.z));
+    // damp ground is rough: it mirrors at flat angles only, and less than its share of water says
+    float amount = mirror * (0.04 + 0.96 * pow(1.0 - facing, mirror < 0.42 ? 3.0 : 5.0)) * fr.misc.y * (1.0 - smoothstep(250.0, 400.0, p.z));
     // What a ray that finds nothing shows: the haze colour (in rain and fog that is the sky's grey).
     vec3 nothing = pow(fr.fogcolor.rgb, vec3(2.2));
     vec3 found = nothing;
@@ -100,5 +101,6 @@ void main()
         found = texelFetch(scene, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).rgb;
         sure = edge(uv);
     }
-    outc = vec4(mix(nothing * 0.25, found, sure) * amount, amount); // the fallback is a guess: held back
+    // alpha: how sharp the mirror is (standing water and lacquer: sharp; damp ground: the final pass draws it out)
+    outc = vec4(mix(nothing * 0.25, found, sure) * amount, smoothstep(0.42, 0.8, mirror)); // the fallback is a guess: held back
 }

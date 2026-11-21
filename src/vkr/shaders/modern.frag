@@ -128,11 +128,20 @@ void main()
                 flat_normal = normalize(cross(dFdx(vworld), dFdy(vworld)));
                 if (dot(flat_normal, fr.cam.xyz - vworld) < 0.0) flat_normal = -flat_normal;
             }
+            // Wet ground is two things. Standing water: puddles with a clear outline, of all
+            // sizes, only where the ground is level; they mirror sharply and strongly. Damp
+            // ground between them: a weak, drawn-out sheen that follows the surface: tar and
+            // cracks (the texture's dark parts) hold water and shine, bright grains and paint
+            // stand dry above it. The reflection pass reads values above about 0.5 as standing water.
             float wet = fr.misc.x * smoothstep(0.75, 0.95, flat_normal.y);
-            float puddle = smoothstep(0.42, 0.62, 0.65 * patches(vworld.xz * 0.22) + 0.35 * patches(vworld.xz * 0.9));
+            float level = smoothstep(0.985, 0.998, flat_normal.y);
+            float water = 0.5 * patches(vworld.xz * 0.07) + 0.3 * patches(vworld.xz * 0.23 + 7.3) + 0.2 * patches(vworld.xz * 0.9 + 3.1);
+            float puddle = smoothstep(0.555, 0.60, water) * level;
             bool grass = c.g > c.r * 1.15 && c.g > c.b * 1.15;
-            mirror = max(mirror, wet * mix(0.45, 1.0, puddle) * (grass ? 0.12 : 1.0));
-            c.rgb *= mix(1.0, grass ? 0.9 : mix(0.8, 0.62, puddle), wet);
+            float bright = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+            float damp = clamp(0.42 - 0.9 * bright, 0.06, 0.34) * (0.7 + 0.6 * patches(vworld.xz * 2.7)); // by the surface's own grain
+            mirror = max(mirror, wet * (grass ? 0.05 : mix(damp, 1.0, puddle)));
+            c.rgb *= mix(1.0, grass ? 0.9 : mix(0.82, 0.55, puddle), wet);
         }
     }
     mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
