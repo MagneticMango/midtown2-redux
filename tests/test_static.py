@@ -1,0 +1,224 @@
+"""Level 1, static: seconds, no game run. Run after every change (scripts/test.sh).
+
+What it guards: the build, that every code patch still matches the bytes of the supported
+exe, that the module table, settings file, map and scripts hang together, and that no
+game file can slip into the repository."""
+import configparser
+import json
+import py_compile
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from common import ROOT, Exe, GAME_EXE, SUPPORTED_EXE_SHA256, game_defines, modules_in_source, need_game, sha256
+
+
+def git_files():
+    return subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True).stdout.split("\n")
+
+
+class Build(unittest.TestCase):
+    def test_builds_without_warnings(self):
+        if not shutil.which("i686-w64-mingw32-gcc"):
+            self.skipTest("cross compiler not on PATH: run inside `nix develop`")
+        r = subprocess.run([str(ROOT / "scripts/build.sh")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+        warnings = [line for line in r.stderr.splitlines() if "warning:" in line]
+        self.assertEqual(warnings, [], "compiler warnings")
+        for name in ("mm2fix.dll", "mm2launch.exe", "dinput.dll"):
+            self.assertTrue((ROOT / "build" / name).exists(), name)
+
+
+class SupportedInput(unittest.TestCase):
+    def test_exe_is_the_supported_build(self):
+        need_game()
+        self.assertEqual(sha256(GAME_EXE), SUPPORTED_EXE_SHA256)
+
+    def test_hash_matches_the_docs_and_installers(self):
+        self.assertIn(SUPPORTED_EXE_SHA256, (ROOT / "docs/research.md").read_text())
+        for name in ("install.sh", "install.bat"):
+            self.assertIn(SUPPORTED_EXE_SHA256, (ROOT / "packaging" / name).read_text().lower(), name)
+
+    def test_build_string_where_the_dll_checks_it(self):
+        need_game()
+        want = re.search(r'#define GAME_BUILD_STRING\s+"([^"]+)"', (ROOT / "src/core/game.h").read_text())[1].encode()
+        self.assertEqual(Exe().read(game_defines()["GAME_BUILD_STRING_ADDR"], len(want)), want)
+
+
+class PatchSites(unittest.TestCase):
+    """Every `expect[]` array in a module is the original code at the address it patches.
+    A mismatch here would make the module refuse to install in the game."""
+
+    def sites(self):
+        defines = game_defines()
+        found = []
+        for f in sorted((ROOT / "src/modules").glob("*.c")):
+            lines = f.read_text().splitlines()
+            for i, line in enumerate(lines):
+                m = re.search(r"expect\[[^\]]*\]\s*=\s*\{([^}]*)\}", line)
+                if not m:
+                    continue
+                want = bytes(int(x, 0) for x in m[1].replace(" ", "").split(",") if x)
+                # the address: a GAME_ macro (not the array's size) in the lines around it
+                near = " ".join(lines[max(0, i - 2):i + 4]).replace(line, re.sub(r"expect\[[^\]]*\]", "", line))
+                names = [n for n in re.findall(r"GAME_\w+", near) if n in defines and defines[n] >= 0x400000]
+                self.assertTrue(names, f"{f.name}:{i + 1}: no address macro next to expect[]")
+                found.append((f.name, names[0], defines[names[0]], want))
+        return found
+
+    def test_expected_bytes_are_in_the_exe(self):
+        need_game()
+        exe = Exe()
+        sites = self.sites()
+        self.assertGreaterEqual(len(sites), 6)
+        for fname, macro, va, want in sites:
+            with self.subTest(module=fname, site=macro):
+                self.assertEqual(exe.section_of(va), ".text", f"{macro} = {va:#x} is not in the code section")
+                self.assertEqual(exe.read(va, len(want)).hex(), want.hex())
+
+    def test_addresses_lie_in_the_image(self):
+        need_game()
+        exe = Exe()
+        for name, va in game_defines().items():
+            if va < 0x400000:
+                continue   # offsets, sizes, flags
+            with self.subTest(name=name):
+                section = exe.section_of(va)
+                self.assertIsNotNone(section, f"{name} = {va:#x} is outside the exe")
+                if name.endswith(("_FN", "_CALL", "_CALL_ADDR", "_PUSH")):
+                    self.assertEqual(section, ".text", f"{name} = {va:#x}")
+
+    def test_traffic_call_targets(self):
+        """The two calls the traffic module replaces go to the functions it calls itself."""
+        need_game()
+        exe, d = Exe(), game_defines()
+        site = d["GAME_AICAR_DESPAWN_LEAVE_CALL"]
+        code = exe.read(site, 12)
+        rel1 = int.from_bytes(code[1:5], "little", signed=True)
+        rel2 = int.from_bytes(code[8:12], "little", signed=True)
+        self.assertEqual(site + 5 + rel1, d["GAME_AIMAP_INTERSECTION_FN"])
+        self.assertEqual(site + 12 + rel2, d["GAME_INTERSECTION_REMOVE_CAR_FN"])
+
+
+class Modules(unittest.TestCase):
+    def test_every_module_is_in_the_table(self):
+        main = (ROOT / "src/core/main.c").read_text()
+        header = (ROOT / "src/core/mm2fix.h").read_text()
+        table = main[main.index("modules[] = {"):main.index("#define NMODULES")]
+        mods = modules_in_source()
+        self.assertGreaterEqual(len(mods), 15)
+        for name, (fname, symbol, _) in mods.items():
+            with self.subTest(module=name):
+                self.assertIn(f"&{symbol}", table, f"{fname}: not in the table in core/main.c")
+                self.assertRegex(header, rf"\b{symbol}\b", f"{fname}: not declared in mm2fix.h")
+        self.assertEqual(len(re.findall(r"&mod_\w+", table)), len(set(re.findall(r"&mod_\w+", table))), "module listed twice")
+
+    def test_test_aids_are_off_by_default(self):
+        mods = modules_in_source()
+        for name in ("hitch", "where", "vkr"):
+            self.assertEqual(mods[name][2], 0, f"{name} must be off by default")
+
+    def test_shipped_settings_name_real_modules(self):
+        ini = configparser.ConfigParser(strict=True)
+        ini.read_string((ROOT / "packaging/mm2fix.ini").read_text())
+        known = set(modules_in_source()) | {"wine"}
+        self.assertEqual(set(ini.sections()) - known, set(), "sections for modules that do not exist")
+        for name in ("hitch",):   # test aids have no place in a player's settings file
+            self.assertNotIn(name, ini.sections())
+        self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: with it on the game crashes at race load")
+        for key in ("Guard", "TestOnRoad", "LogAll"):
+            self.assertFalse(ini.has_option("traffic", key), f"[traffic] {key} is a test switch")
+
+
+class Map(unittest.TestCase):
+    def rows(self):
+        lines = (ROOT / "map/manual.tsv").read_text().splitlines()
+        self.assertEqual(lines[0].split("\t"), ["addr", "name", "note"])
+        return [line.split("\t") for line in lines[1:] if line.strip()]
+
+    def test_manual_entries_are_well_formed(self):
+        seen = {}
+        for row in self.rows():
+            with self.subTest(row=row[0]):
+                self.assertEqual(len(row), 3, "addr, name, note separated by tabs")
+                self.assertRegex(row[0], r"^[0-9a-f]{8}$")
+                self.assertTrue(row[1] and row[2].strip(), "name and a note on how it is known")
+                self.assertNotIn(row[0], seen, f"address listed twice ({seen.get(row[0])})")
+                seen[row[0]] = row[1]
+
+    def test_manual_addresses_lie_in_the_image(self):
+        need_game()
+        exe = Exe()
+        for row in self.rows():
+            with self.subTest(row=row[0]):
+                self.assertIsNotNone(exe.section_of(int(row[0], 16)), row[1])
+
+    def test_generated_map_has_every_manual_name(self):
+        text = (ROOT / "map/functions.tsv").read_text()
+        missing = [r[1] for r in self.rows() if not r[2].startswith("data:") and f"{r[0]}\t" not in text]
+        self.assertEqual(missing, [], "run tools/buildmap.py")
+
+
+class Repository(unittest.TestCase):
+    def test_no_game_files_are_tracked(self):
+        bad = [f for f in git_files() if f and (f.startswith(("source/", "work/", "build/", "dist/"))
+               or f.lower().endswith((".exe", ".dll", ".ar", ".iso", ".nrg", ".zip", ".7z", ".dat", ".dds", ".tga", ".png", ".avif", ".frame")))]
+        self.assertEqual(bad, [])
+
+    def test_ignored_paths_stay_ignored(self):
+        text = (ROOT / ".gitignore").read_text().splitlines()
+        for line in ("/source/", "/work/", "/build/", "/dist/", "*.ar"):
+            self.assertIn(line, text)
+
+    def test_no_large_or_binary_tracked_file(self):
+        for f in git_files():
+            p = ROOT / f
+            if not f or not p.is_file():
+                continue
+            with self.subTest(file=f):
+                data = p.read_bytes()
+                self.assertLess(len(data), 2_000_000, "large file: a game file?")
+                self.assertNotIn(b"\0", data[:4096], "binary file in the repository")
+
+    def test_scripts_parse(self):
+        for f in sorted(ROOT.glob("scripts/*.sh")) + [ROOT / "packaging/install.sh"]:
+            with self.subTest(script=f.name):
+                r = subprocess.run(["sh", "-n", str(f)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            for f in sorted(ROOT.glob("scripts/*.py")) + sorted(ROOT.glob("tools/*.py")) + sorted(ROOT.glob("tests/*.py")):
+                with self.subTest(script=f.name):
+                    py_compile.compile(str(f), cfile=f"{tmp}/{f.name}c", doraise=True)
+
+    def test_owner_test_settings_are_safe(self):
+        p = ROOT / "work/mm2fix.ini"
+        if not p.exists():
+            self.skipTest("no work/mm2fix.ini")
+        text = p.read_text()
+        self.assertNotRegex(text, r"(?m)^\s*NoMusic\s*=\s*0", "left over from a music test: the game crashes at race load")
+        self.assertNotRegex(text, r"(?m)^\s*(Guard\s*=\s*0|TestOnRoad\s*=\s*1)", "left over from a traffic test")
+        self.assertNotRegex(text, r"(?ms)^\[hitch\].*?^\s*Enabled\s*=\s*1", "left over from a stutter test")
+
+
+class Tools(unittest.TestCase):
+    def test_road_map_reader(self):
+        src = ROOT / "work/assets/core/city/sf.bai"
+        if not src.exists():
+            self.skipTest("work/assets/core/city/sf.bai missing (tools/dave.py extract)")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run(["uv", "run", "--no-project", str(ROOT / "tools/bai.py"), str(src), f"{tmp}/sf.json"],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            d = json.loads(Path(tmp, "sf.json").read_text())
+        self.assertEqual((d["intersections"], len(d["roads"])), (214, 379))
+        self.assertTrue(all(0 <= x["from"] < 214 and 0 <= x["to"] < 214 for x in d["roads"]))
+        # finding 43: road 308 ends at intersection 71, where one-way roads 64 and 69 end
+        self.assertIn(71, (d["roads"][308]["from"], d["roads"][308]["to"]))
+        self.assertEqual((d["roads"][64]["flags_a"] & 1, len(d["roads"][64]["lanes_a"])), (1, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

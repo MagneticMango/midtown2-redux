@@ -2790,9 +2790,9 @@ addr	size	name	provenance	note
 004c9360	38			
 004c9390	14			
 004c93a0	7			
-004c93b0	157			
+004c93b0	157	MeasureCpuMHzOnce	manual	our name; rdtsc (0x4c9460, low 32 bits) before and after Sleep(100), divided by the timeGetTime difference
 004c9460	5			
-004c9470	94			
+004c9470	94	MeasureCpuMHz	manual	our name; called first thing in WinMain (0x401208), result stored at 0x6b0454; three calls of 0x4c93b0 repeated until they agree within 5 MHz, which can take forever (start stall); seen on the stalled main thread's stack
 004c9510	22			
 004c9550	13			
 004c9560	13			
@@ -5352,8 +5352,8 @@ addr	size	name	provenance	note
 00534790	114			
 00534820	10			
 00534830	12			
-00534850	48			
-00534880	48			
+00534850	48	aiMap::Path	manual	look-up of a road by number; prints \"Returning a NULL Path for %d.\" when out of range (count: short at map +0x30, array at +0x2c). Name is ours
+00534880	48	aiMap::Intersection	manual	look-up by number; prints \"Returning a NULL Intersection. Idx: %d\" and returns 0 when out of range (count: short at map +0x28, array at +0x24). Name is ours
 005348b0	56			
 005348f0	65			
 00534940	65			
@@ -5382,7 +5382,7 @@ addr	size	name	provenance	note
 00537aa0	454			
 00537c70	391			
 00537e00	296			
-00537f30	46			
+00537f30	46	aiMap::IsRoadLive	manual	walks the list of live roads (map +0x17c, linked through road +0x30) for a road number. Name is ours
 00537f60	46			
 00537f90	738			
 00538280	61			
@@ -5405,9 +5405,9 @@ addr	size	name	provenance	note
 00539cf0	54			
 00539d30	64			
 00539d70	93			
-00539dd0	2003			
-0053a5b0	74			
-0053a600	114			
+00539dd0	2003	aiMap::ChangeLiveRoads	manual	player moved to another room: drops roads no longer near (aiPath::RemoveAllVehicles) and fills newly live roads with cars from the pool. Name is ours
+0053a5b0	74	aiMap::ReleaseVehicle	manual	hands a traffic car back to the pool of free cars (list head map +0x44, count +0x1ca). Name is ours
+0053a600	114	aiMap::TakeVehicle	manual	takes a car out of the pool of free cars; prints \"ERROR: Can't ID Ambient.\" Name is ours
 0053a680	169			
 0053a730	33			
 0053a760	55			
@@ -5525,8 +5525,8 @@ addr	size	name	provenance	note
 00543e40	146			
 00543ee0	1			
 00543ef0	151			
-00543f90	46			
-00543fc0	287			
+00543f90	46	aiPath::ClearSectionLists	manual	zeroes all section lists of a road. Name is ours
+00543fc0	287	aiPath::UpdateVehicles	manual	calls each car's update inside an exception handler that prints \"Vehicle %d biffed.\" and goes on with the next car
 00544150	106			
 00544220	103			
 00544290	100			
@@ -5539,8 +5539,8 @@ addr	size	name	provenance	note
 005461d0	431			
 00546380	2129			
 00546be0	1146			
-00547060	73			
-005470b0	143			
+00547060	73	aiPath::AddVehicleToSection	manual	counterpart: car to the head of a section's list. Name is ours
+005470b0	143	aiPath::RemoveVehicleFromSection	manual	takes a car out of the list of one road section (lists at +0xf4 for side 1, +0x90 otherwise; args car, section, side). Name is ours
 00547140	73			
 00547190	136			
 00547220	73			
@@ -5561,7 +5561,7 @@ addr	size	name	provenance	note
 00547ab0	69			
 00547b10	65			
 00547b70	69			
-00547c00	436			
+00547c00	436	aiPath::RemoveAllVehicles	manual	a road dropped from the live set: pops every car off its lanes, takes it out of its intersection when the car's place kind is 3, hands it back to the pool. Name is ours
 00547dc0	479			
 00547fa0	343			
 00548100	81			
@@ -5609,8 +5609,8 @@ addr	size	name	provenance	note
 00549e40	460			
 0054a030	33			
 0054a060	75			
-0054a0b0	19			
-0054a0d0	60			
+0054a0b0	19	aiIntersection::AddVehicle	manual	puts a car at the head of that list; called by the place tracking right after the intersection look-up. Name is ours
+0054a0d0	60	aiIntersection::RemoveVehicle	manual	takes a car out of the intersection's list (head +0x24, linked through car +4); the read at 0x54a0d3 is the fault of research finding 43. Name is ours
 0054a110	19			
 0054a130	60			
 0054a170	162			
@@ -5680,7 +5680,7 @@ addr	size	name	provenance	note
 00551370	11			
 00551380	402			
 00551520	217			
-00551600	274			
+00551600	274	aiVehicleAmbient::Update	manual	per-frame update of one traffic car; switch on the car's state with \"ERROR: Unknown ambient vehicle state\". Name is ours
 00551730	542			
 00551950	111			
 005519c0	151			
@@ -5838,7 +5838,7 @@ addr	size	name	provenance	note
 00568100	116			
 00568180	50			
 005681c0	555			
-00568410	716			
+00568410	716	aiVehicleAmbient::UpdatePlace	manual	keeps the car's place on the map (number +0xdc, kind +0xde: 1 road, 3 intersection, section +0xe2, side +0xe4) and moves it between the intersection and road section lists; tests the kind before every look-up. Name is ours
 005686e0	2516			
 005690c0	1515			
 005696b0	251			
@@ -5881,7 +5881,8 @@ addr	size	name	provenance	note
 0056d8a0	630			
 0056db20	575			
 0056dd60	78			
-0056ddb0	3990	aiVehicle::?	string-hint	message names the class only
+0056ddb0	3990	aiVehicleAmbient::AdvanceRail	manual	moves a traffic car on along its rail (road, intersection crossing, lane change); carries \"ERROR: Unknown aiVehicle::m_nRailType\". At a road's end with no live next road and no way back it takes the car off the map. Name is ours
+0056e318		ai_despawn_intersection_call	manual	inside AdvanceRail: aiMap::Intersection(car place number) then RemoveVehicle with no test of the place kind (research finding 43); replaced by the traffic module
 0056ed50	266			
 0056ee60	1368			
 0056f3c0	38			
@@ -8725,4 +8726,5 @@ addr	size	name	provenance	note
 00683114		gfx_pump_flags	manual	data: bit 2 = not the active application, bit 1 = close requested
 00683128		gfx_width	manual	data: copied into the Z-buffer dwWidth
 006b1d14		g_controller_type	manual	data: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering wheel
+006b2e10		g_aiMap	manual	data: the AI map object; loaded into ecx before every call of the two look-ups
 006b46a8		g_heap_allocator	manual	data: pointer to the heap allocator object

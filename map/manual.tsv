@@ -43,3 +43,21 @@ addr	name	note
 0052cd50	mmInput::ProcessIOs	our name; loops over the controls, digital (kind 1) and continuous (kind 2)
 004c9470	MeasureCpuMHz	our name; called first thing in WinMain (0x401208), result stored at 0x6b0454; three calls of 0x4c93b0 repeated until they agree within 5 MHz, which can take forever (start stall); seen on the stalled main thread's stack
 004c93b0	MeasureCpuMHzOnce	our name; rdtsc (0x4c9460, low 32 bits) before and after Sleep(100), divided by the timeGetTime difference
+00534880	aiMap::Intersection	look-up by number; prints "Returning a NULL Intersection. Idx: %d" and returns 0 when out of range (count: short at map +0x28, array at +0x24). Name is ours
+00534850	aiMap::Path	look-up of a road by number; prints "Returning a NULL Path for %d." when out of range (count: short at map +0x30, array at +0x2c). Name is ours
+006b2e10	g_aiMap	data: the AI map object; loaded into ecx before every call of the two look-ups
+0054a0d0	aiIntersection::RemoveVehicle	takes a car out of the intersection's list (head +0x24, linked through car +4); the read at 0x54a0d3 is the fault of research finding 43. Name is ours
+0054a0b0	aiIntersection::AddVehicle	puts a car at the head of that list; called by the place tracking right after the intersection look-up. Name is ours
+005470b0	aiPath::RemoveVehicleFromSection	takes a car out of the list of one road section (lists at +0xf4 for side 1, +0x90 otherwise; args car, section, side). Name is ours
+00547060	aiPath::AddVehicleToSection	counterpart: car to the head of a section's list. Name is ours
+00543f90	aiPath::ClearSectionLists	zeroes all section lists of a road. Name is ours
+00547c00	aiPath::RemoveAllVehicles	a road dropped from the live set: pops every car off its lanes, takes it out of its intersection when the car's place kind is 3, hands it back to the pool. Name is ours
+00543fc0	aiPath::UpdateVehicles	calls each car's update inside an exception handler that prints "Vehicle %d biffed." and goes on with the next car
+00537f30	aiMap::IsRoadLive	walks the list of live roads (map +0x17c, linked through road +0x30) for a road number. Name is ours
+00539dd0	aiMap::ChangeLiveRoads	player moved to another room: drops roads no longer near (aiPath::RemoveAllVehicles) and fills newly live roads with cars from the pool. Name is ours
+0053a5b0	aiMap::ReleaseVehicle	hands a traffic car back to the pool of free cars (list head map +0x44, count +0x1ca). Name is ours
+0053a600	aiMap::TakeVehicle	takes a car out of the pool of free cars; prints "ERROR: Can't ID Ambient." Name is ours
+00568410	aiVehicleAmbient::UpdatePlace	keeps the car's place on the map (number +0xdc, kind +0xde: 1 road, 3 intersection, section +0xe2, side +0xe4) and moves it between the intersection and road section lists; tests the kind before every look-up. Name is ours
+0056ddb0	aiVehicleAmbient::AdvanceRail	moves a traffic car on along its rail (road, intersection crossing, lane change); carries "ERROR: Unknown aiVehicle::m_nRailType". At a road's end with no live next road and no way back it takes the car off the map. Name is ours
+0056e318	ai_despawn_intersection_call	inside AdvanceRail: aiMap::Intersection(car place number) then RemoveVehicle with no test of the place kind (research finding 43); replaced by the traffic module
+00551600	aiVehicleAmbient::Update	per-frame update of one traffic car; switch on the car's state with "ERROR: Unknown ambient vehicle state". Name is ours

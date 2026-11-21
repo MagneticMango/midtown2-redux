@@ -625,18 +625,78 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      weather and night, replays, menus (the module only acts in a race), window resize,
      a machine without Vulkan beyond the code path that turns the module off.
 
-43. **Exception in the game's traffic code while driving** (seen once, run `vkr`,
-   2026-11-20, free roam in San Francisco at maximum densities, about a minute into a
-   drive with the lane-following driver; the experimental renderer was on). The game
-   printed `Warning: Returning a NULL Intersection. Idx: 308`, then read address
-   0x24 through a null pointer at `0x54A0D3` (called from `0x56E324`, inside the range
-   our map attributes to an `aiVehicle` method). The game's own handler printed the
-   stack and the game kept running; the drive finished. Not seen in four later drives.
-   Hypothesis: a traffic vehicle asked for an intersection that does not exist, and
-   under other circumstances the same fault ends the game, which would make it a
-   candidate for the crash while driving. Whether the renderer module plays any part
-   is not excluded: it has not been seen without it, but all earlier long soaks ran
-   before this log line was searched for.
+43. **A traffic car taken off the map is looked up as if it stood in an intersection**
+   (first seen once in play on 2026-11-20; the code path is reproduced with a test
+   switch and fixed, module `traffic`; what puts a car into the faulting state in
+   ordinary play is a hypothesis).
+   - **What was seen** (run `vkr`, free roam in San Francisco at maximum densities, about
+     a minute into a drive with the lane-following driver, experimental renderer on):
+     the game printed `Warning: Returning a NULL Intersection. Idx: 308`, then read
+     address 0x24 through a null pointer at `0x54A0D3`, return address `0x56E324`. The
+     game went on. Not seen in four later drives. That log has since been overwritten;
+     whether the earlier 30-minute soaks had the line is unknown, they ran before it was
+     searched for.
+   - **The code** (decompiled, names ours, in `map/manual.tsv`). Each traffic car keeps
+     its place on the map: a number (car +0xDC) and what it numbers (+0xDE: 1 road,
+     3 intersection). The place tracking (`0x568410`) moves the car between an
+     intersection's list of cars and the list of a road section, and tests the kind
+     before every look-up; so do its three siblings and the function that empties a
+     road (`0x547C00`). One place does not. In `0x56DDB0`, when a car has crossed an
+     intersection, the next road is not among the live roads around the player
+     (`0x537F30`) and the road it came along has no lanes the other way (flag bit 0 at
+     road +0x40, the fifth short of the first side in the `.bai`; set on 118 of the 379
+     roads in San Francisco's main file, 108 of them without lanes on that side), the car is taken off the map: popped off
+     its lane, then `aiMap::Intersection(place number)` and `RemoveVehicle`, then handed
+     back to the pool of free cars (`0x53A5B0`). The place number is used as an
+     intersection number without looking at the kind.
+   - **Why it faults.** San Francisco has 214 intersections and 428 roads by the game's
+     own counters, logged by the module (the main `.bai` holds 379 roads; that the other
+     49 come from the supplemental file is an assumption). A car whose place
+     is a road with a number below 214 gets some unrelated intersection, is not found in
+     its list and nothing happens. From 214 on the look-up prints the warning and returns
+     0, and `RemoveVehicle` reads the list head at +0x24 of a null pointer. 308 is a
+     road: it runs from intersection 100 to intersection 71, and 71 is where two one-way
+     roads (64, 69) end.
+   - **What the fault costs.** The game calls every traffic car's update inside its own
+     exception handler (`0x543FC0`), which prints `Vehicle 227 biffed.` and goes on with
+     the next car (reproduced: four faults in run `traffic-before`, game still running).
+     The car's update stops before the car is handed back to the pool, so it is lost for
+     the rest of the race (read from the code; the effect on screen was not looked at).
+     **This makes the fault an unlikely cause of the crash while driving** (hypothesis:
+     the handler is the game's own and should behave the same on Windows; not run there).
+   - **How often.** In ordinary play the car's place at that moment is the intersection
+     it has just crossed: 20 of 20 logged removals in a first 5-minute drive, 100 of 100
+     in a second, 41 of 41 in a third with a deliberate 300 ms stutter every second
+     (module `hitch`), 4 of 4 in four minutes parked (run `traffic-before`, `[traffic]
+     Guard=0`: the game's code unchanged, only logged; no warning, no exception in any
+     of them; these four used one run name, so their logs are overwritten and only the
+     counts noted here remain; `traffic-default` with 40 of 40 and `test-race` are
+     on disk). So neither driving on nor long frames brought the faulting state.
+     Hypothesis for ordinary play: a collision pushes a traffic car across the
+     intersection's edge on to the next road just before it is removed; the place
+     follows the car's position, the rail does not.
+   - **Reproduced with a test switch.** `[traffic] TestOnRoad=1` moves each car that is
+     about to be removed on to its next road, with the game's own list functions and the
+     same fields the place tracking writes, and then lets the game's unchanged code run
+     (`Guard=0`). Run `traffic-before`, 3 minutes: 4 cars, each with a road number of 214
+     or more (258, 258, 289, 289), each followed by `Returning a NULL Intersection.
+     Idx: <road number>`, the read of address 0x24 at `0x54A0D3` and `Vehicle N biffed.`
+     (`work/run/traffic-before/mm2fix-before.log`, copies of this and the "after" log in
+     `work/report/`). The same signature as the fault seen
+     in play, whose return address `0x56E324` is this call site.
+   - **Fix** (module `traffic`, on by default). The two calls at `0x56E318` are replaced
+     by our own function: a car in an intersection leaves that intersection's list as
+     before; a car on a road leaves its road section's list (`0x5470B0`, what the place
+     tracking does when a car leaves a road; `[traffic] LeaveRoad=0` skips this and
+     leaves the car in the list, which is what the game has always done for road numbers
+     below 214). Run `traffic-after`, same 3 minutes with `TestOnRoad=1`: 12 cars
+     removed, 9 with a road number of 214 or more, no warning, no exception, no
+     "biffed". Run `traffic-default`, 3 minutes without the test switch: 40 cars
+     removed, all in an intersection, nothing logged by the game, 1,788 m driven.
+     Repeatable as `scripts/test.sh race` (class `TrafficRemoval`) or by hand with
+     `scripts/traffic-test.sh`.
+   - Not checked: London, races with opponents and police (their own rail code has no
+     such call), Windows.
 
 44. **The start stall (finding 20) is the game's processor speed measurement** (the
    place is reproduced: the same stack in three stalled starts on 2026-11-21, runs

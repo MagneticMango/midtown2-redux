@@ -34,7 +34,7 @@ class Reader:
 
 def read_side(r, nverts):
     """One direction of travel: lane counts, then per-lane arrays."""
-    lanes, has_a, has_b, extra, _ = r.take("5h")
+    lanes, has_a, has_b, extra, flags = r.take("5h")
     total = lanes + extra
     r.skip(total * nverts * 4)      # per-lane distances along the road
     r.skip(total * 4)
@@ -45,7 +45,7 @@ def read_side(r, nverts):
     if has_b:
         r.skip(nverts * 12)
     r.skip(nverts * 0x18)
-    return lanes, [lane_verts[i * nverts:(i + 1) * nverts] for i in range(lanes)]
+    return lanes, [lane_verts[i * nverts:(i + 1) * nverts] for i in range(lanes)], flags
 
 
 def read_end(r):
@@ -65,15 +65,16 @@ def main():
         assert road_id == index, f"road {index}: read id {road_id} at offset {r.o}: layout mismatch"
         r.skip(nrooms * 2)
         r.skip(8)
-        lanes_a, verts_a = read_side(r, nverts)
-        lanes_b, verts_b = read_side(r, nverts)
+        lanes_a, verts_a, flags_a = read_side(r, nverts)
+        lanes_b, verts_b, flags_b = read_side(r, nverts)
         r.skip(nverts * 4)
         centre = r.vec3s(nverts)
         r.skip(4 * nverts * 12)
         end_a = read_end(r)
         end_b = read_end(r)
         roads.append({"id": road_id, "from": end_a, "to": end_b, "centre": centre,
-                      "lanes_a": verts_a, "lanes_b": verts_b})
+                      "lanes_a": verts_a, "lanes_b": verts_b,
+                      "flags_a": flags_a, "flags_b": flags_b})
     json.dump({"intersections": n_intersections, "roads": roads}, open(sys.argv[2], "w"))
     total = sum(len(x["centre"]) for x in roads)
     print(f"{n_roads} roads, {n_intersections} intersections, {total} centre-line points, "

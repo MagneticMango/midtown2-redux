@@ -58,7 +58,8 @@ Read both before starting work.
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
-| `scripts/` | Unpack, build, run, control, soak and analysis helpers |
+| `scripts/` | Unpack, build, run, control, soak and analysis helpers; `test.sh` runs the test suite |
+| `tests/` | The test suite: `test_static.py`, `test_smoke.py`, `test_race.py`, `test_soak.py`, helpers in `common.py` |
 | `tools/` | `dave.py` (archive reader), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
 | `map/` | Our map of the exe (`functions.tsv`, generated) and hand-established names (`manual.tsv`) |
 | `work/ghidra/` | Ghidra project and raw exports |
@@ -131,6 +132,12 @@ Things that will trip you:
   `work/mm2fix.ini` after a test: with Play Music ticked the game then crashes at race load.
 - Pads need no profile any more: the `pad` module selects the Joystick controller type
   itself (`[pad] AutoSetup`). `MM2_PROFILE=cruise-max` is fine for the owner's sessions.
+- "Vehicle N biffed." (also Opp, Cop, Ped) in the game's output is the game's own
+  exception handler around each AI object's update: a fault was caught and the game went
+  on. The `EXCEPTION` record just above it in `mm2fix.log` says where (research 43).
+- Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
+  `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
+  ini lines and prints the traffic module's lines.
 - `WINEDEBUG=+d3d` or `+ddraw` logs reach hundreds of MB per minute. Keep such runs under a
   minute and delete the logs after extracting what you need.
 - In zsh a command held in a variable is not word-split; use `sh -c` or a script.
@@ -167,6 +174,34 @@ Things that will trip you:
   Do not judge liveness from screenshots.
 - Several modules may hook the same Direct3D vtable slot. Always go through
   `patch_vtable`, which installs each hook once per slot; a hand-rolled patch will loop.
+
+## Tests
+
+The suite is a pyramid; run the cheapest level that can show what you changed.
+
+```sh
+scripts/test.sh          # static: about 6 s, no game run. After every change
+scripts/test.sh smoke    # + headless start to the menu in Xvfb: about 1.5 min. Before handing over
+scripts/test.sh race     # + two 3-minute drives in a gamescope window: about 10 min. On demand
+scripts/test.sh soak     # the 30-minute drive alone. Only on request, with a reason
+scripts/test.sh race -k TrafficRemoval   # one class or test
+```
+
+- **static** builds without warnings, compares every module's `expect[]` bytes and every
+  address in `game.h` with the supported exe, checks the module table, the shipped
+  `mm2fix.ini`, `map/manual.tsv`, script syntax, that no game file is tracked and that
+  `work/mm2fix.ini` holds no left-over test switch.
+- **smoke** shows the DLL loads, every module installs, the menu comes up and frames
+  keep coming. Software rendering: no statement about races or frame rate.
+- **race** and **soak** open a game window on the desktop and skip while another game
+  instance runs. They put their own ini in place and restore `work/mm2fix.ini`.
+- A new code patch needs nothing extra for the static level as long as it follows the
+  pattern `static const BYTE expect[...] = {...}` next to its `GAME_...` address. A fix
+  for something that happens in a race gets a class in `tests/test_race.py`; if the
+  fault is rare, add a test switch that sets up the state (see `[traffic] TestOnRoad`,
+  module `hitch`) instead of a longer drive.
+- Test switches and test-aid modules are off by default and stay out of
+  `packaging/mm2fix.ini` (the static level checks both).
 
 ## The map
 

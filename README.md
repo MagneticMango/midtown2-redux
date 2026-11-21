@@ -63,6 +63,7 @@ nix develop
 scripts/unpack.sh                       # verifies the zip, unpacks to work/game
 scripts/build.sh                        # mm2fix.dll, mm2launch.exe (32-bit MinGW)
 scripts/run-wine.sh baseline -nomovie   # headless test run with screenshots
+scripts/test.sh                         # static checks, seconds; `smoke`, `race`, `soak` go further
 ```
 
 Results land in `work/run/<name>/`. `CLAUDE.md` describes live sessions in gamescope,
@@ -78,6 +79,11 @@ remote control, the unattended test driver and the virtual game pad.
 - The game picks its own sound device, which can be one nobody listens to. Fixed.
 - The game's analog throttle only works for its Joystick and Steering Wheel controller
   types; the fix selects Joystick for pads and feeds it XInput values.
+- A traffic car removed at the edge of the simulated area could be looked up as an
+  intersection that does not exist; the game survives the fault but, as the code reads,
+  loses the car. Fixed.
+- A start with no window was the game's processor speed measurement repeating without
+  end. Replaced.
 - The fixed 32 MB heap never filled in our runs (at most 17.7 MB). Enlarged anyway.
 - The crash while driving that started the project was **not reproduced**.
 
@@ -102,7 +108,7 @@ Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, 
 Next:
 
 1. **Verify elsewhere**: Windows 10/11, Proton, the Steam Deck, Steam Input.
-2. **Music**, the occasional start stall, the remaining HUD items, 1440p and 4K.
+2. **Music**, the remaining HUD items, 1440p and 4K.
 3. **Keep mapping the executable** (functions, classes, data) so each fix rests on
    understood code.
 4. **Stretch**: an alternate graphics mode next to the original look (better shadows,

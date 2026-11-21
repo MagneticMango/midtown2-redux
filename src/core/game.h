@@ -96,4 +96,53 @@
 #define GAME_SET_CONTROLLER_TYPE_FN 0x52C380
 #define GAME_SET_CONTROLLER_TYPE_PROLOGUE 5
 
+/* ---- traffic (module traffic, research finding 43) ----
+ * The AI map object (the game's "aiMap", named from its "AIMAP.Init" log lines): the
+ * address is the `mov ecx, 0x6B2E10` in front of every call of the two look-ups below. */
+#define GAME_AIMAP_ADDR 0x6B2E10
+/* aiMap look-ups, thiscall(index): return the object or print "Returning a NULL
+ * Intersection. Idx: %d" / "Returning a NULL Path for %d." and return 0 when the index is
+ * out of range. Found from those strings. The counts they compare against are shorts in
+ * the map object (+0x28 intersections, +0x30 roads), the arrays are at +0x24 and +0x2C. */
+#define GAME_AIMAP_INTERSECTION_FN 0x534880
+#define GAME_AIMAP_ROAD_FN 0x534850
+#define GAME_AIMAP_INTERSECTION_COUNT 0x28
+#define GAME_AIMAP_ROAD_COUNT 0x30
+/* Intersection: take a car out of its list of cars (list head +0x24, linked through car
+ * +4), thiscall(car). The read at 0x54A0D3 is where finding 43 faulted. Decompiled. */
+#define GAME_INTERSECTION_REMOVE_CAR_FN 0x54A0D0
+/* Road: take a car out of the list of one road section, thiscall(car, section, side);
+ * lists at road +0xF4 (side 1) and +0x90 (other side), one entry per cross-section (count:
+ * short at road +8), linked through car +4 like the intersection lists. Decompiled; its
+ * callers (0x568410 and its siblings) pair it with the look-up 0x534850. */
+#define GAME_ROAD_REMOVE_CAR_FN 0x5470B0
+#define GAME_ROAD_SECTION_COUNT 0x08
+/* Its counterpart: put a car at the head of a road section's list, same arguments.
+ * 0x568410 calls it right after writing the car's new place. */
+#define GAME_ROAD_ADD_CAR_FN 0x547060
+/* A traffic car's place on the map, kept up to date by 0x568410: number (+0xDC), what it
+ * numbers (+0xDE: 1 road, 3 intersection), and for a road the section (+0xE2) and side
+ * (+0xE4). Read off 0x568410, which removes the car from the old place and adds it to the
+ * new one, testing +0xDE before every look-up. */
+#define GAME_AICAR_PLACE_INDEX 0xDC
+#define GAME_AICAR_PLACE_KIND 0xDE
+#define GAME_AICAR_PLACE_SECTION 0xE2
+#define GAME_AICAR_PLACE_SIDE 0xE4
+#define GAME_PLACE_ROAD 1
+#define GAME_PLACE_INTERSECTION 3
+/* More of a traffic car, for log lines: its rail state starts at car +0x10 (0x539DD0
+ * passes car +0x10 to the rail set-up 0x539750), so the rail's current road (+0x3C) and
+ * next road (+0x38) are car +0x4C and +0x48; a road's number is the short at road +10
+ * (compared with road numbers in 0x537F30). */
+#define GAME_AICAR_ROAD 0x4C
+#define GAME_AICAR_NEXT_ROAD 0x48
+#define GAME_AICAR_NEXT_SIDE 0x52 /* rail +0x42: side of the next road, 1 or -1 */
+#define GAME_ROAD_ID 0x0A
+/* In the function at 0x56DDB0 (a traffic car moving on along its rail; the error string
+ * "Unknown aiVehicle::m_nRailType" is in it), where a car at a road's end is taken off the
+ * map: "call 0x534880; mov ecx,eax; call 0x54A0D0" with the car and its place number
+ * already pushed, and no test of the place kind. Return address 0x56E324 in the finding 43
+ * stack. */
+#define GAME_AICAR_DESPAWN_LEAVE_CALL 0x56E318
+
 #endif

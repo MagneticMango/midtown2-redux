@@ -4,6 +4,47 @@ What mm2fix changes for a player. Evidence for each entry is in `docs/research.m
 (finding numbers in brackets). Everything was tested under Wine 11 on Linux in a nested
 gamescope session. **Nothing has been run on Windows yet.**
 
+## Unreleased
+
+### Fixes
+
+- **Traffic cars lost at the edge of the simulated area.** The game only keeps traffic
+  alive on the roads around the player. A car that reaches the end of a one-way road
+  whose continuation is not alive is taken off the map, and there the game looks the
+  car's position up as an intersection without checking that it is one. For a car
+  already standing on the next road the number is a road number: San Francisco has 428
+  roads by the game's count but only 214 intersections, so a high road number names an intersection that
+  does not exist, and the game reads through a null pointer. The game's own safety net
+  catches the fault ("Vehicle 227 biffed" in its debug output); by our reading of the
+  code the car is then never handed back to the pool of free traffic cars (the effect
+  on screen was not looked at). The fix checks what the number means
+  and takes the car out of the right list. Seen once in play; provoked on demand with
+  a test switch: four faults in three minutes before, none in nine such removals
+  after. Module `traffic`. [43]
+- **Start hanging with no window.** Before anything else the game measures the
+  processor's clock rate and repeats until three measurements agree within 5 MHz,
+  which a millisecond clock cannot promise on a processor of today. Replaced by one
+  measurement against the high-resolution counter. The loop could not be provoked on
+  demand, so this rests on the stack of three stalled starts and on reading the code,
+  not on a before/after run. Module `cpuspeed`. [20, 44]
+
+### Experimental
+
+- **A renderer of our own (Vulkan) behind the game's Direct3D calls**, off by default
+  (`[vkr] Enabled=1`): fog, the game's depth layering, HUD and menus on top, the map
+  view, pedestrians and sparks. A first step towards a modern graphics mode. [42]
+
+### Tooling
+
+- **Test suite in levels** (`scripts/test.sh`): static checks in seconds after every
+  change (build, every code patch against the supported exe, module table, settings
+  file, map, no game files in the repository), a headless start to the menu (1.5
+  minutes), drives on the real GPU on demand (10 minutes), the 30-minute soak only on
+  request.
+- Module `hitch` (test aid, off): makes the game stutter on purpose to look for faults
+  that depend on frame time.
+- `tools/bai.py` also reads each road side's flags (bit 0: no traffic this way).
+
 ## 0.1 (2026-11-20): first playable milestone
 
 Input: Midtown Madness 2 "RIP version", exe build 3393. The game's files are not modified;
@@ -64,7 +105,7 @@ Input: Midtown Madness 2 "RIP version", exe build 3393. The game's files are not
 - **The crash while driving that started this project was not reproduced**: four
   30-minute unattended runs, no crash. No entry above is proven to be its cure. [11]
 - The game sometimes stalls at start without a window (2 of 14 starts on one day); start
-  it again. Cause unknown. [20, 27]
+  it again. Cause found and fixed after 0.1, see Unreleased. [20, 27, 44]
 - HUD: the "Check: 0/11" text is not scaled; dashboard view, full-screen map and
   widescreen are unchecked. The loading picture is stretched on widescreen.
 - Pad: both triggers together cancel out with the stock bindings (bind Throttle and
