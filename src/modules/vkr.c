@@ -111,6 +111,8 @@ typedef struct {
      * called Load), so that using the texture never means reading it back from video memory. */
     BYTE *raw; DWORD raw_w, raw_h, raw_pitch, raw_cap; DDPIXELFORMAT raw_pf; int have_raw;
     void *last_src;
+    /* what the game calls it, asked from module scene: decides the material */
+    int named, name_tries; unsigned long name_frame; uint32_t material;
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
 #define NCACHE 16384 /* power of two */
@@ -120,12 +122,18 @@ static int g_own_lock; /* our own read-only Lock must not mark anything stale */
 
 static unsigned hash_ptr(void *p) { return (unsigned)(((ULONG_PTR)p >> 4) * 2654435761u) & (NCACHE - 1); }
 
+static long st_tex_named, st_tex_unnamed; /* textures the game's name was found for, and given up on */
 static tex_entry *tex_find(void *key, int create)
 {
     unsigned i = hash_ptr(key), n;
     for (n = 0; n < NCACHE; n++, i = (i + 1) & (NCACHE - 1)) {
         if (g_texs[i].key == key) return &g_texs[i];
-        if (!g_texs[i].key) { if (!create) return NULL; g_texs[i].key = key; g_texs[i].stale = 1; return &g_texs[i]; }
+        if (!g_texs[i].key) {
+            if (!create) return NULL;
+            g_texs[i].key = key; g_texs[i].stale = 1;
+            g_texs[i].named = g_texs[i].name_tries = 0; g_texs[i].material = VKR_MAT_NONE;
+            return &g_texs[i];
+        }
     }
     return NULL;
 }
@@ -331,6 +339,23 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
     hook_surface_vtable(s);
     e = tex_find(s, 1);
     if (!e) return 0;
+    if (!e->named && e->name_tries < 6 && e->name_frame != (unsigned long)g_frame_no) {
+        /* Ask for the game's name, once a frame for a few frames (it may not be listed yet).
+         * Water is told by it: s_ocean..., s_water (San Francisco), s_thames... (London),
+         * the names in the cities' geometry files. */
+        const char *name = scene_texture_name(s, e->last_src, (unsigned long)g_frame_no);
+        e->name_frame = (unsigned long)g_frame_no;
+        e->name_tries++;
+        if (name) {
+            e->named = 1;
+            st_tex_named++;
+            if (!_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8)) {
+                static int said;
+                e->material = VKR_MAT_WATER;
+                if (said < 8) { said++; log_printf("vkr: water texture: %s", name); }
+            }
+        } else if (e->name_tries == 6) st_tex_unnamed++;
+    }
     if (!e->stale) return e->texture;
     t_tex = now_us();
     if (e->have_raw) {
@@ -825,6 +850,10 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     }
     dr->lights = 0;
     scene_current(&dr->kind, &dr->object);
+    {
+        tex_entry *te = s_tex0 && dr->texture ? tex_find(s_tex0, 0) : NULL;
+        dr->material = te && te->material ? te->material : scene_detailed_car() ? VKR_MAT_LACQUER : VKR_MAT_NONE;
+    }
     if (dr->kind < VKR_KIND_COUNT) st_kind[dr->kind]++;
     if (s_rs[D3DRENDERSTATE_LIGHTING]) {
         dr->flags |= VKR_LIT;
@@ -1160,6 +1189,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
     f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine;
+    f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
@@ -1275,8 +1305,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             {
                 int on, view, casters;
                 vkr_shadow_info(&on, &view, &casters);
-                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s, %d draws of the game's shine left out", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
-                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn", vkr_shine_hidden());
+                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s, sky map %s, %d draws of the game's shine left out; textures with the game's name %ld, without %ld", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
+                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn", vkr_env_drawn() ? "drawn" : "not drawn", vkr_shine_hidden(), st_tex_named, st_tex_unnamed);
             }
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",

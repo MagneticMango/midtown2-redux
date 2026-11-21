@@ -162,9 +162,20 @@ Things that will trip you:
   `vkr-compare.sh` turns it off together with the shadows.
 - The modern mode's reflections (research 49; `[vkr] Reflections=0`, F3 or
   `scripts/ctl.sh <run> reflections`; `[vkr] ReflShow=1` shows them alone): wet roads
-  only in rain (`MM2_WEATHER=3`), car paint always; the game's painted-on car shine is
+  only in rain (`MM2_WEATHER=3`), car paint and water always (from a probe of the
+  surroundings, `[vkr] ReflShow=2` shows its six views); the game's painted-on car shine is
   left out with them (`[vkr] GameShine=1` keeps it). `VKR_TOGGLE=reflections
   scripts/vkr-shadows.sh` for with/without; off in `vkr-compare.sh` like the others.
+- Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car
+  somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (world metres as in
+  `mm2fix.status`; stand still first), or `VKR_WARP="x y z [degrees]"` for
+  `scripts/vkr-shadows.sh`. A jump into water ends with the game putting the car back at
+  the start. Places (San Francisco, cruise start at 40 0 153 facing -z):
+  - **Water view** (the owner's spot, 2026-11-21): on the quay looking over the bay to
+    the bridge. Camera there 62.7 2.5 80.5 looking along x 0.643, z 0.745; the car about
+    6 m ahead of it, near 66.5 0.5 85.
+  - 95 2 95 is in the bay (top-down view of the water for a moment).
+  - 22 2 146 is on the boulevard among traffic.
 - Vulkan validation: `nix build --no-link --print-out-paths nixpkgs#vulkan-validation-layers`,
   then run with `VK_LAYER_PATH=<path>/share/vulkan/explicit_layer.d
   VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`.

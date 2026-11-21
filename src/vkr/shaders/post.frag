@@ -13,9 +13,10 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 ao;           // y = strength of the ambient occlusion, 0 = off, 2 = show it alone
     vec4 rect;
     vec4 misc;         // x = how wet the ground is, y = strength of reflections, 0 = off, 2 = show them alone
-} fr;
+} fr; // (further fields follow that this pass does not use)
 layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
 layout(set = 0, binding = 5) uniform sampler2D reflmap; // the light reflections add
+layout(set = 0, binding = 6) uniform sampler2D envmap; // the probe, for its test view
 layout(set = 1, binding = 0) uniform sampler2D scene;
 layout(location = 0) out vec4 outc;
 
@@ -56,7 +57,8 @@ void main()
             }
             mirrored /= weight;
         }
-        if (fr.misc.y > 1.5) c = mirrored; // test view: the reflections alone
+        if (fr.misc.y > 2.5) c = texture(envmap, gl_FragCoord.xy / vec2(textureSize(scene, 0))).rgb; // test view: the probe's six views
+        else if (fr.misc.y > 1.5) c = mirrored; // test view: the reflections alone
         else c += mirrored;
     }
     c *= fr.fogrange.w;

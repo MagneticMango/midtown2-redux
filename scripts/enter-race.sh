@@ -16,7 +16,7 @@ else
   # No police (the owner's wish for every cruise test): through the Races page, where the
   # cop density slider is turned all the way down. The setting is not kept in the profile.
   sleep 2; "$C" "$NAME" click 520 330    # main menu: Races
-  sleep 4; i=0; while [ $i -lt 45 ]; do "$C" "$NAME" click 458 399; i=$((i + 1)); done   # cop density: left arrow
+  sleep 4; i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 458 399; i=$((i + 1)); done   # cop density: left arrow
   # MM2_CITY, MM2_TIME, MM2_WEATHER: clicks on the arrows of Location, Time of Day and
   # Weather; positive = down arrow, negative = up arrow. They start at San Francisco, Noon,
   # Clear. Time: -1 morning, 1 evening, 2 night. Weather: 1 cloudy, 2 foggy, 3 raining.

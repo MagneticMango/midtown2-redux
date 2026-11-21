@@ -179,6 +179,17 @@
  * (0x443F30), which reads the pointer at its start and creates the rain when the field at
  * +0x58 is 3; the values were then logged in all four weathers. Cross-checked with mm2hook
  * (dgStatePack::Instance, WeatherType). */
+/* The game's textures: a singly linked list of its texture objects. Found in the object's
+ * constructor (0x4AC8E0), which stores the list head from 0x684D38 at +0x28 and makes the
+ * new object the head, and its destructor (0x4AC910), which unlinks through +0x28, frees
+ * the string at +0x04 and releases the COM object at +0x14 with the message "m_Surface".
+ * +0x2C leads to the same texture at lower detail. Cross-checked with mm2hook (gfxTexture:
+ * sm_First, Name, DirectDrawSurface, Next, NextLOD). */
+#define GAME_TEXTURE_LIST 0x684D38
+#define GAME_TEXTURE_NAME 0x04
+#define GAME_TEXTURE_SURFACE 0x14
+#define GAME_TEXTURE_NEXT 0x28
+#define GAME_TEXTURE_NEXT_LOD 0x2C
 #define GAME_STATE_PTR 0x6276F8
 #define GAME_STATE_WEATHER 0x58
 #define GAME_WEATHER_PARTICLES_PTR 0x62770C
@@ -202,6 +213,13 @@
  * was read off what it draws (module scene logs every class table it meets). */
 #define GAME_DRAW_TRAFFIC_CAR_FN 0x552160
 #define GAME_DRAW_PLAYER_CAR_FN 0x4CE040
+/* The player's car, from its model's draw function 0x4CE040 (decompiled): the model holds
+ * a pointer to the car's own object at +0x1C, and draws at the 3x4 placement at +0x1D4 of
+ * that object (position in the last three numbers, +0x1F8). GAME_CAR_SEARCH is how much
+ * of that object module warp searches for copies of the position; its real size is not known. */
+#define GAME_CARMODEL_CAR 0x1C
+#define GAME_CAR_PLACEMENT 0x1D4
+#define GAME_CAR_SEARCH 0x1000
 #define GAME_DRAW_PEDESTRIAN_FN 0x57B5F0   /* sets the world matrix, calls the skeleton draw 0x57B370 with "near" */
 #define GAME_DRAW_PROP_FN 0x4415E0         /* props that can be knocked over; puts see-through ones on the late list */
 #define GAME_DRAW_TRAFFIC_LIGHT_FN 0x53C960 /* its class sits next to the "REDGLOWDAY" light names (0x53C6F0) */

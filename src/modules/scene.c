@@ -36,6 +36,53 @@ static uint32_t g_kind;   /* a VKR_KIND_ value; 0 outside everything we wrap */
 static void *g_object;
 static int g_installed;
 
+/* Readable memory? Asked from the system (no faults raised), remembered for the last region. */
+static int readable(const void *p, size_t n)
+{
+    static uintptr_t lo, hi;
+    uintptr_t a = (uintptr_t)p;
+    MEMORY_BASIC_INFORMATION mbi;
+    if (a < 0x10000 || a + n < a) return 0; /* NULL, small numbers, -1 (seen as the lower-detail pointer) */
+    if (a >= lo && a + n <= hi) return 1;
+    if ( !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT ||
+        (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) return 0;
+    if (a + n > (uintptr_t)mbi.BaseAddress + mbi.RegionSize) return 0;
+    lo = (uintptr_t)mbi.BaseAddress; hi = lo + mbi.RegionSize;
+    return 1;
+}
+
+/* The game's name for a texture, from one of its Direct3D surfaces (the one drawn with, or
+ * the one it was loaded from); NULL when the game's list has neither. The list is read
+ * once per `stamp` (the caller's frame number) into a table. */
+const char *scene_texture_name(const void *surface, const void *source, unsigned long stamp)
+{
+    static struct { const void *surface; const char *name; } table[8192];
+    static int count;
+    static unsigned long read_at = ~0ul;
+    int i;
+    if (!g_installed) return NULL;
+    if (read_at != stamp) {
+        const BYTE *t;
+        int n = 0;
+        read_at = stamp; count = 0;
+        if (!readable((const void *)GAME_TEXTURE_LIST, 4)) return NULL;
+        for (t = *(const BYTE **)GAME_TEXTURE_LIST; t && n < 20000 && readable(t, 0x34); n++) {
+            const BYTE *l = t;
+            int k;
+            for (k = 0; l && k < 8 && readable(l, 0x34) && count < 8192; k++) {
+                const void *s = *(const void *const *)(l + GAME_TEXTURE_SURFACE);
+                const char *name = *(const char *const *)(l + GAME_TEXTURE_NAME);
+                if (s && name && readable(name, 32)) { table[count].surface = s; table[count].name = name; count++; }
+                l = *(const BYTE *const *)(l + GAME_TEXTURE_NEXT_LOD);
+            }
+            t = *(const BYTE *const *)(t + GAME_TEXTURE_NEXT);
+        }
+    }
+    for (i = 0; i < count; i++)
+        if (table[i].surface == surface || table[i].surface == source) return readable(table[i].name, 32) ? table[i].name : NULL;
+    return NULL;
+}
+
 /* The weather of the running session: 0 clear, 1 cloudy, 2 foggy, 3 raining; -1 when not known. */
 int scene_weather(void)
 {
@@ -88,6 +135,8 @@ static const struct { DWORD draw_fn; uint32_t kind; const char *name; } g_known[
 };
 
 typedef void (__thiscall *draw_fn)(void *self, int detail);
+static int g_detailed_car; /* inside the draw of a car of the player's class (detailed model with usable normals), not a traffic car */
+int scene_detailed_car(void) { return g_detailed_car; }
 #define NCLASSES 64 /* power of two */
 static struct { void **vt; void *draw, *shadow, *glow; uint32_t kind; } g_classes[NCLASSES];
 static int g_nclasses;
@@ -102,8 +151,12 @@ static int class_slot(void **vt)
 static void __thiscall my_draw(void **self, int detail)
 {
     int c = class_slot((void **)*self);
+    int detailed = g_classes[c].draw == (void *)GAME_DRAW_PLAYER_CAR_FN, prev_detailed = g_detailed_car;
     ENTER(g_classes[c].kind, self);
+    if (detailed) warp_player_car(self);
+    g_detailed_car = detailed;
     ((draw_fn)g_classes[c].draw)(self, detail);
+    g_detailed_car = prev_detailed;
     LEAVE();
 }
 

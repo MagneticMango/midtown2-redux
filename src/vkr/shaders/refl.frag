@@ -14,7 +14,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 proj;         // of the road view's projection: x scale, y scale, the two depth terms
     vec4 ao;
     vec4 rect;         // a part of the picture that belongs to another view (the map)
-    vec4 misc;         // x = how wet the ground is, y = strength of reflections (0 = off)
+    vec4 misc;         // x = how wet the ground is, y = strength of reflections (0 = off), w = 1: the sky map is there
+    vec4 viewrot[3];   // the camera's turn: a direction seen from the camera -> in the world
 } fr;
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
@@ -23,6 +24,21 @@ layout(set = 0, binding = 3) uniform sampler2D depthmap;
 #endif
 layout(set = 1, binding = 0) uniform sampler2D scene; // rgb = the picture in linear light, a = how mirror-like
 layout(location = 0) out vec4 outc;
+
+layout(set = 0, binding = 6) uniform sampler2D envmap; // the probe: sky and city around the camera, six square views side by side
+
+// What lies in a direction of the world, seen from the camera. Without the probe: the haze colour.
+vec3 env(vec3 d)
+{
+    if (fr.misc.w <= 0.0) return pow(fr.fogcolor.rgb, vec3(2.2));
+    vec3 a = abs(d);
+    float u, v, w; int f;
+    if (a.x >= a.y && a.x >= a.z) { f = d.x > 0.0 ? 0 : 1; w = a.x; u = d.z; v = d.y; }
+    else if (a.y >= a.z) { f = d.y > 0.0 ? 2 : 3; w = a.y; u = d.x; v = d.z; }
+    else { f = d.z > 0.0 ? 4 : 5; w = a.z; u = d.x; v = d.y; }
+    vec2 uv = clamp(vec2(u, v) / w * 0.5 + 0.5, vec2(1.5 / 512.0), vec2(1.0 - 1.5 / 512.0));
+    return texture(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0)).rgb;
+}
 
 const float FAR = 1.0e6;
 ivec2 size;
@@ -69,8 +85,9 @@ void main()
     float facing = clamp(dot(-v, n), 0.0, 1.0);
     // damp ground is rough: it mirrors at flat angles only, and less than its share of water says
     float amount = mirror * (0.04 + 0.96 * pow(1.0 - facing, mirror < 0.42 ? 3.0 : 5.0)) * fr.misc.y * (1.0 - smoothstep(250.0, 400.0, p.z));
-    // What a ray that finds nothing shows: the haze colour (in rain and fog that is the sky's grey).
-    vec3 nothing = pow(fr.fogcolor.rgb, vec3(2.2));
+    // What a ray that finds nothing on screen shows: the sky map in that direction of the
+    // world, so that every wet road has its sheen, whatever happens to be in the picture.
+    vec3 nothing = env(vec3(dot(dir, fr.viewrot[0].xyz), dot(dir, fr.viewrot[1].xyz), dot(dir, fr.viewrot[2].xyz))) * (fr.misc.w > 0.0 ? 0.85 : 0.25);
     vec3 found = nothing;
     float sure = 0.0; // 1 = taken from the picture, 0 = the fallback
     vec3 from = p + n * (0.03 + 0.004 * p.z);
@@ -102,5 +119,5 @@ void main()
         sure = edge(uv);
     }
     // alpha: how sharp the mirror is (standing water and lacquer: sharp; damp ground: the final pass draws it out)
-    outc = vec4(mix(nothing * 0.25, found, sure) * amount, smoothstep(0.42, 0.8, mirror)); // the fallback is a guess: held back
+    outc = vec4(mix(nothing, found, sure) * amount, smoothstep(0.42, 0.8, mirror));
 }

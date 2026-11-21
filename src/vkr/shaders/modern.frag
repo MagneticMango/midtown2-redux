@@ -23,7 +23,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 proj;
     vec4 ao;
     vec4 rect;
-    vec4 misc;         // x = how wet the ground is (rain), y = strength of reflections (0 = off, 2 = show them alone)
+    vec4 misc;         // x = how wet the ground is (rain), y = strength of reflections (0 = off, 2 = show them alone), z = time in seconds, w = 1: the sky map is there
 } fr;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
@@ -39,6 +39,21 @@ layout(location = 3) in vec3 vnrm;
 layout(location = 4) in vec3 vworld;
 layout(location = 0, index = 0) out vec4 outc;
 layout(location = 0, index = 1) out vec4 outk; // per colour channel: how much of what is behind is covered (blended draws)
+
+layout(set = 0, binding = 6) uniform sampler2D envmap; // the probe: sky and city around the camera, six square views side by side
+
+// What lies in a direction of the world, seen from the camera. Without the probe: the haze colour.
+vec3 env(vec3 d)
+{
+    if (fr.misc.w <= 0.0) return pow(fr.fogcolor.rgb, vec3(2.2));
+    vec3 a = abs(d);
+    float u, v, w; int f;
+    if (a.x >= a.y && a.x >= a.z) { f = d.x > 0.0 ? 0 : 1; w = a.x; u = d.z; v = d.y; }
+    else if (a.y >= a.z) { f = d.y > 0.0 ? 2 : 3; w = a.y; u = d.x; v = d.z; }
+    else { f = d.z > 0.0 ? 4 : 5; w = a.z; u = d.x; v = d.y; }
+    vec2 uv = clamp(vec2(u, v) / w * 0.5 + 0.5, vec2(1.5 / 512.0), vec2(1.0 - 1.5 / 512.0));
+    return texture(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0)).rgb;
+}
 
 // Smooth noise over the ground, 0..1: where the puddles are.
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -120,26 +135,118 @@ void main()
     // car paint and glass always, ground that faces up when it rains, in puddles more
     // than between them, grass hardly. Wet ground is also darker.
     float mirror = 0.0;
+    vec3 mirrored = vec3(0.0); // light from the sky map, added in linear light below
     bool solid_kind = kind != 1 && kind != 8 && kind != 9 && kind != 10;
+    bool water = (flags & 256) != 0; // the sea, a river: told by the game's name for the texture
     if (fr.misc.y > 0.0 && solid_kind && (flags & 64) == 0) {
-        if (kind == 4) mirror = 0.5;
-        if (fr.misc.x > 0.0) {
+        float strength = min(fr.misc.y, 1.0) * clamp(vfog, 0.0, 1.0);
+        vec3 view = normalize(vworld - fr.cam.xyz);
+        if (water) {
+            // Water: a moving surface that shows the sky, more the flatter one looks at it,
+            // and the sun as a glitter. Its own colour stays underneath, darker.
+            // The surface: eight trains of waves from long swell to ripples, running in
+            // different directions, bent by slow noise so that no pattern repeats. The slope
+            // is worked out exactly; ripples too fine for their distance are faded out.
+            float t = fr.misc.z, dist = distance(vworld, fr.cam.xyz);
+            vec2 p = vworld.xz + 2.5 * vec2(patches(vworld.xz * 0.045), patches(vworld.zx * 0.045 + 9.0));
+            vec2 slope = vec2(0.0);
+            float freq = 0.22, steep = 0.12, turn = 0.6;
+            for (int i = 0; i < 8; i++) {
+                vec2 d = vec2(cos(turn), sin(turn));
+                float ph = dot(d, p) * freq + t * (0.9 + 0.55 * sqrt(freq * 9.0)) + float(i) * 1.7;
+                float keep = 1.0 / (1.0 + dist * freq * 0.02);
+                // sharpened crests: the slope of sin(ph) pushed towards the crest
+                slope += d * steep * keep * cos(ph) * (1.0 + 0.35 * sin(ph));
+                freq *= 1.62; steep *= 0.93; turn += 2.2;
+            }
+            vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+            float facing = clamp(dot(-view, n), 0.0, 1.0);
+            float amount = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+            // far away the waves hide their far sides: less of a mirror, and of the sky higher up
+            float flatness = smoothstep(20.0, 400.0, dist);
+            amount = mix(amount, min(amount, 0.55), flatness);
+            vec3 r = reflect(view, n);
+            r = normalize(vec3(r.x, abs(r.y) + 0.25 * flatness, r.z));
+            // moving water never shows a sharp picture: the mean over a small cone, wider up and down
+            vec3 across = normalize(vec3(-r.z, 0.0, r.x));
+            // (never from below the horizon: a ray going down there meets the next wave, and
+            // the probe's ground under the horizon showed as dark outlines on the water)
+            #define ABOVE(d) env(vec3((d).x, max((d).y, 0.035), (d).z))
+            vec3 seen = vec3(0.0);
+            for (int i = 0; i < 9; i++) { // nine heights (ripples tilt the surface mostly towards and away from the viewer), a little sideways
+                float up = (float(i) - 3.0) * 0.016;
+                seen += ABOVE(r + vec3(0.0, up, 0.0) + across * ((i % 3) - 1.0) * 0.02);
+            }
+            mirrored = seen / 9.0 * amount * strength;
+            if (fr.sun.w > 0.0) {
+                float glint = max(dot(r, -fr.sun.xyz), 0.0);
+                mirrored += vec3(1.0, 0.95, 0.85) * (pow(glint, 500.0) * 12.0 + pow(glint, 40.0) * 0.35) * fr.sun.w * sun * strength;
+            }
+            // Under the mirror: the water's own colour, dark where one looks down into it,
+            // lighter and greener on the slopes turned to the viewer; the game's texture
+            // gives the hue and the time of day.
+            // (the texture's own pattern, a still picture of waves, is left out: its mean colour only)
+            vec3 mean = vec3(0.0);
+            for (int i = 0; i < 4; i++) mean += textureLod(tex, vuv + vec2(0.37, 0.61) * float(i), 16.0).rgb * 0.25;
+            vec3 lit = (flags & 2) != 0 ? vcol.rgb * mean : c.rgb;
+            float lum = dot(lit, vec3(0.3, 0.5, 0.2));
+            vec3 hue = mix(lit, vec3(0.10, 0.42, 0.48) * lum * 3.0, 0.5);
+            c.rgb = hue * (0.38 + 0.5 * pow(1.0 - facing, 2.0) + 0.9 * clamp(dot(n.xz, -view.xz) , 0.0, 1.0)) * (1.0 - amount);
+        } else if (kind == 4 && (flags & 512) == 0) {
+            // Traffic: simple models, paint and glass in one texture, normals not made for
+            // this. Only a weak, soft sheen by each flat face, strongest at flat angles.
+            vec3 n = normalize(cross(dFdx(vworld), dFdy(vworld)));
+            if (dot(n, view) > 0.0) n = -n;
+            vec3 r = reflect(view, n);
+            vec3 side = normalize(cross(r, abs(r.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), over = cross(r, side);
+            vec3 sky = env(r) * 0.2;
+            for (int i = 0; i < 8; i++) {
+                float a = float(i) * 0.7854;
+                sky += env(normalize(r + (side * cos(a) + over * sin(a)) * (i % 2 == 0 ? 0.35 : 0.18))) * 0.1;
+            }
+            float amount = 0.03 + 0.22 * pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 4.0);
+            mirrored = sky * amount * strength;
+        } else if (kind == 4) {
+            // Vehicles: lacquer and glass show the sky map, by the surface's own direction
+            // (smooth where the model has normals), the same whichever way the car points.
+            vec3 n = dot(vnrm, vnrm) > 0.0 ? normalize(vnrm) : normalize(cross(dFdx(vworld), dFdy(vworld)));
+            if (dot(n, view) > 0.0) n = -n;
+            // Lacquer is not a mirror: the mean of the sky over a small cone, and never more than about half.
+            // A clear coat over the paint: a fairly sharp picture of the surroundings, weak seen
+            // straight on and strong at flat angles, with its contrast raised (bright sky against
+            // dark buildings is what makes lacquer look like lacquer), and the sun as a highlight.
+            float base = fr.misc.x > 0.0 ? 0.07 : 0.05;
+            float amount = base + (0.45 - base) * pow(1.0 - clamp(dot(-view, n), 0.0, 1.0), 4.0);
+            vec3 r = reflect(view, n);
+            vec3 side = normalize(cross(r, abs(r.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), over = cross(r, side);
+            vec3 sky = env(r) * 0.28;
+            for (int i = 0; i < 6; i++) {
+                float a = float(i) * 1.0472;
+                sky += env(normalize(r + (side * cos(a) + over * sin(a)) * 0.12)) * 0.12; // a used car's coat: not a mirror
+            }
+            float lum = dot(sky, vec3(0.2126, 0.7152, 0.0722));
+            sky *= 1.2 * lum / (lum + 0.25) + 0.4;
+            mirrored = sky * amount * strength;
+            if (fr.sun.w > 0.0) mirrored += vec3(1.0, 0.96, 0.88) * (pow(max(dot(r, -fr.sun.xyz), 0.0), 200.0) * 1.5 + pow(max(dot(r, -fr.sun.xyz), 0.0), 24.0) * 0.12) * fr.sun.w * sun * strength;
+            c.rgb *= 1.0 - 0.4 * amount; // what the coat throws back does not reach the paint
+        }
+        if (fr.misc.x > 0.0 && !water) {
             if (!shadowed) {
                 flat_normal = normalize(cross(dFdx(vworld), dFdy(vworld)));
                 if (dot(flat_normal, fr.cam.xyz - vworld) < 0.0) flat_normal = -flat_normal;
             }
             // Wet ground is two things. Standing water: puddles with a clear outline, of all
-            // sizes, only where the ground is level; they mirror sharply and strongly. Damp
-            // ground between them: a weak, drawn-out sheen that follows the surface: tar and
-            // cracks (the texture's dark parts) hold water and shine, bright grains and paint
-            // stand dry above it. The reflection pass reads values above about 0.5 as standing water.
+            // sizes, where the ground is level or nearly; they mirror sharply and strongly.
+            // Damp ground between them: a weak, drawn-out sheen, everywhere.
+            // The reflection pass reads values above about 0.5 as standing water.
             float wet = fr.misc.x * smoothstep(0.75, 0.95, flat_normal.y);
-            float level = smoothstep(0.985, 0.998, flat_normal.y);
+            float level = smoothstep(0.955, 0.985, flat_normal.y);
             float water = 0.5 * patches(vworld.xz * 0.07) + 0.3 * patches(vworld.xz * 0.23 + 7.3) + 0.2 * patches(vworld.xz * 0.9 + 3.1);
             float puddle = smoothstep(0.555, 0.60, water) * level;
             bool grass = c.g > c.r * 1.15 && c.g > c.b * 1.15;
             float bright = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-            float damp = clamp(0.42 - 0.9 * bright, 0.06, 0.34) * (0.7 + 0.6 * patches(vworld.xz * 2.7)); // by the surface's own grain
+            // every wet road and pavement has the sheen, sloped or level, light or dark: a little less on light ones
+            float damp = 0.26 * (1.0 - 0.3 * clamp(bright * 2.0, 0.0, 1.0)) * (0.8 + 0.4 * patches(vworld.xz * 2.7));
             mirror = max(mirror, wet * (grass ? 0.05 : mix(damp, 1.0, puddle)));
             c.rgb *= mix(1.0, grass ? 0.9 : mix(0.82, 0.55, puddle), wet);
         }
@@ -167,6 +274,7 @@ void main()
         vec3 keep = clamp((f2 - f1) / (pow(d2, 2.2) - pow(d1, 2.2)), 0.0, 1.0); // share of what is behind that stays
         vec3 add = max(f1 - keep * pow(d1, 2.2), vec3(0.0));
         if ((flags & 128) != 0) { // the device can blend per channel: result = add + behind * keep
+            add += mirrored;
             outc = vec4(add, mirror);                       // alpha: how mirror-like, laid over what is behind by the layer's own amount
             outk = vec4(1.0 - keep, solid_kind ? a : 0.0);  // the game's shadows and effects leave that of the ground as it is
             return;
@@ -177,5 +285,6 @@ void main()
         lin = add / max(a, 1e-4);
     }
     if ((flags & 64) != 0) lin *= fr.fogrange.z; // added light (glows): adding in linear light is weaker than adding display values
+    lin += mirrored;
     outc = vec4(lin, (flags & 96) == 0 ? mirror : a); // not blended: alpha is free to carry how mirror-like the pixel is
 }

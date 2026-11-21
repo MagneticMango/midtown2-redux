@@ -60,7 +60,10 @@ typedef struct {
     uint32_t lights;                   /* with VKR_LIT: index into the frame's light sets */
     uint32_t kind;                     /* VKR_KIND_ */
     uint32_t object;                   /* the same number for every draw of one object, 0 = none or not known */
+    uint32_t material;                 /* VKR_MAT_: what the surface is made of, where that is known */
 } vkr_draw;
+
+enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */ };
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 
@@ -112,6 +115,7 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     int refl_show;                     /* test view: the reflections alone */
+    float time;                        /* seconds, running on: for what moves by itself (water) */
     int hide_shine;                    /* leave out the game's own shine on vehicles (a fixed picture added over the
                                           body: additive draws of kind VKR_KIND_VEHICLE that write depth) */
     int overlay_nruns;
@@ -137,6 +141,7 @@ void vkr_shadow_info(int *on, int *view, int *casters);
 int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
 int vkr_refl_drawn(void); /* the last frame had reflections */
 int vkr_shine_hidden(void); /* draws of the game's shine left out of the last frame */
+int vkr_env_drawn(void); /* the last frame had the sky map */
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

@@ -2179,8 +2179,8 @@ addr	size	name	provenance	note
 004ac870	60			
 004ac8b0	1			
 004ac8c0	19			
-004ac8e0	47			
-004ac910	154			
+004ac8e0	47	gfxTexture::gfxTexture	manual	constructor: clears the fields and links the object at the head of the list 0x684D38. Disassembled. The class name follows mm2hook
+004ac910	154	gfxTexture::~gfxTexture	manual	destructor: unlinks from the list, frees the name, releases surface and palette (messages \"m_Surface\", \"m_Palette\"). Disassembled. The class name follows mm2hook
 004ac9f0	30			
 004aca10	19			
 004aca30	86			
@@ -8726,6 +8726,7 @@ addr	size	name	provenance	note
 00683100		gfx_height	manual	data: copied into the Z-buffer dwHeight
 00683114		gfx_pump_flags	manual	data: bit 2 = not the active application, bit 1 = close requested
 00683128		gfx_width	manual	data: copied into the Z-buffer dwWidth
+00684d38		gfxTexture::sm_First	manual	global: head of the list of the game's texture objects (next at +0x28, name string at +0x04, Direct3D surface at +0x14, lower detail at +0x2C). From the constructor 0x4AC8E0 and the destructor 0x4AC910 (which names the surface \"m_Surface\" in a message). Cross-checked: mm2hook has this address under this name; the name follows it
 006b1d14		g_controller_type	manual	data: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering wheel
 006b2e10		g_aiMap	manual	data: the AI map object; loaded into ecx before every call of the two look-ups
 006b46a8		g_heap_allocator	manual	data: pointer to the heap allocator object

@@ -1048,6 +1048,46 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      the shine kept and left out, and at night left out
      (`car-shine-kept-removed-night.png`): only the painted highlight on the bonnet
      and wings goes; body, windows, number plate, lamps and the tail lights' glow stay.
+   - Third version, after the owner's play test (2026-11-21, reported: parts of the
+     car mirror or not depending on the direction driven; some wet roads mirror and
+     others not; the sea has puddles and looks ugly). Causes, each read from the
+     shaders and then seen gone in pictures (`work/report/shadows/refl3-*`):
+     - Cars took their reflection from the screen, and a ray leaving the picture
+       found nothing. Now a probe: the game's sky, ground and building draws of the
+       road view are drawn into six square views around the camera (512 x 512 each,
+       one image, own depth; two views renewed per frame). The game hands over what
+       lies behind the camera as well (seen in the probe's test view,
+       `[vkr] ReflShow=2`, `refl3-probe.png`). Cars read the probe by the direction
+       mirrored; the screen-space pass uses it for rays that find nothing on screen.
+     - Cars of the player's class (draw function 0x4CE040) get a clear coat: weak
+       straight on, up to 0.45 at flat angles, a sun highlight. Traffic cars (simple
+       models, paint and glass in one texture; with their own normals the reflection
+       showed stripes, reported by the owner) get a weak soft sheen by each flat face.
+       The owner found two earlier settings "over the top"; the values are what was
+       left after two cuts.
+     - Dampness depended on the texture's brightness and puddles needed level ground:
+       now every wet road has the sheen and puddles form on gentle slopes too. Seen
+       on two streets at the start; hills not looked at.
+     - Water is told from wet ground by the game's name for the texture (`s_ocean`,
+       `s_water`, `s_thames`; the names come from the game's texture list, head at
+       0x684D38, 376 of 377 textures named in a run). It gets its own surface: eight
+       wave trains, the probe mirrored over a spread of heights, the sun's glitter,
+       and the mean colour of the game's texture underneath (its still wave picture
+       showed through, reported by the owner). Seen from the owner's spot on the
+       quay at noon, in rain and in the evening. London's river not looked at.
+     - A fault of this work, reproduced and fixed: the first walk of the texture
+       list followed a lower-detail pointer of -1 (a check for readable memory
+       overflowed) and the game ended at race load with its "FindHeap" message
+       (EXCEPTION record in mm2fix.dll, run `test-vkr`).
+     - Checked after the last change: static level, `OwnRenderer` (6 tests) and
+       `SunShadows` (5 tests); render cost 1.1 to 2.7 ms per frame in the picture
+       runs. Not checked: `FreeRoam`, `TrafficRemoval`, smoke, the validation layer
+       (the probe is bound for reading while it is drawn into; our shaders do not
+       read it then, but the layer may object), London.
+   - Module `warp` (test aid): puts the player's car at given coordinates. The car's
+     object (model + 0x1C) holds its position four times (+0x90, +0x1F8, +0xED8,
+     +0xF74, found by search at run time, logged); all are replaced. Used for the
+     pictures above.
 
 ### Reported, not yet reproduced
 

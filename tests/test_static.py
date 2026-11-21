@@ -119,7 +119,7 @@ class Modules(unittest.TestCase):
 
     def test_test_aids_are_off_by_default(self):
         mods = modules_in_source()
-        for name in ("hitch", "where", "vkr", "scene"):
+        for name in ("hitch", "where", "vkr", "scene", "warp"):
             self.assertEqual(mods[name][2], 0, f"{name} must be off by default")
 
     def test_shipped_settings_name_real_modules(self):
@@ -127,7 +127,7 @@ class Modules(unittest.TestCase):
         ini.read_string((ROOT / "packaging/mm2fix.ini").read_text())
         known = set(modules_in_source()) | {"wine"}
         self.assertEqual(set(ini.sections()) - known, set(), "sections for modules that do not exist")
-        for name in ("hitch",):   # test aids have no place in a player's settings file
+        for name in ("hitch", "warp"):   # test aids have no place in a player's settings file
             self.assertNotIn(name, ini.sections())
         self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: with it on the game crashes at race load")
         for key in ("Guard", "TestOnRoad", "LogAll"):

@@ -57,7 +57,10 @@ gamescope session. **Nothing has been run on Windows yet.**
   off): in rain the wet road mirrors lamps, traffic lights, headlights, trees and cars,
   in puddles sharply, on the damp asphalt between them as faint drawn-out streaks; car
   paint and glass get a sheen in any weather, in place of the game's painted-on
-  highlight (`[vkr] GameShine=1` keeps that). [49]
+  highlight (`[vkr] GameShine=1` keeps that). Cars mirror their surroundings from a
+  probe drawn around the camera, the same whichever way they point; traffic only
+  faintly. The sea and rivers have a moving surface of their own that mirrors sky,
+  bridge and skyline. [49]
 
 ### Tooling
 
