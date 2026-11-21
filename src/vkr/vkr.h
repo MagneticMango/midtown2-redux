@@ -13,7 +13,8 @@
 typedef struct { float pos[3]; float normal[3]; uint8_t bgra[4]; float uv[2]; } vkr_vertex;
 
 enum {
-    VKR_LIT = 1,          /* light the vertex from normal, material and the frame's lights */
+    VKR_LIT = 1,          /* light the vertex from normal, material and the draw's light set; a zero normal
+                           * takes no light from any direction, only the ambient light */
     VKR_TEXTURED = 2,     /* multiply by the texture */
     VKR_ALPHATEST = 4,    /* drop pixels whose alpha is not above alpha_ref */
     VKR_BLEND_ALPHA = 8,
@@ -26,6 +27,7 @@ enum {
     VKR_CLAMP_V = 1024,
     VKR_LINES = 4096,     /* the indices are pairs: line segments one pixel wide (the game's sparks) */
     VKR_FOG = 2048,       /* fade to the frame's fog colour with distance */
+    VKR_VERTEX_DIFFUSE = 8192, /* with VKR_LIT: the vertex colour takes the place of the material's diffuse colour */
 };
 
 typedef struct {
@@ -39,9 +41,15 @@ typedef struct {
     float depth_min, depth_max;
     uint32_t layer;                    /* 0, or 1..3: lies in the plane of something drawn before and must cover it */
     uint32_t pass;                     /* index into the frame's passes; never decreases from draw to draw */
+    uint32_t lights;                   /* with VKR_LIT: index into the frame's light sets */
 } vkr_draw;
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
+
+/* The lights one draw is lit by. The game changes them within a frame: sunlight for most
+ * things, only ambient light of some strength for others. */
+#define VKR_MAX_LIGHTSETS 64
+typedef struct { float ambient[3]; int nlights; vkr_light lights[4]; } vkr_lightset;
 
 /* One camera drawing into one rectangle of the picture. A frame has one for the ordinary
  * view and more when the game shows several views at once (the map under the road view);
@@ -57,9 +65,7 @@ typedef struct {
 
 typedef struct {
     const vkr_pass *passes; uint32_t npasses;
-    float ambient[3];
-    int nlights;
-    vkr_light lights[4];
+    const vkr_lightset *lightsets; uint32_t nlightsets;
     const vkr_vertex *verts; uint32_t nverts;
     const uint32_t *indices; uint32_t nindices;
     const vkr_draw *draws; uint32_t ndraws;

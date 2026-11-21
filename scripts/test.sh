@@ -26,5 +26,6 @@ esac
 for m in $MODS; do
   echo "== $m"
   # -f: stop a level at its first failure, so a broken build does not go on to start the game
-  uv run --no-project python -m unittest -f "$m" "$@" || exit 1
+  # exit status 5: no test of this level matches the -k pattern, which is fine
+  uv run --no-project python -m unittest -f "$m" "$@" || [ $? -eq 5 ] || exit 1
 done

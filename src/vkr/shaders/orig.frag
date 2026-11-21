@@ -8,9 +8,6 @@ layout(push_constant) uniform Draw {
 } dr;
 layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
-    vec4 ambient;
-    vec4 ldir[4];
-    vec4 lcol[4];
     vec4 fogcolor;
     vec4 fogrange;
 } fr;

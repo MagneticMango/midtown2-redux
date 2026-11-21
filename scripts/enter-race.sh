@@ -17,7 +17,18 @@ else
   # cop density slider is turned all the way down. The setting is not kept in the profile.
   sleep 2; "$C" "$NAME" click 520 330    # main menu: Races
   sleep 4; i=0; while [ $i -lt 45 ]; do "$C" "$NAME" click 458 399; i=$((i + 1)); done   # cop density: left arrow
-  "$C" "$NAME" shot races-page >/dev/null
+  # MM2_CITY, MM2_TIME, MM2_WEATHER: clicks on the arrows of Location, Time of Day and
+  # Weather; positive = down arrow, negative = up arrow. They start at San Francisco, Noon,
+  # Clear. Time: -1 morning, 1 evening, 2 night. Weather: 1 cloudy, 2 foggy, 3 raining.
+  # City: 1 London. Check races-page.png for the result.
+  arrows() { # <clicks> <x> <y of the up arrow> <y of the down arrow>
+    n=$1; y=$4; [ "$n" -lt 0 ] && { n=$((-n)); y=$3; }
+    i=0; while [ $i -lt "$n" ]; do "$C" "$NAME" click "$2" "$y"; sleep 0.5; i=$((i + 1)); done
+  }
+  arrows "${MM2_CITY:-0}" 624 213 229
+  arrows "${MM2_TIME:-0}" 542 250 267
+  arrows "${MM2_WEATHER:-0}" 542 285 301
+  sleep 0.5; "$C" "$NAME" shot races-page >/dev/null
   "$C" "$NAME" click 525 447             # Races: Select Vehicle
 fi
 sleep 6; "$C" "$NAME" click 525 447      # vehicle select: Go Drive

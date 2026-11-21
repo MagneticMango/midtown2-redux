@@ -39,19 +39,21 @@ static IDirect3DDevice7 *g_state_dev; /* device the remembered state belongs to 
 static HWND g_child;
 
 /* ---- remembered Direct3D state ---- */
-static DWORD s_rs[256], s_tss0[40];
+static DWORD s_rs[256], s_tss0[40], s_tss1[40];
 static IDirectDrawSurface7 *s_tex0;
 static D3DMATRIX s_world, s_view, s_proj, s_texmat;
 static D3DMATERIAL7 s_mat;
 static D3DLIGHT7 s_light[8];
 static BOOL s_light_on[8];
+static int s_lights_changed; /* lights or ambient changed since the frame's lights were taken */
 
 /* ---- the frame being captured ---- */
 static vkr_vertex *f_verts; static uint32_t f_nverts, f_cap_verts;
 static uint32_t *f_idx; static uint32_t f_nidx, f_cap_idx;
 static vkr_draw *f_draws; static uint32_t f_ndraws, f_cap_draws;
 static vkr_frame f_frame;
-static int f_have_lights;
+static vkr_lightset f_sets[VKR_MAX_LIGHTSETS]; static uint32_t f_nsets, f_cur_set; /* the light sets of the frame; the one in force */
+static LONG st_sets_full;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
@@ -443,6 +445,7 @@ static void read_state(IDirect3DDevice7 *d)
     DWORD i;
     for (i = 0; i < 256; i++) { s_rs[i] = 0; IDirect3DDevice7_GetRenderState(d, (D3DRENDERSTATETYPE)i, &s_rs[i]); }
     for (i = 0; i < 40; i++) { s_tss0[i] = 0; IDirect3DDevice7_GetTextureStageState(d, 0, (D3DTEXTURESTAGESTATETYPE)i, &s_tss0[i]); }
+    for (i = 0; i < 40; i++) { s_tss1[i] = 0; IDirect3DDevice7_GetTextureStageState(d, 1, (D3DTEXTURESTAGESTATETYPE)i, &s_tss1[i]); }
     s_tex0 = NULL;
     if (SUCCEEDED(IDirect3DDevice7_GetTexture(d, 0, &s_tex0)) && s_tex0) IDirectDrawSurface7_Release(s_tex0);
     IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_WORLD, &s_world);
@@ -460,9 +463,9 @@ static void read_state(IDirect3DDevice7 *d)
 }
 
 static HRESULT WINAPI my_SetRenderState(IDirect3DDevice7 *d, D3DRENDERSTATETYPE s, DWORD v)
-{ if ((DWORD)s < 256) s_rs[s] = v; return real_SetRenderState(d, s, v); }
+{ if ((DWORD)s < 256) { if (s == D3DRENDERSTATE_AMBIENT && s_rs[s] != v) s_lights_changed = 1; s_rs[s] = v; } return real_SetRenderState(d, s, v); }
 static HRESULT WINAPI my_SetTextureStageState(IDirect3DDevice7 *d, DWORD stage, D3DTEXTURESTAGESTATETYPE s, DWORD v)
-{ if (stage == 0 && (DWORD)s < 40) s_tss0[s] = v; return real_SetTextureStageState(d, stage, s, v); }
+{ if (stage == 0 && (DWORD)s < 40) s_tss0[s] = v; if (stage == 1 && (DWORD)s < 40) s_tss1[s] = v; return real_SetTextureStageState(d, stage, s, v); }
 static HRESULT WINAPI my_SetTexture(IDirect3DDevice7 *d, DWORD stage, IDirectDrawSurface7 *t)
 { if (stage == 0) s_tex0 = t; return real_SetTexture(d, stage, t); }
 static D3DMATRIX *matrix_slot(D3DTRANSFORMSTATETYPE which)
@@ -480,9 +483,9 @@ static HRESULT WINAPI my_MultiplyTransform(IDirect3DDevice7 *d, D3DTRANSFORMSTAT
 static HRESULT WINAPI my_SetMaterial(IDirect3DDevice7 *d, D3DMATERIAL7 *m)
 { if (m) s_mat = *m; return real_SetMaterial(d, m); }
 static HRESULT WINAPI my_SetLight(IDirect3DDevice7 *d, DWORD i, D3DLIGHT7 *l)
-{ if (i < 8 && l) s_light[i] = *l; return real_SetLight(d, i, l); }
+{ if (i < 8 && l) { if (memcmp(&s_light[i], l, sizeof(*l))) s_lights_changed = 1; s_light[i] = *l; } return real_SetLight(d, i, l); }
 static HRESULT WINAPI my_LightEnable(IDirect3DDevice7 *d, DWORD i, BOOL on)
-{ if (i < 8) s_light_on[i] = on; return real_LightEnable(d, i, on); }
+{ if (i < 8) { if (!s_light_on[i] != !on) s_lights_changed = 1; s_light_on[i] = on; } return real_LightEnable(d, i, on); }
 static HRESULT WINAPI my_Load(IDirect3DDevice7 *d, IDirectDrawSurface7 *dst, POINT *pt, IDirectDrawSurface7 *src, RECT *r, DWORD flags)
 {
     HRESULT hr = real_Load(d, dst, pt, src, r, flags);
@@ -626,6 +629,73 @@ static int piece_get(const vkr_vertex *a, const vkr_vertex *b, const vkr_vertex 
     return 0;
 }
 
+/* ---- what the shaders do not reproduce ----
+ * The renderer knows one way of drawing: texture times colour, alpha or additive blending,
+ * "less or equal" depth, linear vertex fog, directional lights, material colours. Every
+ * state combination outside that is logged once and counted, so a condition the game only
+ * uses at night or in rain shows up in the log instead of as a subtly wrong picture. */
+enum { U_BLEND = 1, U_ZFUNC = 2, U_ALPHAFUNC = 4, U_COLOROP = 8, U_ALPHAOP = 16, U_STAGE1 = 32, U_FOG = 64, U_SPECULAR = 128,
+       U_LIGHTS = 256, U_VERTEXCOLOUR = 512, U_TEXGEN = 1024 };
+static struct { DWORD why, v[12]; LONG n; } g_unhandled[48];
+static int g_nunhandled; static LONG st_unhandled;
+
+static int is_tex_times_colour(DWORD op, DWORD a1, DWORD a2)
+{
+    a1 &= D3DTA_SELECTMASK; a2 &= D3DTA_SELECTMASK;
+    return op == D3DTOP_MODULATE && ((a1 == D3DTA_TEXTURE && (a2 == D3DTA_DIFFUSE || a2 == D3DTA_CURRENT)) ||
+                                     (a2 == D3DTA_TEXTURE && (a1 == D3DTA_DIFFUSE || a1 == D3DTA_CURRENT)));
+}
+
+static void check_state(DWORD fvf, int textured)
+{
+    DWORD why = 0, v[12], i;
+    int blend = s_rs[D3DRENDERSTATE_ALPHABLENDENABLE] != 0, lit = s_rs[D3DRENDERSTATE_LIGHTING] != 0, k;
+    DWORD sb = s_rs[D3DRENDERSTATE_SRCBLEND], db = s_rs[D3DRENDERSTATE_DESTBLEND], tci = s_tss0[D3DTSS_TEXCOORDINDEX] & 0xFFFF0000u, lights = 0;
+    if (blend && !((sb == D3DBLEND_SRCALPHA && db == D3DBLEND_INVSRCALPHA) || (sb == D3DBLEND_ONE && db == D3DBLEND_ONE))) why |= U_BLEND;
+    if (s_rs[D3DRENDERSTATE_ZENABLE] && s_rs[D3DRENDERSTATE_ZFUNC] != D3DCMP_LESSEQUAL) why |= U_ZFUNC;
+    if (s_rs[D3DRENDERSTATE_ALPHATESTENABLE] && s_rs[D3DRENDERSTATE_ALPHAFUNC] != D3DCMP_GREATER) why |= U_ALPHAFUNC;
+    if (textured) {
+        if (!is_tex_times_colour(s_tss0[D3DTSS_COLOROP], s_tss0[D3DTSS_COLORARG1], s_tss0[D3DTSS_COLORARG2])) why |= U_COLOROP;
+        if ((blend || s_rs[D3DRENDERSTATE_ALPHATESTENABLE]) && !is_tex_times_colour(s_tss0[D3DTSS_ALPHAOP], s_tss0[D3DTSS_ALPHAARG1], s_tss0[D3DTSS_ALPHAARG2])) why |= U_ALPHAOP;
+        if (tci && tci != D3DTSS_TCI_CAMERASPACENORMAL) why |= U_TEXGEN;
+        if (!tci && (s_tss0[D3DTSS_TEXTURETRANSFORMFLAGS] & 0xFF) != D3DTTFF_DISABLE) why |= U_TEXGEN;
+    }
+    if (s_tss1[D3DTSS_COLOROP] != D3DTOP_DISABLE) why |= U_STAGE1;
+    if (s_rs[D3DRENDERSTATE_FOGENABLE] &&
+        !(s_rs[D3DRENDERSTATE_FOGTABLEMODE] == D3DFOG_NONE && s_rs[D3DRENDERSTATE_FOGVERTEXMODE] == D3DFOG_LINEAR)) why |= U_FOG;
+    if (s_rs[D3DRENDERSTATE_SPECULARENABLE]) why |= U_SPECULAR;
+    if (lit) {
+        int n = 0;
+        for (i = 0; i < 8; i++) if (s_light_on[i]) { lights |= (s_light[i].dltType & 0xF) << (4 * i); n++; if (s_light[i].dltType != D3DLIGHT_DIRECTIONAL) why |= U_LIGHTS; }
+        if (n > 4) why |= U_LIGHTS;
+        for (i = 0; i < 8; i++) if (s_light_on[i] && (s_light[i].dcvAmbient.r != 0.0f || s_light[i].dcvAmbient.g != 0.0f || s_light[i].dcvAmbient.b != 0.0f)) why |= U_LIGHTS;
+        /* handled: the diffuse colour taken from the vertex (source 1) or the material (0); ambient and emissive from the material */
+        if (s_rs[D3DRENDERSTATE_COLORVERTEX] && (s_rs[D3DRENDERSTATE_AMBIENTMATERIALSOURCE] != D3DMCS_MATERIAL || s_rs[D3DRENDERSTATE_EMISSIVEMATERIALSOURCE] != D3DMCS_MATERIAL ||
+                                                 s_rs[D3DRENDERSTATE_DIFFUSEMATERIALSOURCE] > D3DMCS_COLOR1)) why |= U_VERTEXCOLOUR;
+    }
+    if (!why) return;
+    st_unhandled++;
+    v[0] = blend ? sb | (db << 8) : 0; v[1] = s_rs[D3DRENDERSTATE_ZFUNC]; v[2] = s_rs[D3DRENDERSTATE_ALPHAFUNC];
+    v[3] = s_tss0[D3DTSS_COLOROP] | (s_tss0[D3DTSS_COLORARG1] << 8) | (s_tss0[D3DTSS_COLORARG2] << 16);
+    v[4] = s_tss0[D3DTSS_ALPHAOP] | (s_tss0[D3DTSS_ALPHAARG1] << 8) | (s_tss0[D3DTSS_ALPHAARG2] << 16);
+    v[5] = s_tss1[D3DTSS_COLOROP]; v[6] = s_rs[D3DRENDERSTATE_FOGTABLEMODE] | (s_rs[D3DRENDERSTATE_FOGVERTEXMODE] << 8);
+    v[7] = lights; v[8] = fvf; v[9] = tci | (s_tss0[D3DTSS_TEXTURETRANSFORMFLAGS] & 0xFF); v[10] = (DWORD)textured; v[11] = s_rs[D3DRENDERSTATE_SPECULARENABLE];
+    for (k = 0; k < g_nunhandled; k++) if (g_unhandled[k].why == why && !memcmp(g_unhandled[k].v, v, sizeof(v))) { g_unhandled[k].n++; return; }
+    if (g_nunhandled == 48) return;
+    g_unhandled[k].why = why; memcpy(g_unhandled[k].v, v, sizeof(v)); g_unhandled[k].n = 1; g_nunhandled++;
+    log_printf("vkr: STATE NOT REPRODUCED (%s%s%s%s%s%s%s%s%s%s%s): blend src %lu dest %lu, depth func %lu, alpha func %lu, colour op %lu args %lx %lx, alpha op %lu args %lx %lx, "
+               "stage 1 op %lu, fog table %lu vertex %lu, light types %lx, vertex format %lx, texture coordinates %lx, textured %lu, specular %lu, draw %lu of the frame",
+               (why & U_BLEND) ? "blend " : "", (why & U_ZFUNC) ? "depth-func " : "", (why & U_ALPHAFUNC) ? "alpha-func " : "", (why & U_COLOROP) ? "colour-op " : "",
+               (why & U_ALPHAOP) ? "alpha-op " : "", (why & U_STAGE1) ? "second-texture " : "", (why & U_FOG) ? "fog-mode " : "", (why & U_SPECULAR) ? "specular " : "",
+               (why & U_LIGHTS) ? "lights " : "", (why & U_VERTEXCOLOUR) ? "material-colour-sources " : "", (why & U_TEXGEN) ? "texture-coordinates " : "",
+               sb, db, v[1], v[2], s_tss0[D3DTSS_COLOROP], s_tss0[D3DTSS_COLORARG1], s_tss0[D3DTSS_COLORARG2], s_tss0[D3DTSS_ALPHAOP], s_tss0[D3DTSS_ALPHAARG1], s_tss0[D3DTSS_ALPHAARG2],
+               v[5], s_rs[D3DRENDERSTATE_FOGTABLEMODE], s_rs[D3DRENDERSTATE_FOGVERTEXMODE], lights, fvf, v[9], v[10], v[11], (unsigned long)f_ndraws);
+    log_printf("vkr:   colour from vertices %lu, sources diffuse %lu ambient %lu emissive %lu specular %lu; material diffuse %.2f %.2f %.2f %.2f ambient %.2f %.2f %.2f emissive %.2f %.2f %.2f; ambient light %06lx; world offset %.1f %.1f %.1f",
+               s_rs[D3DRENDERSTATE_COLORVERTEX], s_rs[D3DRENDERSTATE_DIFFUSEMATERIALSOURCE], s_rs[D3DRENDERSTATE_AMBIENTMATERIALSOURCE], s_rs[D3DRENDERSTATE_EMISSIVEMATERIALSOURCE], s_rs[D3DRENDERSTATE_SPECULARMATERIALSOURCE],
+               (double)s_mat.diffuse.r, (double)s_mat.diffuse.g, (double)s_mat.diffuse.b, (double)s_mat.diffuse.a, (double)s_mat.ambient.r, (double)s_mat.ambient.g, (double)s_mat.ambient.b,
+               (double)s_mat.emissive.r, (double)s_mat.emissive.g, (double)s_mat.emissive.b, s_rs[D3DRENDERSTATE_AMBIENT] & 0xFFFFFF, (double)s_world._41, (double)s_world._42, (double)s_world._43);
+}
+
 static int is_identity(const D3DMATRIX *m)
 {
     static const float id[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
@@ -650,7 +720,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         if (k < 64) { if (k == g_nreport) { memcpy(g_report[k].v, v, sizeof(v)); g_report[k].n = 0; g_nreport++; } g_report[k].n++; }
     }
     if (f_new_scene) { /* first draw of a scene: drop the previous frame */
-        f_nverts = f_nidx = f_ndraws = 0; f_npasses = 0; f_have_lights = 0; f_new_scene = 0;
+        f_nverts = f_nidx = f_ndraws = 0; f_npasses = 0; f_nsets = 0; s_lights_changed = 1; f_new_scene = 0;
         g_nplanes = 0; g_nboxes = 0; memset(g_plane_head, 0, sizeof(g_plane_head));
         g_piece_stamp++;
         base = first = 0;
@@ -735,6 +805,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     }
 #undef V
 
+    check_state(fvf, s_tex0 && s_tss0[D3DTSS_COLOROP] != D3DTOP_DISABLE && has_uv);
     dr = &f_draws[f_ndraws++];
     dr->first_index = first;
     dr->index_count = nindex;
@@ -746,7 +817,31 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         dr->texture = texture_for(s_tex0);
         if (dr->texture) dr->flags |= VKR_TEXTURED;
     }
-    if (s_rs[D3DRENDERSTATE_LIGHTING] && has_normal) dr->flags |= VKR_LIT;
+    dr->lights = 0;
+    if (s_rs[D3DRENDERSTATE_LIGHTING]) {
+        dr->flags |= VKR_LIT;
+        if (has_diffuse && s_rs[D3DRENDERSTATE_COLORVERTEX] && s_rs[D3DRENDERSTATE_DIFFUSEMATERIALSOURCE] == D3DMCS_COLOR1) dr->flags |= VKR_VERTEX_DIFFUSE;
+        if (s_lights_changed || !f_nsets) { /* the lights in force now: an earlier set of this frame, or a new one */
+            vkr_lightset ls;
+            DWORD amb = s_rs[D3DRENDERSTATE_AMBIENT];
+            uint32_t k;
+            memset(&ls, 0, sizeof(ls));
+            ls.ambient[0] = ((amb >> 16) & 0xFF) / 255.0f; ls.ambient[1] = ((amb >> 8) & 0xFF) / 255.0f; ls.ambient[2] = (amb & 0xFF) / 255.0f;
+            for (i = 0; i < 8 && ls.nlights < 4; i++) {
+                if (!s_light_on[i] || s_light[i].dltType != D3DLIGHT_DIRECTIONAL) continue;
+                memcpy(ls.lights[ls.nlights].dir, &s_light[i].dvDirection, 12);
+                memcpy(ls.lights[ls.nlights].color, &s_light[i].dcvDiffuse, 12);
+                ls.nlights++;
+            }
+            for (k = 0; k < f_nsets && memcmp(&f_sets[k], &ls, sizeof(ls)); k++) {}
+            if (k == f_nsets) {
+                if (f_nsets < VKR_MAX_LIGHTSETS) f_sets[f_nsets++] = ls; else { k = f_nsets - 1; st_sets_full++; }
+            }
+            f_cur_set = k;
+            s_lights_changed = 0;
+        }
+        dr->lights = f_cur_set;
+    }
     if (s_rs[D3DRENDERSTATE_ALPHATESTENABLE]) dr->flags |= VKR_ALPHATEST;
     if (s_rs[D3DRENDERSTATE_ALPHABLENDENABLE])
         dr->flags |= (s_rs[D3DRENDERSTATE_SRCBLEND] == D3DBLEND_ONE && s_rs[D3DRENDERSTATE_DESTBLEND] == D3DBLEND_ONE) ? VKR_BLEND_ADD : VKR_BLEND_ALPHA;
@@ -812,18 +907,6 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         }
         f_clear_depth = f_clear_color = 0;
         dr->pass = f_npasses - 1;
-    }
-    if (!f_have_lights && (dr->flags & VKR_LIT)) {
-        DWORD amb = s_rs[D3DRENDERSTATE_AMBIENT];
-        f_frame.ambient[0] = ((amb >> 16) & 0xFF) / 255.0f; f_frame.ambient[1] = ((amb >> 8) & 0xFF) / 255.0f; f_frame.ambient[2] = (amb & 0xFF) / 255.0f;
-        f_frame.nlights = 0;
-        for (i = 0; i < 8 && f_frame.nlights < 4; i++) {
-            if (!s_light_on[i] || s_light[i].dltType != D3DLIGHT_DIRECTIONAL) continue;
-            memcpy(f_frame.lights[f_frame.nlights].dir, &s_light[i].dvDirection, 12);
-            memcpy(f_frame.lights[f_frame.nlights].color, &s_light[i].dcvDiffuse, 12);
-            f_frame.nlights++;
-        }
-        f_have_lights = 1;
     }
     st_draws++;
     st_capture += now_us() - t0;
@@ -1064,6 +1147,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.indices = f_idx; f_frame.nindices = f_nidx;
     f_frame.draws = f_draws; f_frame.ndraws = f_ndraws;
     f_frame.passes = f_passes; f_frame.npasses = f_npasses;
+    f_frame.lightsets = f_sets; f_frame.nlightsets = f_nsets;
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     if (shown) show_child(1);
     st_overlay += t1 - t0;
@@ -1138,12 +1222,12 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         st_written = 0;
         if (st_frames)
             log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
-                       "skipped draws %ld, line draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld; textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
+                       "skipped draws %ld, line draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld, draws in a state not reproduced %ld, light sets in the last frame %lu (over the limit %ld); textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
                        st_frames, st_draws / st_frames, st_capture / 1000.0 / st_frames, st_overlay / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
-                       st_tex_uploads, st_vb_copies, st_skipped, st_lines, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch,
+                       st_tex_uploads, st_vb_copies, st_skipped, st_lines, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch, st_unhandled, (unsigned long)f_nsets, st_sets_full,
                        st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
                        mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
-        st_viewports = st_zclears = 0; st_layered = 0; st_strided = 0; st_lines = 0;
+        st_viewports = st_zclears = 0; st_unhandled = 0; st_sets_full = 0; st_layered = 0; st_strided = 0; st_lines = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
         st_capture = st_render = st_overlay = 0;
         memset(st_by_cause, 0, sizeof(st_by_cause));

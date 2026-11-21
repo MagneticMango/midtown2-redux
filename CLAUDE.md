@@ -135,6 +135,11 @@ Things that will trip you:
 - "Vehicle N biffed." (also Opp, Cop, Ped) in the game's output is the game's own
   exception handler around each AI object's update: a fault was caught and the game went
   on. The `EXCEPTION` record just above it in `mm2fix.log` says where (research 43).
+- `scripts/enter-race.sh` takes `MM2_TIME` (-1 morning, 1 evening, 2 night),
+  `MM2_WEATHER` (1 cloudy, 2 foggy, 3 raining) and `MM2_CITY` (1 London): clicks on the
+  Races page. `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
+  through our renderer and the game's; `scripts/vkr-menu.sh` goes race, menu, race.
+  "STATE NOT REPRODUCED" in `mm2fix.log` names a drawing state our shaders lack.
 - Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
   `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
   ini lines and prints the traffic module's lines.

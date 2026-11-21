@@ -32,7 +32,10 @@ gamescope session. **Nothing has been run on Windows yet.**
 
 - **A renderer of our own (Vulkan) behind the game's Direct3D calls**, off by default
   (`[vkr] Enabled=1`): fog, the game's depth layering, HUD and menus on top, the map
-  view, pedestrians and sparks. A first step towards a modern graphics mode. [42]
+  view, pedestrians and sparks. A first step towards a modern graphics mode. Compared
+  with the game's own picture at noon, in the evening, at night, in fog and rain and in
+  London: they match. The game changes its lights several times within a frame; the
+  renderer follows that now. It reports every drawing state it does not reproduce. [42]
 
 ### Tooling
 

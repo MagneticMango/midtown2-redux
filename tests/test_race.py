@@ -69,5 +69,36 @@ class TrafficRemoval(unittest.TestCase):
         self.assertTrue(result(self.line)["survived"], self.line)
 
 
+class OwnRenderer(unittest.TestCase):
+    """The experimental renderer (module vkr) on a rainy night, the condition with the most
+    kinds of draws: two minutes along the lanes. Everything the game draws must be
+    something the renderer reproduces; what it cannot is logged by the module."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.line = drive("test-vkr", OWNER_INI + "[vkr]\nEnabled=1\nVerify=120\n", 2, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"})
+        cls.log = fixlog("test-vkr")
+        cls.stats = re.findall(r"vkr: (\d+) frames, (\d+) draws per frame.*?skipped draws (\d+).*?state mismatches (\d+), draws in a state not reproduced (\d+)", cls.log)
+
+    def test_renderer_ran(self):
+        self.assertIn("vkr: Vulkan on", self.log)
+        self.assertGreaterEqual(len(self.stats), 6, "fewer than six statistics lines: the renderer was not drawing most of the time")
+        self.assertTrue(all(int(s[1]) > 300 for s in self.stats), self.stats)
+
+    def test_every_draw_reproduced(self):
+        self.assertNotIn("STATE NOT REPRODUCED", self.log)
+        self.assertNotIn("draw not handled", self.log)
+        self.assertNotIn("texture format not handled", self.log)
+        self.assertEqual([s for s in self.stats if int(s[2]) or int(s[4])], [], "skipped draws or draws in a state not reproduced")
+
+    def test_state_followed(self):
+        self.assertEqual([s for s in self.stats if int(s[3])], [], "remembered Direct3D state differs from the device's")
+
+    def test_no_exception_and_survives(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertTrue(result(self.line)["survived"], self.line)
+
+
 if __name__ == "__main__":
     unittest.main()

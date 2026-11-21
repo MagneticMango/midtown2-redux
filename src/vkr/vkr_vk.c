@@ -42,8 +42,9 @@ VK_FUNCS(X)
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
-typedef struct { float viewproj[16], ambient[4], ldir[4][4], lcol[4][4], fogcolor[4], fogrange[4]; } frame_ubo;
-#define UBO_STRIDE 256u /* one per pass; a multiple of every allowed uniform offset alignment */
+typedef struct { float viewproj[16], fogcolor[4], fogrange[4]; } frame_ubo;
+typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
+#define UBO_STRIDE 256u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
 typedef struct { float world[16], diffuse[4], ambient_ref[4], emissive_flags[4], depth[4]; } draw_push;
 
 static vkr_log_fn LOG;
@@ -592,15 +593,16 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         CHECK(vkCreateRenderPass(g_dev, &rp, NULL, &g_pass));
     }
     {
-        VkDescriptorSetLayoutBinding b0 = { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+        VkDescriptorSetLayoutBinding b0[2] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+                                               { 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };
         VkDescriptorSetLayoutBinding b1 = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
-        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b0 };
+        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b0 };
         VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b1 };
         VkDescriptorSetLayout sets[2];
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 } };
+        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
             .maxSets = SLOTS + MAX_TEXTURES * 4, .poolSizeCount = 2, .pPoolSizes = sizes };
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
@@ -648,14 +650,17 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         CHECK(vkAllocateDescriptorSets(g_dev, &da, g_set0));
         for (i = 0; i < SLOTS; i++) {
             VkDescriptorBufferInfo bi = { VK_NULL_HANDLE, 0, sizeof(frame_ubo) };
-            VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 0, .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pBufferInfo = &bi };
+            VkDescriptorBufferInfo bl = { VK_NULL_HANDLE, 0, sizeof(light_ubo) };
+            VkWriteDescriptorSet wr[2] = { { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 0, .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pBufferInfo = &bi },
+                { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 1, .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pBufferInfo = &bl } };
             CHECK(vkCreateFence(g_dev, &fc, NULL, &g_fence[i]));
             CHECK(vkCreateSemaphore(g_dev, &sc, NULL, &g_acquired[i]));
             CHECK(vkCreateSemaphore(g_dev, &sc, NULL, &g_rendered[i]));
-            if (!make_buffer(&g_ub[i], UBO_STRIDE * VKR_MAX_PASSES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return 0;
-            bi.buffer = g_ub[i].buf;
-            vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
+            if (!make_buffer(&g_ub[i], UBO_STRIDE * (VKR_MAX_PASSES + VKR_MAX_LIGHTSETS), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return 0;
+            bi.buffer = bl.buffer = g_ub[i].buf;
+            vkUpdateDescriptorSets(g_dev, 2, wr, 0, NULL);
         }
     }
     g_started = 1;
@@ -705,7 +710,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
     VkCommandBuffer cmd;
     VkResult r;
     frame_ubo ubo;
-    uint32_t image, i;
+    uint32_t image, i, offs[2] = { 0, VKR_MAX_PASSES * UBO_STRIDE }, nsets = f->nlightsets < VKR_MAX_LIGHTSETS ? f->nlightsets : VKR_MAX_LIGHTSETS, cur_set = 0xFFFFFFFFu;
     int slot, last_pipe = -1, overlay_runs = 0;
     uint32_t last_layer = 0xFFFFFFFFu;
     uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
@@ -728,9 +733,17 @@ int vkr_render(const vkr_frame *f, int width, int height)
     memcpy(g_vb[slot].map, f->verts, (size_t)f->nverts * sizeof(vkr_vertex));
     memcpy(g_ib[slot].map, f->indices, (size_t)f->nindices * 4);
     memset(&ubo, 0, sizeof(ubo));
-    memcpy(ubo.ambient, f->ambient, 12);
-    ubo.ambient[3] = (float)f->nlights;
-    for (i = 0; i < (uint32_t)f->nlights && i < 4; i++) { memcpy(ubo.ldir[i], f->lights[i].dir, 12); memcpy(ubo.lcol[i], f->lights[i].color, 12); }
+    for (i = 0; i < nsets; i++) {
+        const vkr_lightset *ls = &f->lightsets[i];
+        light_ubo lu;
+        int k, n = ls->nlights < 4 ? ls->nlights : 4;
+        memset(&lu, 0, sizeof(lu));
+        memcpy(lu.ambient, ls->ambient, 12);
+        lu.ambient[3] = (float)n;
+        for (k = 0; k < n; k++) { memcpy(lu.ldir[k], ls->lights[k].dir, 12); memcpy(lu.lcol[k], ls->lights[k].color, 12); }
+        memcpy((uint8_t *)g_ub[slot].map + (VKR_MAX_PASSES + i) * UBO_STRIDE, &lu, sizeof(lu));
+    }
+    if (!nsets) memset((uint8_t *)g_ub[slot].map + VKR_MAX_PASSES * UBO_STRIDE, 0, sizeof(light_ubo));
     for (i = 0; i < npasses; i++) {
         const vkr_pass *p = &f->passes[i];
         mul4(p->view, p->proj, ubo.viewproj);
@@ -781,7 +794,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         if (!d->index_count || d->pass >= npasses) continue;
         if (d->pass != cur_pass) { /* next camera: its rectangle, its clears, its uniforms */
             const vkr_pass *p = &f->passes[d->pass];
-            uint32_t off = d->pass * UBO_STRIDE, na = 0;
+            uint32_t na = 0;
             float W = (float)g_extent.width, H = (float)g_extent.height;
             float x0 = p->x * W, y0 = p->y * H, pw = p->w * W, ph = p->h * H;
             VkClearAttachment ca[2];
@@ -800,8 +813,14 @@ int vkr_render(const vkr_frame *f, int width, int height)
             if (p->clear_depth) ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .clearValue = { .depthStencil = { 1.0f, 0 } } };
             cr.rect = sc;
             if (na) vkCmdClearAttachments(cmd, na, ca, 1, &cr);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 1, &off);
+            offs[0] = d->pass * UBO_STRIDE;
             cur_pass = d->pass;
+            cur_set = 0xFFFFFFFFu;
+        }
+        if ((d->flags & VKR_LIT) ? (d->lights != cur_set && d->lights < nsets) : cur_set == 0xFFFFFFFFu) { /* other lights (or a new pass) */
+            cur_set = (d->flags & VKR_LIT) ? d->lights : 0;
+            offs[1] = (VKR_MAX_PASSES + cur_set) * UBO_STRIDE;
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
         }
         if (d->layer != last_layer) {
             /* towards the viewer: a few steps of the depth buffer plus the depth change across one pixel,
@@ -823,17 +842,17 @@ int vkr_render(const vkr_frame *f, int width, int height)
         memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
         memcpy(push.emissive_flags, d->emissive, 12);
         push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = push.depth[3] = 0;
-        push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0));
+        push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0));
         vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
     }
     if (overlay_runs && (g_ov_pipe || make_overlay_pipeline())) {
-        uint32_t off = 0;
+        offs[0] = 0; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
         vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
         sc = (VkRect2D){ { 0, 0 }, g_extent };
         vkCmdSetViewport(cmd, 0, 1, &vp);
         vkCmdSetScissor(cmd, 0, 1, &sc);
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 1, &off);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ov_pipe);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &g_ov_set, 0, NULL);
         for (i = 0; i < (uint32_t)overlay_runs; i++) {

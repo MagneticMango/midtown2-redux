@@ -9,11 +9,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 WAIT=${1:-6}; NAME=${2:-cmp}
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
-printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\n%s\n' "${VKR_INI:-}" > work/mm2fix.ini
+printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\nVerify=120\n%s\n' "${VKR_INI:-}" > work/mm2fix.ini
 SIZE=${MM2_GS_SIZE:-1280x960}
 SCALE=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print a[2] / 480 }')
 XOFF=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print int((a[1] - 640 * a[2] / 480) / 2) }')
-MM2_DISPLAY=gamescope MM2_GS_SIZE=$SIZE MM2_DESKTOP=off MM2_RUN_FOR=$((WAIT + 32)) MM2_SHOTS="" MM2_EULA=0 \
+MM2_DISPLAY=gamescope MM2_GS_SIZE=$SIZE MM2_DESKTOP=off MM2_RUN_FOR=$((WAIT + 50)) MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh vkr -nomovie >/dev/null 2>&1 &
 sleep 5
 MM2_SCALE=$SCALE MM2_XOFF=$XOFF scripts/enter-race.sh vkr || exit 1
@@ -24,4 +24,8 @@ scripts/ctl.sh vkr shot "$NAME-game"; scripts/ctl.sh vkr vkr; sleep 0.5
 [ -n "${VKR_DUMP:-}" ] && { scripts/ctl.sh vkr vkr; sleep 1; scripts/ctl.sh vkr dump; sleep 1.5; cp work/run/vkr/game/mm2fix.frame "work/run/vkr/$NAME.frame"; }
 wait   # the run ends by its own timer
 # pixels that differ clearly (edges and filtering differ slightly everywhere and are ignored)
+cp work/run/vkr/races-page.png "work/run/vkr/$NAME-races-page.png" 2>/dev/null
+# what the renderer could not reproduce, and the last statistics line
+grep -a 'NOT REPRODUCED\|not handled\|xception\|more than\|vkr:   \|lights changed' work/run/vkr/game/mm2fix.log | cut -c1-420
+grep -a 'vkr: [0-9]* frames' work/run/vkr/game/mm2fix.log | tail -1 | grep -o 'skipped draws.*over the limit [0-9]*)'
 magick compare -metric AE -fuzz 18% "work/run/vkr/$NAME-vkr.png" "work/run/vkr/$NAME-game.png" -compose src "work/run/vkr/$NAME-diff.png" 2>&1 | awk '{print "differing pixels:", $1}'

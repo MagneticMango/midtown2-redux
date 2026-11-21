@@ -621,9 +621,53 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      plugged in, the `pad` module had switched the game to its Joystick type, and the
      driver's key presses were ignored (seen by the owner; `scripts/vkr-test.sh` now
      sets `[pad] AutoSetup=0`). "driven=12m" in those logs is the bus pushing the car.
-   - Not tested or not done: fog in other weather, other texture stage set-ups than "texture times colour", London,
-     weather and night, replays, menus (the module only acts in a race), window resize,
-     a machine without Vulkan beyond the code path that turns the module off.
+   - **Other conditions than a clear noon** (2026-11-21; reproduced, each by the same
+     paused frame through both renderers, `scripts/vkr-compare.sh 1 <name>` with
+     `MM2_TIME`, `MM2_WEATHER`, `MM2_CITY`; pictures `work/run/vkr/<name>-pair.png`, the
+     chosen options in `<name>-races-page.png`). Compared at the spawn: San Francisco at
+     noon (clear, foggy, raining), in the evening (cloudy), at night (clear), London at
+     noon (clear). In all six the two pictures match by eye; the difference mask shows
+     outlines only (our edges are smoothed, the game's are not). Rain streaks, the
+     night's lamp glows and the fog are there. Not compared: morning, snow (the Races
+     page offers Clear, Cloudy, Foggy, Raining; where the exe's "snow" comes in was not
+     looked for), anything away from the spawn in these conditions other than by the
+     drive below.
+     - The module now logs every state combination the shaders do not reproduce
+       (`STATE NOT REPRODUCED`, once per combination, counted in the statistics line):
+       blend factors other than alpha and additive, depth and alpha comparisons, texture
+       stage operations and arguments, a second texture stage, fog modes, specular,
+       light types and count, material colour sources, generated texture coordinates.
+       It is what the comparisons rest on besides the eye.
+     - **What it found, already at noon: the game changes its lights within a frame**
+       (reproduced). About 13 changes per frame at the spawn: the three directional
+       lights with ambient 282832 for most lit things, and for others the lights off and
+       only an ambient light of some strength (b2b2b2, 989898, 727272, 323232, d8d8d8).
+       The prototype took the lights once per frame. Also about 72 draws per frame are
+       lit but have no normals (vertex format 1e2, blended, textured); Direct3D gives
+       those no light from any direction, only ambient light times the material's
+       ambient colour, with the alpha from the vertex colour (colour-from-vertices is
+       on, diffuse source 1). The prototype drew them with their vertex colour instead.
+       No difference was visible in the screenshots before the change; that it mattered
+       somewhere is a hypothesis.
+     - Now: the frame carries a list of light sets (at most 64; 5 to 9 seen) and each
+       lit draw names its set; the vertex shader uses Direct3D's formula, with the
+       vertex colour in place of the material's diffuse colour where the game asks for
+       that. After the change: 0 draws in a state not reproduced, 0 skipped draws, 0
+       state mismatches in all six comparisons.
+     - Race, back to the Races page, race again with the renderer on
+       (`scripts/vkr-menu.sh`, reproduced): our window is hidden over the menus, the
+       second race is drawn by the renderer again (`menu-all.png`). The menus themselves
+       are still the game's own picture.
+     - Two minutes along the lanes on a rainy night with the renderer on: test class
+       `OwnRenderer` (`scripts/test.sh race -k OwnRenderer`), which fails on any state
+       not reproduced, skipped draw, state mismatch or exception.
+     - Replays: the pause menu in the shipped game has no replay entry (screenshots; the
+       text "Instant Replay" exists in `mmlang.dll` but is not shown). Not reachable, so
+       not tested. The results screen after a finished race was not looked at.
+   - Not tested or not done: window resize (gamescope fixes the size; the code path that
+     rebuilds our swapchain has only run at start), morning, the dashboard view, text
+     with smoothed edges in the 2D layer, a machine without Vulkan beyond the code path
+     that turns the module off, Proton, Windows.
 
 43. **A traffic car taken off the map is looked up as if it stood in an intersection**
    (first seen once in play on 2026-11-20; the code path is reproduced with a test

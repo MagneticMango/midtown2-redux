@@ -131,17 +131,18 @@ def start_game(name, seconds, display="xvfb", profile=None, shots=""):
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def drive(name, ini, minutes, stay=False, soak_args=()):
+def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None):
     """Free roam in San Francisco (profile cruise-max, no police) on the real GPU in a
     frame-capped gamescope window: enter the race, then drive along the lanes (or stay
-    parked) for `minutes`. Returns the last line of the driver's output."""
+    parked) for `minutes`. Returns the last line of the driver's output. `enter_env`: options
+    of scripts/enter-race.sh, such as MM2_TIME and MM2_WEATHER."""
     secs = int(minutes * 60)
     with TestIni(ini):
         proc = start_game(name, secs + 90, display="gamescope", profile="cruise-max")
         try:
             time.sleep(5)
             (run_dir(name) / "game/mm2fix.hitch").unlink(missing_ok=True)
-            entered = subprocess.run([str(ROOT / "scripts/enter-race.sh"), name], env=dict(os.environ, MM2_SCALE="2"),
+            entered = subprocess.run([str(ROOT / "scripts/enter-race.sh"), name], env=dict(os.environ, MM2_SCALE="2", **(enter_env or {})),
                                      capture_output=True, text=True)
             if entered.returncode != 0:
                 raise AssertionError(f"race not reached: {entered.stderr.strip()}")
