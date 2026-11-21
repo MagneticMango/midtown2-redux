@@ -3,6 +3,7 @@
 A frame-capped gamescope window on the desktop, the owner's settings (maximum detail and
 densities, display and HUD scaling), no police. Each class is one game start."""
 import re
+import threading
 import unittest
 
 from common import OWNER_INI, drive, fixlog, need_free_machine, run_dir
@@ -73,12 +74,16 @@ class OwnRenderer(unittest.TestCase):
     """The experimental renderer (module vkr) on a rainy night, the condition with the most
     kinds of draws: two minutes along the lanes. Everything the game draws must be
     something the renderer reproduces; what it cannot is logged by the module. Module scene
-    is on as well: nearly every draw must come with what it belongs to."""
+    is on as well: nearly every draw must come with what it belongs to. About a minute
+    into the drive the renderer is switched from the original look to its modern mode."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
+        switch = threading.Timer(110, lambda: (run_dir("test-vkr") / "game/mm2fix.modern").touch())   # counted from the game's start
+        switch.start()
         cls.line = drive("test-vkr", OWNER_INI + "[vkr]\nEnabled=1\nVerify=120\n[scene]\nEnabled=1\n", 2, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"})
+        switch.cancel()
         cls.log = fixlog("test-vkr")
         cls.stats = re.findall(r"vkr: (\d+) frames, (\d+) draws per frame.*?skipped draws (\d+).*?state mismatches (\d+), draws in a state not reproduced (\d+)", cls.log)
 
@@ -99,6 +104,15 @@ class OwnRenderer(unittest.TestCase):
     def test_no_exception_and_survives(self):
         self.assertNotIn("EXCEPTION #", self.log)
         self.assertTrue(result(self.line)["survived"], self.line)
+
+    def test_both_modes_drew(self):
+        before, _, after = self.log.partition("vkr: modern mode")
+        self.assertTrue(after, "the switch to the modern mode did not happen")
+        cost = lambda text: [float(x) for x in re.findall(r"render ([\d.]+) ms per frame", text)]
+        self.assertGreaterEqual(len(cost(before)), 2, "original look: fewer than two statistics lines")
+        self.assertGreaterEqual(len(cost(after)), 2, "modern mode: fewer than two statistics lines")
+        self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+", "a Vulkan call failed")
+        self.assertLess(max(cost(after)), 8.0, f"modern mode: render cost per frame {cost(after)} (original look {cost(before)})")
 
     def test_draws_are_told_apart(self):
         self.assertIn("scene: the game's drawing is followed", self.log)

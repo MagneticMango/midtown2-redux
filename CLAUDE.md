@@ -54,7 +54,7 @@ Read both before starting work.
 | `work/extract/` | Other unpacked downloads, for comparison |
 | `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
 | `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
-| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/`. Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
+| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
@@ -146,6 +146,11 @@ Things that will trip you:
   "NOT IN THE TABLE": add its draw function to `g_known` in `src/modules/scene.c`.
   `scripts/sites.sh` dumps a frame with the code addresses behind every draw and prints
   the call tree (`tools/drawsites.py`): the way to find where the game draws something.
+- `[vkr] Modern=1`, F6 or `scripts/ctl.sh <run> modern` switches our renderer to its
+  modern mode (research 46: linear light, floating-point target, tone curve; shaders
+  `modern.*`, `post.*`). It must keep looking like the original until an effect changes
+  that on purpose: compare with `VKR_MODERN=1 scripts/vkr-compare.sh 1 <name>`. New
+  effects go into the modern mode only; the original shaders stay as they are.
 - Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
   `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
   ini lines and prints the traffic module's lines.

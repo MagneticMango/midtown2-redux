@@ -70,6 +70,9 @@ static const struct { DWORD draw_fn; uint32_t kind; const char *name; } g_known[
     { GAME_DRAW_FIXED_FN, VKR_KIND_STATIC, "fixed object" },
     { GAME_DRAW_GIZMO_FN, VKR_KIND_MOVING, "moving scenery (ferry, cable car)" },
     { GAME_DRAW_GIZMO_CAR_FN, VKR_KIND_MOVING, "moving scenery (rail car)" },
+    { GAME_DRAW_RAIL_VEHICLE_A_FN, VKR_KIND_VEHICLE, "rail vehicle (cable car or subway)" },
+    { GAME_DRAW_RAIL_VEHICLE_B_FN, VKR_KIND_VEHICLE, "rail vehicle (cable car or subway)" },
+    { GAME_DRAW_GIZMO_OTHER_FN, VKR_KIND_MOVING, "moving scenery (not seen yet)" },
 };
 
 typedef void (__thiscall *draw_fn)(void *self, int detail);

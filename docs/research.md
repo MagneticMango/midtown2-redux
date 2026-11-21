@@ -791,7 +791,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      `0x4CE040`, pedestrian `0x57B5F0`, prop `0x4415E0`, traffic light `0x53C960`,
      fixed object `0x467420`, moving scenery `0x579A00` and `0x579F30`; London adds
      two standing ones (`0x467BA0`, `0x443E00`) that are counted by the list they are
-     in. The rain is the weather's own particle object (pointer at `0x62770C`), drawn
+     in. A third drive met a rail vehicle (`0x541680`). To get ahead of such finds the
+     exe's read-only data was scanned for class tables sharing the shadow and glow
+     functions of the ones met: 26 tables; the draw functions not yet in the module's
+     table were added where the code around them says what they are (`0x543BA0` rail
+     vehicle, `0x578240` moving scenery, neither seen drawing), the rest
+     (`0x43F650`, `0x43F860`, `0x43FAD0`, never met) are counted by their list.
+     The rain is the weather's own particle object (pointer at `0x62770C`), drawn
      at the very end through its second virtual function; a rainy night had up to 195
      draws of no kind per frame until that was wrapped too (found by the race test). Which class is what was read off the code around each and off the
      tinted picture; the names are ours.
@@ -808,6 +814,48 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      class was not seen (no unknown moving class appeared in a drive with police on,
      but no police car was confirmed in view); the map's second view and mirrors were
      not looked at; the wrappers have only run under Wine.
+
+46. **A modern frame pipeline next to the original look** (reproduced under Wine 11 in
+   gamescope, 2026-11-21; `[vkr] Modern=1`, F6 or `scripts/ctl.sh <run> modern` switches
+   at run time; off by default). The plumbing that shadows, reflections and real
+   lighting need; by itself it is meant to look like the original.
+   - What it does: the scene is drawn into a 16-bit floating-point target in linear
+     light, with room above white; a second pass applies exposure and a tone curve
+     (unchanged below 0.85, a shoulder above instead of a cut-off), converts to display
+     values and lays the game's 2D layer on top. Lit surfaces are lit per pixel (the
+     normal is interpolated, not the colour) and without the clamp at white.
+   - What it deliberately keeps: the game's colours, lights and materials were made
+     for arithmetic on display values, so a surface's own colour (texture times colour,
+     the lighting sum, fog) is still worked out on display values and converted
+     afterwards. Doing the lighting sum in linear light with the same numbers would
+     darken lit surfaces (ambient 0.16 plus diffuse 0.8 gives 0.96 on display values and
+     0.81 the other way; arithmetic, not a run).
+   - Blending is the part that cannot be kept exactly. The game mixes display values
+     (layer times amount plus what is behind times the rest); the same amount applied
+     to linear light gives another picture, and its flat shadows would fade. No single
+     linear mix equals the game's for every background. The shader therefore hands
+     over, per colour channel, the mix that agrees with the game's for a dark and a
+     bright background (0.15 and 0.85), using blending with a second colour per pixel
+     where the device has it. Exact where the layer is black (shadows), close
+     elsewhere. Additive draws (glows) are weaker when added in linear light; they are
+     multiplied by `[vkr] GlowGain` (150 percent, chosen by eye at night).
+   - Compared with the original look of our renderer, same paused frame
+     (`VKR_MODERN=1 scripts/vkr-compare.sh 1 <name>`, pictures
+     `work/run/vkr/m-all.png`): pixels differing by more than 6 percent: noon 0.34
+     percent of the picture, rain 0.19, night 0.02. Measured at noon inside the
+     translucent pause panel over the sky: 18.5, 26.3, 54.4 percent (red, green, blue)
+     against 24.3, 27.8, 56.4; outside it the two agree within one percent. At night
+     the glows are larger than in the original (by eye).
+   - Cost (test drive on a rainy night, 60 fps cap, 1280x960, 4x anti-aliasing): the
+     renderer's CPU time per frame is the same in both modes (0.7 to 1.3 ms for 1,800
+     to 3,000 draws) and the frame rate stays at the cap. GPU time was not measured.
+   - Not done or not checked: textures are still filtered as display values (a
+     linear-light filter needs a second view of every texture); no bloom; nothing uses
+     the headroom yet except unclamped lighting and glows; the map's second view and
+     the paused frame were seen only in the comparisons above; exposure other than 1;
+     a device without a floating-point target falls back to the original look (code
+     path not run); whether the blended world layers look right in motion is for the
+     owner's eye.
 
 ### Reported, not yet reproduced
 

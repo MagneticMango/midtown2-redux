@@ -40,6 +40,10 @@ gamescope session. **Nothing has been run on Windows yet.**
   ground and buildings, standing objects, vehicles, pedestrians, props, the game's own
   flat shadows, glows, effects, and which object a draw belongs to. The groundwork for
   real shadows, reflections and lighting. F7 tints the picture by kind. [45]
+- **A modern frame pipeline** in the renderer (`[vkr] Modern=1` or F6, off by default):
+  linear light, a floating-point picture with room above white, lighting per pixel, a
+  tone curve at the end. Made to look like the original for now (measured: within a few
+  percent); it is what shadows, reflections and real lighting will be built on. [46]
 
 ### Tooling
 

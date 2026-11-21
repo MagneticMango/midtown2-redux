@@ -199,5 +199,14 @@
 #define GAME_DRAW_FIXED_FN 0x467420        /* objects that never move */
 #define GAME_DRAW_GIZMO_FN 0x579A00        /* moving scenery: next to the "ferry" and "giz_pcar" names */
 #define GAME_DRAW_GIZMO_CAR_FN 0x579F30    /* more of it, right after the "giz_pcar%02d_l" loader (0x579BD0); seen in both cities */
+/* Not all classes show up in a drive. A scan of the exe's read-only data for class tables
+ * with the same shadow and glow functions as the ones met lists 26 tables; of their draw
+ * functions these three are not among the above. 0x541680 was then met in a drive (moving,
+ * San Francisco); it and 0x543BA0 sit among the rail vehicle code ("Unknown rail type",
+ * "SHADOW"/"HLIGHT" loaders at 0x53F7E0 and 0x541A80: the cable cars and subways that
+ * aiMap::Init creates). 0x578240 is next to the gizmo code and has not been seen. */
+#define GAME_DRAW_RAIL_VEHICLE_A_FN 0x541680
+#define GAME_DRAW_RAIL_VEHICLE_B_FN 0x543BA0
+#define GAME_DRAW_GIZMO_OTHER_FN 0x578240
 
 #endif

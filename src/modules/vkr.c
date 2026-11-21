@@ -56,6 +56,7 @@ static vkr_lightset f_sets[VKR_MAX_LIGHTSETS]; static uint32_t f_nsets, f_cur_se
 static LONG st_sets_full;
 static LONG st_kind[VKR_KIND_COUNT]; /* draws by what they belong to (module scene) */
 static int g_show_kinds;
+static int g_modern; static float g_exposure = 1.0f, g_glow_gain = 1.5f;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
@@ -1153,6 +1154,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.passes = f_passes; f_frame.npasses = f_npasses;
     f_frame.lightsets = f_sets; f_frame.nlightsets = f_nsets;
     f_frame.show_kinds = g_show_kinds;
+    f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     if (shown) show_child(1);
     st_overlay += t1 - t0;
@@ -1270,6 +1272,14 @@ static void tick(void)
             if ((f7 && !f7_was) || DeleteFileA(kinds)) { g_show_kinds = !g_show_kinds; log_printf("vkr: tint by kind %s", g_show_kinds ? "on" : "off"); }
             f7_was = f7;
         }
+        {
+            static int f6_was;
+            int f6 = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
+            char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.modern", game_dir());
+            if ((f6 && !f6_was) || DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
+            f6_was = f6;
+        }
     }
     snprintf(path, sizeof(path), "%smm2fix.vkr", game_dir());
     if (DeleteFileA(path) || (down && !key_was_down)) {
@@ -1323,6 +1333,9 @@ static void init(void)
     g_want_active = cfg_int("vkr", "Active", 1);
     g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
     g_show_kinds = cfg_int("vkr", "ShowKinds", 0);
+    g_modern = cfg_int("vkr", "Modern", 0);
+    g_exposure = (float)cfg_int("vkr", "Exposure", 100) / 100.0f;   /* percent */
+    g_glow_gain = (float)cfg_int("vkr", "GlowGain", 150) / 100.0f; /* percent */
     QueryPerformanceFrequency(&g_qpf);
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {
         log_printf("vkr: needs [display] Enabled=1; staying off");

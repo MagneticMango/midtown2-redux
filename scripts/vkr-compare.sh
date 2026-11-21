@@ -3,7 +3,8 @@
 # a screenshot with the experimental renderer and one with the game's own, and mark
 # where they differ. Run inside `nix develop`.
 #   scripts/vkr-compare.sh [seconds to drive before pausing, default 6] [name, default cmp]
-# Output: work/run/vkr/<name>-vkr.png, <name>-game.png, <name>-diff.png (differences in red)
+# Output: work/run/vkr/<name>-vkr.png, <name>-game.png, <name>-diff.png (differences in red);
+# with VKR_MODERN=1 also <name>-modern.png (the renderer's modern mode)
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 WAIT=${1:-6}; NAME=${2:-cmp}
@@ -13,13 +14,17 @@ printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabl
 SIZE=${MM2_GS_SIZE:-1280x960}
 SCALE=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print a[2] / 480 }')
 XOFF=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print int((a[1] - 640 * a[2] / 480) / 2) }')
-MM2_DISPLAY=gamescope MM2_GS_SIZE=$SIZE MM2_DESKTOP=off MM2_RUN_FOR=$((WAIT + 50)) MM2_SHOTS="" MM2_EULA=0 \
+MM2_DISPLAY=gamescope MM2_GS_SIZE=$SIZE MM2_DESKTOP=off MM2_RUN_FOR=$((WAIT + 55)) MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh vkr -nomovie >/dev/null 2>&1 &
 sleep 5
 MM2_SCALE=$SCALE MM2_XOFF=$XOFF scripts/enter-race.sh vkr || exit 1
 if [ "$WAIT" -gt 0 ]; then scripts/ctl.sh vkr down Up; sleep "$WAIT"; scripts/ctl.sh vkr up Up; fi
 scripts/ctl.sh vkr key Escape; sleep 2
-scripts/ctl.sh vkr shot "$NAME-vkr"; scripts/ctl.sh vkr vkr; sleep 1.5
+scripts/ctl.sh vkr shot "$NAME-vkr"
+if [ -n "${VKR_MODERN:-}" ]; then   # also the modern mode of our renderer
+  scripts/ctl.sh vkr modern; sleep 1.5; scripts/ctl.sh vkr shot "$NAME-modern"; scripts/ctl.sh vkr modern; sleep 1
+fi
+scripts/ctl.sh vkr vkr; sleep 1.5
 scripts/ctl.sh vkr shot "$NAME-game"; scripts/ctl.sh vkr vkr; sleep 0.5
 [ -n "${VKR_DUMP:-}" ] && { scripts/ctl.sh vkr vkr; sleep 1; scripts/ctl.sh vkr dump; sleep 1.5; cp work/run/vkr/game/mm2fix.frame "work/run/vkr/$NAME.frame"; }
 wait   # the run ends by its own timer

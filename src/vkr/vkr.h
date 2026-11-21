@@ -91,6 +91,11 @@ typedef struct {
      * alpha 0 = see-through. Only the listed row ranges hold content and are drawn. */
     const uint8_t *overlay; int overlay_w, overlay_h;
     int show_kinds;                    /* debugging: tint every draw by its kind */
+    /* Modern mode: linear light, headroom above white, a tone curve at the end. Off = the
+     * original look, display values as the game made them. */
+    int modern;
+    float exposure;                    /* 1 = as made */
+    float glow_gain;                   /* strength of additive draws (glows) in linear light */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;

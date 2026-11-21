@@ -1,12 +1,18 @@
 /* vkr, Vulkan backend. Draws a vkr_frame with the "original look" shaders and presents it.
  * The only platform-specific part is creating the surface for a Win32 window.
  * Vulkan is loaded at run time (vulkan-1.dll), so nothing depends on it unless the
- * renderer is started. Deliberately simple: one render pass, everything a frame needs is
- * copied into two per-frame buffers, textures are uploaded synchronously. */
+ * renderer is started. Deliberately simple: everything a frame needs is copied into two
+ * per-frame buffers.
+ *
+ * Two ways of drawing a frame. The original look: one render pass straight into the
+ * window's picture, display values as the game made them. The modern mode: the scene goes
+ * into a floating-point target in linear light (shaders modern.*), and a second pass
+ * brings it to the window's picture (post.frag) and lays the 2D layer over it. */
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <windows.h>
 #include <vulkan/vulkan.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "vkr.h"
@@ -14,6 +20,10 @@
 #include "orig_frag.h"
 #include "overlay_vert.h"
 #include "overlay_frag.h"
+#include "modern_vert.h"
+#include "modern_frag.h"
+#include "post_vert.h"
+#include "post_frag.h"
 
 #define VK_FUNCS(X) \
     X(CreateInstance) X(DestroyInstance) X(EnumeratePhysicalDevices) X(GetPhysicalDeviceProperties) X(GetPhysicalDeviceFeatures) \
@@ -68,12 +78,21 @@ static VkImage g_depth; static VkDeviceMemory g_depth_mem; static VkImageView g_
 static VkImage g_msaa; static VkDeviceMemory g_msaa_mem; static VkImageView g_msaa_view; /* colour, when g_samples > 1 */
 static VkSampleCountFlagBits g_samples = VK_SAMPLE_COUNT_1_BIT;
 static float g_aniso = 1.0f;
+static int g_dual_blend; /* the device can blend with a second colour per pixel (modern mode's blended draws) */
 static VkRenderPass g_pass;
 static VkPipelineLayout g_layout;
 static VkDescriptorSetLayout g_set0_layout, g_set1_layout;
 static VkDescriptorPool g_pool;
 static VkShaderModule g_vs, g_fs;
 static VkPipeline g_pipes[NPIPELINES];
+/* modern mode: the scene's target (multisampled when anti-aliasing is on, then resolved), its pass and pipelines */
+#define HDR_FORMAT VK_FORMAT_R16G16B16A16_SFLOAT
+static VkRenderPass g_hdr_pass;
+static VkImage g_hdr_ms, g_hdr; static VkDeviceMemory g_hdr_ms_mem, g_hdr_mem; static VkImageView g_hdr_ms_view, g_hdr_view;
+static VkFramebuffer g_hdr_fb;
+static VkDescriptorSet g_hdr_set;
+static VkShaderModule g_mvs, g_mfs, g_post_vs, g_post_fs;
+static VkPipeline g_pipes_modern[NPIPELINES], g_post_pipe;
 static VkSampler g_samplers[4];
 /* the 2D layer: one image of the picture's size, refreshed row range by row range */
 static VkImage g_ov_img; static VkDeviceMemory g_ov_mem; static VkImageView g_ov_view;
@@ -183,6 +202,10 @@ static void destroy_swapchain_parts(void)
     }
     if (g_depth_view) { vkDestroyImageView(g_dev, g_depth_view, NULL); vkDestroyImage(g_dev, g_depth, NULL); vkFreeMemory(g_dev, g_depth_mem, NULL); }
     if (g_msaa_view) { vkDestroyImageView(g_dev, g_msaa_view, NULL); vkDestroyImage(g_dev, g_msaa, NULL); vkFreeMemory(g_dev, g_msaa_mem, NULL); }
+    if (g_hdr_fb) vkDestroyFramebuffer(g_dev, g_hdr_fb, NULL);
+    if (g_hdr_view) { vkDestroyImageView(g_dev, g_hdr_view, NULL); vkDestroyImage(g_dev, g_hdr, NULL); vkFreeMemory(g_dev, g_hdr_mem, NULL); }
+    if (g_hdr_ms_view) { vkDestroyImageView(g_dev, g_hdr_ms_view, NULL); vkDestroyImage(g_dev, g_hdr_ms, NULL); vkFreeMemory(g_dev, g_hdr_ms_mem, NULL); }
+    g_hdr_fb = VK_NULL_HANDLE; g_hdr_view = VK_NULL_HANDLE; g_hdr_ms_view = VK_NULL_HANDLE;
     g_depth_view = VK_NULL_HANDLE;
     g_msaa_view = VK_NULL_HANDLE;
     g_nimages = 0;
@@ -235,16 +258,37 @@ static int make_swapchain(uint32_t w, uint32_t h)
         else { att[0] = g_views[i]; att[1] = g_depth_view; }
         CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, &g_fbs[i]));
     }
+    if (g_hdr_pass) { /* the modern mode's target; without it that mode is simply not offered */
+        int msaa = g_samples != VK_SAMPLE_COUNT_1_BIT;
+        VkImageView att[3];
+        VkFramebufferCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_hdr_pass, .attachmentCount = msaa ? 3 : 2,
+            .pAttachments = att, .width = g_extent.width, .height = g_extent.height, .layers = 1 };
+        VkDescriptorSetAllocateInfo dai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_set1_layout };
+        VkDescriptorImageInfo ii = { g_ov_sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 0, .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
+        if (!make_image(&g_hdr, &g_hdr_mem, &g_hdr_view, g_extent.width, g_extent.height, 1, VK_SAMPLE_COUNT_1_BIT, HDR_FORMAT,
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
+        if (msaa && !make_image(&g_hdr_ms, &g_hdr_ms_mem, &g_hdr_ms_view, g_extent.width, g_extent.height, 1, g_samples, HDR_FORMAT,
+                                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
+        if (msaa) { att[0] = g_hdr_ms_view; att[1] = g_depth_view; att[2] = g_hdr_view; }
+        else { att[0] = g_hdr_view; att[1] = g_depth_view; }
+        CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, &g_hdr_fb));
+        if (!g_hdr_set) CHECK(vkAllocateDescriptorSets(g_dev, &dai, &g_hdr_set));
+        ii.imageView = g_hdr_view;
+        wr.dstSet = g_hdr_set;
+        vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
+    }
     LOG("vkr: swapchain %ux%u, %u images", g_extent.width, g_extent.height, g_nimages);
     return 1;
 }
 
-static int make_pipeline(int key, VkPipeline *out)
+static int make_pipeline(int key, VkPipeline *out, int modern)
 {
     int blend = key % 3, no_ztest = (key / 3) & 1, no_zwrite = (key / 6) & 1, cull = (key / 12) % 3, lines = key / 36;
     VkPipelineShaderStageCreateInfo stages[2] = {
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_fs, .pName = "main" } };
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = modern ? g_mvs : g_vs, .pName = "main" },
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = modern ? g_mfs : g_fs, .pName = "main" } };
     VkVertexInputBindingDescription bind = { 0, sizeof(vkr_vertex), VK_VERTEX_INPUT_RATE_VERTEX };
     VkVertexInputAttributeDescription attrs[4] = {
         { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(vkr_vertex, pos) }, { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(vkr_vertex, normal) },
@@ -271,18 +315,24 @@ static int make_pipeline(int key, VkPipeline *out)
     VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 3, .pDynamicStates = dyn };
     VkGraphicsPipelineCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
         .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
-        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = g_pass };
+        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = modern ? g_hdr_pass : g_pass };
+    if (modern && blend == 1 && g_dual_blend) { /* the shader hands over what to add and, per channel, how much to cover */
+        att.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        att.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR;
+    }
     CHECK(vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, out));
     return 1;
 }
 
-static int make_overlay_pipeline(void)
+/* A pipeline that covers the picture without vertex data, in the window's pass: the 2D
+ * layer's bands (post = 0) or the modern mode's last step (post = 1). */
+static int make_cover_pipeline(int post, VkPipeline *out)
 {
     VkPipelineShaderStageCreateInfo stages[2] = {
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = g_ov_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = g_ov_fs, .pName = "main" } };
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = post ? g_post_vs : g_ov_vs, .pName = "main" },
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post ? g_post_fs : g_ov_fs, .pName = "main" } };
     VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
-    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
+    VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = post ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
     VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1.0f };
@@ -295,7 +345,7 @@ static int make_overlay_pipeline(void)
     VkGraphicsPipelineCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
         .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
         .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = g_pass };
-    CHECK(vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, &g_ov_pipe));
+    CHECK(vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, out));
     return 1;
 }
 
@@ -537,6 +587,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
             want.samplerAnisotropy = VK_TRUE;
             g_aniso = (float)opt->anisotropy < props.limits.maxSamplerAnisotropy ? (float)opt->anisotropy : props.limits.maxSamplerAnisotropy;
         }
+        if (have.dualSrcBlend) { want.dualSrcBlend = VK_TRUE; g_dual_blend = 1; }
         for (g_samples = VK_SAMPLE_COUNT_1_BIT; s >= 2; s /= 2) /* the largest supported count not above the wish */
             if (((s & (s - 1)) == 0) && (counts & (VkSampleCountFlags)s)) { g_samples = (VkSampleCountFlagBits)s; break; }
         VkDeviceQueueCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = g_qfam, .queueCount = 1, .pQueuePriorities = &prio };
@@ -591,6 +642,21 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkRenderPassCreateInfo rp = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = msaa ? 3 : 2, .pAttachments = att,
             .subpassCount = 1, .pSubpasses = &sub, .dependencyCount = 1, .pDependencies = &dep };
         CHECK(vkCreateRenderPass(g_dev, &rp, NULL, &g_pass));
+        {   /* The modern mode's scene pass: the same shape with a floating-point colour target that is read afterwards. */
+            VkFormatProperties fp;
+            VkSubpassDependency deps[2] = { dep, { .srcSubpass = 0, .dstSubpass = VK_SUBPASS_EXTERNAL,
+                .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT } };
+            vkGetPhysicalDeviceFormatProperties(g_phys, HDR_FORMAT, &fp);
+            att[0].format = att[2].format = HDR_FORMAT;
+            att[0].finalLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            att[2].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            rp.dependencyCount = 2; rp.pDependencies = deps;
+            if ((fp.optimalTilingFeatures & (VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) ==
+                (VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
+                CHECK(vkCreateRenderPass(g_dev, &rp, NULL, &g_hdr_pass));
+            else LOG("vkr: no floating-point target on this device: the modern mode is not available");
+        }
     }
     {
         VkDescriptorSetLayoutBinding b0[2] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
@@ -602,9 +668,9 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 } };
+        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 + 4 } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-            .maxSets = SLOTS + MAX_TEXTURES * 4, .poolSizeCount = 2, .pPoolSizes = sizes };
+            .maxSets = SLOTS + MAX_TEXTURES * 4 + 4, .poolSizeCount = 2, .pPoolSizes = sizes };
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
         VkShaderModuleCreateInfo fs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_frag), .pCode = orig_frag };
         CHECK(vkCreateDescriptorSetLayout(g_dev, &l0, NULL, &g_set0_layout));
@@ -618,6 +684,14 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         fs.codeSize = sizeof(overlay_frag); fs.pCode = overlay_frag;
         CHECK(vkCreateShaderModule(g_dev, &vs, NULL, &g_ov_vs));
         CHECK(vkCreateShaderModule(g_dev, &fs, NULL, &g_ov_fs));
+        vs.codeSize = sizeof(modern_vert); vs.pCode = modern_vert;
+        fs.codeSize = sizeof(modern_frag); fs.pCode = modern_frag;
+        CHECK(vkCreateShaderModule(g_dev, &vs, NULL, &g_mvs));
+        CHECK(vkCreateShaderModule(g_dev, &fs, NULL, &g_mfs));
+        vs.codeSize = sizeof(post_vert); vs.pCode = post_vert;
+        fs.codeSize = sizeof(post_frag); fs.pCode = post_frag;
+        CHECK(vkCreateShaderModule(g_dev, &vs, NULL, &g_post_vs));
+        CHECK(vkCreateShaderModule(g_dev, &fs, NULL, &g_post_fs));
         {
             VkSamplerCreateInfo sc = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_NEAREST, .minFilter = VK_FILTER_NEAREST,
                 .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE };
@@ -711,13 +785,16 @@ int vkr_render(const vkr_frame *f, int width, int height)
     VkResult r;
     frame_ubo ubo;
     uint32_t image, i, offs[2] = { 0, VKR_MAX_PASSES * UBO_STRIDE }, nsets = f->nlightsets < VKR_MAX_LIGHTSETS ? f->nlightsets : VKR_MAX_LIGHTSETS, cur_set = 0xFFFFFFFFu;
-    int slot, last_pipe = -1, overlay_runs = 0;
+    int slot, last_pipe = -1, overlay_runs = 0, modern;
+    VkPipeline *pipes;
     uint32_t last_layer = 0xFFFFFFFFu;
     uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
     VkDescriptorSet last_set = VK_NULL_HANDLE;
     if (!g_started || width <= 0 || height <= 0) return 0;
     if (!g_swap || g_extent.width != (uint32_t)width || g_extent.height != (uint32_t)height)
         if (!make_swapchain((uint32_t)width, (uint32_t)height)) return 0;
+    modern = f->modern && g_hdr_pass && g_hdr_fb;
+    pipes = modern ? g_pipes_modern : g_pipes;
     slot = g_slot;
     vkWaitForFences(g_dev, 1, &g_fence[slot], VK_TRUE, UINT64_MAX);
     collect_garbage(slot);
@@ -749,6 +826,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         mul4(p->view, p->proj, ubo.viewproj);
         memcpy(ubo.fogcolor, p->fog_color, 12);
         ubo.fogrange[0] = p->fog_start; ubo.fogrange[1] = p->fog_end > p->fog_start ? p->fog_end : p->fog_start + 1.0f;
+        ubo.fogrange[2] = f->glow_gain > 0.0f ? f->glow_gain : 1.0f; ubo.fogrange[3] = f->exposure > 0.0f ? f->exposure : 1.0f;
         memcpy((uint8_t *)g_ub[slot].map + i * UBO_STRIDE, &ubo, sizeof(ubo));
     }
 
@@ -780,7 +858,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
         g_ov_ready = 1;
         overlay_runs = nruns;
     }
-    rb.framebuffer = g_fbs[image];
+    rb.framebuffer = modern ? g_hdr_fb : g_fbs[image];
+    if (modern) rb.renderPass = g_hdr_pass;
     rb.renderArea.extent = g_extent;
     vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindVertexBuffers(cmd, 0, 1, &g_vb[slot].buf, &zero);
@@ -809,7 +888,11 @@ int vkr_render(const vkr_frame *f, int width, int height)
             sc = (VkRect2D){ { (int32_t)(x0 + 0.5f), (int32_t)(y0 + 0.5f) }, { (uint32_t)(pw + 0.5f), (uint32_t)(ph + 0.5f) } };
             vkCmdSetViewport(cmd, 0, 1, &vp);
             vkCmdSetScissor(cmd, 0, 1, &sc);
-            if (p->clear_color) ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = 0, .clearValue = { .color = { { p->color[0], p->color[1], p->color[2], 1.0f } } } };
+            if (p->clear_color) {
+                float r = p->color[0], g = p->color[1], b = p->color[2];
+                if (modern) { r = powf(r, 2.2f); g = powf(g, 2.2f); b = powf(b, 2.2f); } /* that target holds linear light */
+                ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = 0, .clearValue = { .color = { { r, g, b, 1.0f } } } };
+            }
             if (p->clear_depth) ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .clearValue = { .depthStencil = { 1.0f, 0 } } };
             cr.rect = sc;
             if (na) vkCmdClearAttachments(cmd, na, ca, 1, &cr);
@@ -829,8 +912,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
             last_layer = d->layer;
         }
         if (key != last_pipe) {
-            if (!g_pipes[key] && !make_pipeline(key, &g_pipes[key])) continue;
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pipes[key]);
+            if (!pipes[key] && !make_pipeline(key, &pipes[key], modern)) continue;
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[key]);
             last_pipe = key;
         }
         if (set != last_set) {
@@ -841,12 +924,30 @@ int vkr_render(const vkr_frame *f, int width, int height)
         memcpy(push.diffuse, d->diffuse, 16);
         memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
         memcpy(push.emissive_flags, d->emissive, 12);
-        push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = f->show_kinds ? (float)(d->kind + 1) : 0.0f; push.depth[3] = 0;
-        push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0));
+        push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = f->show_kinds ? (float)(d->kind + 1) : 0.0f; push.depth[3] = (float)d->kind;
+        push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) |
+                                         ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_BLEND_ADD) ? 64 : 0) | (g_dual_blend ? 128 : 0));
         vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
     }
-    if (overlay_runs && (g_ov_pipe || make_overlay_pipeline())) {
+    if (modern) { /* the scene is complete: bring it to the window's picture */
+        vkCmdEndRenderPass(cmd);
+        rb.renderPass = g_pass;
+        rb.framebuffer = g_fbs[image];
+        vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+        if (g_post_pipe || make_cover_pipeline(1, &g_post_pipe)) {
+            offs[0] = 0; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
+            vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
+            sc = (VkRect2D){ { 0, 0 }, g_extent };
+            vkCmdSetViewport(cmd, 0, 1, &vp);
+            vkCmdSetScissor(cmd, 0, 1, &sc);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_post_pipe);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &g_hdr_set, 0, NULL);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+        }
+    }
+    if (overlay_runs && (g_ov_pipe || make_cover_pipeline(0, &g_ov_pipe))) {
         offs[0] = 0; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
         vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
         sc = (VkRect2D){ { 0, 0 }, g_extent };
