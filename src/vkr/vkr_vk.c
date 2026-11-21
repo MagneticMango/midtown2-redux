@@ -29,7 +29,7 @@
     X(DestroyPipeline) X(CreateDescriptorSetLayout) X(CreateDescriptorPool) X(AllocateDescriptorSets) X(FreeDescriptorSets) \
     X(UpdateDescriptorSets) X(CreateSampler) X(CreateCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) \
     X(EndCommandBuffer) X(ResetCommandBuffer) X(QueueSubmit) X(CreateFence) X(WaitForFences) X(ResetFences) \
-    X(CreateSemaphore) X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) \
+    X(CreateSemaphore) X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) X(CmdSetDepthBias) X(CmdClearAttachments) \
     X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDrawIndexed) \
     X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw)
 #define X(name) static PFN_vk##name vk##name;
@@ -43,6 +43,7 @@ VK_FUNCS(X)
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
 typedef struct { float viewproj[16], ambient[4], ldir[4][4], lcol[4][4], fogcolor[4], fogrange[4]; } frame_ubo;
+#define UBO_STRIDE 256u /* one per pass; a multiple of every allowed uniform offset alignment */
 typedef struct { float world[16], diffuse[4], ambient_ref[4], emissive_flags[4], depth[4]; } draw_push;
 
 static vkr_log_fn LOG;
@@ -255,7 +256,8 @@ static int make_pipeline(int key, VkPipeline *out)
      * clockwise for Vulkan too. Front = counter-clockwise; cull back drops clockwise. */
     VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .polygonMode = VK_POLYGON_MODE_FILL, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f,
-        .cullMode = cull == 1 ? VK_CULL_MODE_BACK_BIT : cull == 2 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE };
+        .cullMode = cull == 1 ? VK_CULL_MODE_BACK_BIT : cull == 2 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE,
+        .depthBiasEnable = VK_TRUE /* amount set per draw, zero for most */ };
     VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = g_samples };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
         .depthTestEnable = !no_ztest, .depthWriteEnable = !no_ztest && !no_zwrite, .depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL };
@@ -264,8 +266,8 @@ static int make_pipeline(int key, VkPipeline *out)
         .dstColorBlendFactor = blend == 1 ? VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA : VK_BLEND_FACTOR_ONE, .colorBlendOp = VK_BLEND_OP_ADD,
         .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO, .alphaBlendOp = VK_BLEND_OP_ADD };
     VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att };
-    VkDynamicState dyn[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
-    VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
+    VkDynamicState dyn[3] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_BIAS };
+    VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 3, .pDynamicStates = dyn };
     VkGraphicsPipelineCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
         .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
         .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = g_pass };
@@ -590,7 +592,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         CHECK(vkCreateRenderPass(g_dev, &rp, NULL, &g_pass));
     }
     {
-        VkDescriptorSetLayoutBinding b0 = { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+        VkDescriptorSetLayoutBinding b0 = { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
         VkDescriptorSetLayoutBinding b1 = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
         VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b0 };
         VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b1 };
@@ -598,7 +600,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SLOTS }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 } };
+        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
             .maxSets = SLOTS + MAX_TEXTURES * 4, .poolSizeCount = 2, .pPoolSizes = sizes };
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
@@ -647,11 +649,11 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         for (i = 0; i < SLOTS; i++) {
             VkDescriptorBufferInfo bi = { VK_NULL_HANDLE, 0, sizeof(frame_ubo) };
             VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 0, .descriptorCount = 1,
-                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &bi };
+                .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pBufferInfo = &bi };
             CHECK(vkCreateFence(g_dev, &fc, NULL, &g_fence[i]));
             CHECK(vkCreateSemaphore(g_dev, &sc, NULL, &g_acquired[i]));
             CHECK(vkCreateSemaphore(g_dev, &sc, NULL, &g_rendered[i]));
-            if (!make_buffer(&g_ub[i], sizeof(frame_ubo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return 0;
+            if (!make_buffer(&g_ub[i], UBO_STRIDE * VKR_MAX_PASSES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return 0;
             bi.buffer = g_ub[i].buf;
             vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
         }
@@ -705,6 +707,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
     frame_ubo ubo;
     uint32_t image, i;
     int slot, last_pipe = -1, overlay_runs = 0;
+    uint32_t last_layer = 0xFFFFFFFFu;
+    uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
     VkDescriptorSet last_set = VK_NULL_HANDLE;
     if (!g_started || width <= 0 || height <= 0) return 0;
     if (!g_swap || g_extent.width != (uint32_t)width || g_extent.height != (uint32_t)height)
@@ -724,13 +728,16 @@ int vkr_render(const vkr_frame *f, int width, int height)
     memcpy(g_vb[slot].map, f->verts, (size_t)f->nverts * sizeof(vkr_vertex));
     memcpy(g_ib[slot].map, f->indices, (size_t)f->nindices * 4);
     memset(&ubo, 0, sizeof(ubo));
-    mul4(f->view, f->proj, ubo.viewproj);
     memcpy(ubo.ambient, f->ambient, 12);
     ubo.ambient[3] = (float)f->nlights;
     for (i = 0; i < (uint32_t)f->nlights && i < 4; i++) { memcpy(ubo.ldir[i], f->lights[i].dir, 12); memcpy(ubo.lcol[i], f->lights[i].color, 12); }
-    memcpy(ubo.fogcolor, f->fog_color, 12);
-    ubo.fogrange[0] = f->fog_start; ubo.fogrange[1] = f->fog_end > f->fog_start ? f->fog_end : f->fog_start + 1.0f;
-    memcpy(g_ub[slot].map, &ubo, sizeof(ubo));
+    for (i = 0; i < npasses; i++) {
+        const vkr_pass *p = &f->passes[i];
+        mul4(p->view, p->proj, ubo.viewproj);
+        memcpy(ubo.fogcolor, p->fog_color, 12);
+        ubo.fogrange[0] = p->fog_start; ubo.fogrange[1] = p->fog_end > p->fog_start ? p->fog_end : p->fog_start + 1.0f;
+        memcpy((uint8_t *)g_ub[slot].map + i * UBO_STRIDE, &ubo, sizeof(ubo));
+    }
 
     cmd = g_cmd[slot];
     vkResetCommandBuffer(cmd, 0);
@@ -763,21 +770,45 @@ int vkr_render(const vkr_frame *f, int width, int height)
     rb.framebuffer = g_fbs[image];
     rb.renderArea.extent = g_extent;
     vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
-    /* negative height: y up in clip space, as the game's projection expects */
-    vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
-    sc = (VkRect2D){ { 0, 0 }, g_extent };
-    vkCmdSetViewport(cmd, 0, 1, &vp);
-    vkCmdSetScissor(cmd, 0, 1, &sc);
     vkCmdBindVertexBuffers(cmd, 0, 1, &g_vb[slot].buf, &zero);
     vkCmdBindIndexBuffer(cmd, g_ib[slot].buf, 0, VK_INDEX_TYPE_UINT32);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 0, NULL);
     for (i = 0; i < f->ndraws; i++) {
         const vkr_draw *d = &f->draws[i];
         int key = pipeline_key(d->flags);
         const texture *t = &g_tex[(d->texture < MAX_TEXTURES && g_tex[d->texture].used) ? d->texture : 0];
         VkDescriptorSet set = t->set[((d->flags & VKR_CLAMP_U) ? 1 : 0) | ((d->flags & VKR_CLAMP_V) ? 2 : 0)];
         draw_push push;
-        if (!d->index_count) continue;
+        if (!d->index_count || d->pass >= npasses) continue;
+        if (d->pass != cur_pass) { /* next camera: its rectangle, its clears, its uniforms */
+            const vkr_pass *p = &f->passes[d->pass];
+            uint32_t off = d->pass * UBO_STRIDE, na = 0;
+            float W = (float)g_extent.width, H = (float)g_extent.height;
+            float x0 = p->x * W, y0 = p->y * H, pw = p->w * W, ph = p->h * H;
+            VkClearAttachment ca[2];
+            VkClearRect cr = { .layerCount = 1 };
+            if (x0 < 0) { pw += x0; x0 = 0; }
+            if (y0 < 0) { ph += y0; y0 = 0; }
+            if (x0 + pw > W) pw = W - x0;
+            if (y0 + ph > H) ph = H - y0;
+            if (pw < 1 || ph < 1) { x0 = y0 = 0; pw = W; ph = H; }
+            /* negative height: y up in clip space, as the game's projection expects */
+            vp = (VkViewport){ x0, y0 + ph, pw, -ph, 0.0f, 1.0f };
+            sc = (VkRect2D){ { (int32_t)(x0 + 0.5f), (int32_t)(y0 + 0.5f) }, { (uint32_t)(pw + 0.5f), (uint32_t)(ph + 0.5f) } };
+            vkCmdSetViewport(cmd, 0, 1, &vp);
+            vkCmdSetScissor(cmd, 0, 1, &sc);
+            if (p->clear_color) ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = 0, .clearValue = { .color = { { p->color[0], p->color[1], p->color[2], 1.0f } } } };
+            if (p->clear_depth) ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .clearValue = { .depthStencil = { 1.0f, 0 } } };
+            cr.rect = sc;
+            if (na) vkCmdClearAttachments(cmd, na, ca, 1, &cr);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 1, &off);
+            cur_pass = d->pass;
+        }
+        if (d->layer != last_layer) {
+            /* towards the viewer: a few steps of the depth buffer plus the depth change across one pixel,
+             * which is what separates two triangles of one plane at flat angles */
+            vkCmdSetDepthBias(cmd, -24.0f * (float)d->layer, 0.0f, -1.0f * (float)d->layer);
+            last_layer = d->layer;
+        }
         if (key != last_pipe) {
             if (!g_pipes[key] && !make_pipeline(key, &g_pipes[key])) continue;
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_pipes[key]);
@@ -797,6 +828,12 @@ int vkr_render(const vkr_frame *f, int width, int height)
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
     }
     if (overlay_runs && (g_ov_pipe || make_overlay_pipeline())) {
+        uint32_t off = 0;
+        vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
+        sc = (VkRect2D){ { 0, 0 }, g_extent };
+        vkCmdSetViewport(cmd, 0, 1, &vp);
+        vkCmdSetScissor(cmd, 0, 1, &sc);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 1, &off);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_ov_pipe);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &g_ov_set, 0, NULL);
         for (i = 0; i < (uint32_t)overlay_runs; i++) {

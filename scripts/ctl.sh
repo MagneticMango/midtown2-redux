@@ -43,6 +43,7 @@ case "$CMD" in
   trace) : > "$RUN/game/mm2fix.trace" ;;   # ask mm2fix for a one-frame Direct3D trace
   dump) rm -f "$RUN/game/mm2fix.frame"; : > "$RUN/game/mm2fix.dump" ;;   # one frame's draw stream -> game/mm2fix.frame
   vkr) : > "$RUN/game/mm2fix.vkr" ;;   # toggle the experimental renderer (module vkr)
+  mark) : > "$RUN/game/mm2fix.mark" ;;   # module where: log the position and dump the frame to game/mm2fix.markN.frame
   fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;
   alive) pgrep -f 'midtown2.exe' >/dev/null ;;
   *) echo "unknown command $CMD" >&2; exit 2 ;;

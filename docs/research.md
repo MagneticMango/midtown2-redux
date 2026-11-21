@@ -552,6 +552,61 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        is not identified) and, seen in the paused comparison, the translucent panel
        behind the pause menu, which is missing in our picture (not identified how it
        is drawn).
+   - **Map (Tab) broke the picture** (reported by the owner on the Deck, reproduced:
+     `map-Tab-vkr.png` against `map-Tab-game.png` in `work/run/vkr`). With the map on
+     the game draws two views per frame: the road view into the upper half of the
+     picture and, after a clear, the map with its own camera into the lower half. The
+     prototype knew one camera and no viewport rectangle. The frame description now
+     carries a list of passes (camera, rectangle, fog, clears) and each draw names its
+     pass; after the change the two pictures match by eye (same run names).
+   - **Walls drawn twice in one plane** (reproduced as geometry with
+     `tools/coplanar.py` on dumped frames; the flicker itself was reported by the owner
+     on the Deck and has not been seen in our screenshots). The game draws a building
+     front and then, in the same plane, a strip filling the gap down to sloping ground,
+     with other vertices and often the same texture mapped differently; hundreds of
+     such pairs per frame. Hypothesis: with "less or equal" and a 16-bit depth buffer
+     the later draw won, while our 32-bit buffer tells them apart by rounding noise.
+     `[vkr] LayerWalls` (default 1) brings each later opaque draw in a wall plane
+     already used in the frame nearer by 4e-6 of the depth range per layer (at most
+     3), less than one step of a 16-bit buffer. The owner marked two places in a live
+     session (camera at -1071, 8.5, -656 and -1048, 9.1, -658, looking 273 degrees;
+     frames kept in `work/run/marks`). At the first, draws 556 and 557 are one wall
+     drawn twice with the same texture: y 12.45 to 24 with v 0 to 3, then y 9.4 to
+     19.5 with v -2.5 to 0, overlapping over 7 m of height. With LayerWalls on,
+     three screenshots of the standing view are identical and both places look
+     steady (`wall.png`, `wall2.png`); the game's own picture shows fine stripes in
+     the strip above the sidewalk at the second place. Whether it still flickers in
+     motion is for the owner to say. Earlier check, not confirmed: a still comparison at
+     the spawn (`lw.png`) shows no visible difference with it off or on.
+   - **Pedestrians drawn over cars and buildings** (reported by the owner; cause found
+     in the frame marked by the owner, `work/run/marks3`, fix not yet confirmed by
+     eye). Nearby pedestrians are drawn with `DrawPrimitiveStrided` /
+     `DrawIndexedPrimitiveStrided` (35 draws for one pedestrian 11 m from the camera),
+     which the module did not hook. They went to the game's render surface and came
+     back through the 2D layer, on top of everything like the HUD. Both calls are now
+     captured (663 strided draws per 10 s at the spawn). Confirmed by the owner in a live
+     session: pedestrians are hidden correctly. Distant pedestrians are
+     ordinary draws and were never affected. The game's "nearer" depth range is used
+     for the flat shadows under vehicles, not for pedestrians.
+   - Wall layering, later rounds with the owner at the marked places: a fixed offset
+     was not enough at flat angles (now a slope-scaled depth bias per layer), and the
+     game's shadow pass (a blended draw with exactly the corners of each wall piece,
+     one 128x128 texture) was left behind the moved piece, which made walls brighter
+     and left a seam. Each shadow draw now takes the layer of the opaque piece with
+     the same corners, and a piece is layered only above earlier pieces it really
+     overlaps (bounding boxes in the plane), so stacked pieces do not use up the
+     layers. F8 switches layering at run time. Confirmed by the owner in a live
+     session for the build before the overlap test: wall texture and shadow steady,
+     a slight flicker left at one place; the overlap test has only had a 90 s drive
+     (1,057 m, no mismatches), not the owner's eye.
+   - Cruise tests start without police: `scripts/enter-race.sh` goes through the Races
+     page and turns the cop density slider to zero (the setting is not kept in the
+     saved profile). `scripts/vkr-live.sh` starts a session for the owner to drive.
+   - Module `where` (off by default): camera position at the top of the picture under
+     both renderers; F9 writes the position to the log and the frame's draw stream to
+     `mm2fix.markN.frame`. `d3dtrace` now sits after `vkr` in the module table so a dump
+     also works while `vkr` withholds the draws. With `where` on, a frame's work under
+     `vkr` rose from about 5 to about 8.7 ms in one run (drawing text on the surface).
    - `scripts/vkr-compare.sh` pauses the game and screenshots the same frame through
      both renderers with a difference mask. The pause panel tints the game's own
      picture, so the mask is only a rough guide so far.

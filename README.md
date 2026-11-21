@@ -106,8 +106,8 @@ Next:
 3. **Keep mapping the executable** (functions, classes, data) so each fix rests on
    understood code.
 4. **Stretch**: an alternate graphics mode next to the original look (better shadows,
-   real-time reflections, ambient occlusion), upgraded textures and models, a native Linux
-   build.
+   real-time reflections, ambient occlusion), upgraded textures and models, a VR mode, a
+   native Linux build.
 
 ## Repository layout
 

@@ -22,6 +22,7 @@ static volatile DWORD g_render_thread;
 static void (*g_overlay)(void *);
 void telemetry_set_overlay(void (*draw)(void *)) { g_overlay = draw; }
 LONG telemetry_frames(void) { return g_frames; }
+void telemetry_camera(float pos[3], float fwd[2]) { pos[0] = g_cam[0]; pos[1] = g_cam[1]; pos[2] = g_cam[2]; fwd[0] = g_fwd[0]; fwd[1] = g_fwd[1]; }
 DWORD telemetry_render_thread(void) { return g_render_thread; }
 
 static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)

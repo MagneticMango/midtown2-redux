@@ -19,6 +19,8 @@ static int g_draw;
 
 /* ---- binary frame dump ---- */
 static volatile LONG g_dump_request;
+static char g_dump_name[64] = "mm2fix.frame";
+void d3dtrace_request_dump(const char *name) { snprintf(g_dump_name, sizeof(g_dump_name), "%s", name); InterlockedExchange(&g_dump_request, 1); }
 static FILE *g_dump;
 static void *g_dumped_tex[2048];
 static int g_ndumped_tex, g_dump_draws, g_dump_failed;
@@ -252,7 +254,7 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
     if (!g_dump && InterlockedExchange(&g_dump_request, 0)) {
         char out[MAX_PATH];
         D3DVIEWPORT7 vp;
-        snprintf(out, sizeof(out), "%smm2fix.frame", game_dir());
+        snprintf(out, sizeof(out), "%s%s", game_dir(), g_dump_name);
         g_dump = fopen(out, "wb");
         if (g_dump) {
             memset(&vp, 0, sizeof(vp));
@@ -273,7 +275,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
     if (g_dump) {
         fclose(g_dump);
         g_dump = NULL;
-        log_printf("d3dtrace: frame dumped to mm2fix.frame: %d draws, %d textures, %d not readable",
+        log_printf("d3dtrace: frame dumped: %d draws, %d textures, %d not readable",
                    g_dump_draws, g_ndumped_tex, g_dump_failed);
     }
     return real_EndScene(d);
@@ -302,7 +304,7 @@ static void tick(void)
     {
         char path[MAX_PATH];
         snprintf(path, sizeof(path), "%smm2fix.dump", game_dir());
-        if (DeleteFileA(path)) InterlockedExchange(&g_dump_request, 1);
+        if (DeleteFileA(path)) d3dtrace_request_dump("mm2fix.frame");
     }
     if (!dev || dev == g_dev) return;
     g_dev = dev;

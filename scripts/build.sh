@@ -16,7 +16,7 @@ for sh in orig.vert orig.frag overlay.vert overlay.frag; do
   name=$(echo "$sh" | tr . _)
   glslangValidator -V --quiet --vn "$name" -o "$ROOT/build/gen/$name.h" "vkr/shaders/$sh"
 done
-$CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/main.c modules/*.c vkr/*.c -Wl,--enable-stdcall-fixup
+$CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/main.c modules/*.c vkr/*.c -lgdi32 -Wl,--enable-stdcall-fixup
 $CC $CFLAGS -mwindows -o "$ROOT/build/mm2launch.exe" launcher/launcher.c
 $CC $CFLAGS -shared -o "$ROOT/build/dinput.dll" proxy/dinput.c proxy/dinput.def -Wl,--enable-stdcall-fixup
 ls -la "$ROOT/build"

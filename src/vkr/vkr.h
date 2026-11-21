@@ -36,14 +36,27 @@ typedef struct {
     /* Depth range this draw is mapped into (0..1 = the whole range). The game layers things
      * that lie on other surfaces by giving them a slightly nearer range. */
     float depth_min, depth_max;
+    uint32_t layer;                    /* 0, or 1..3: lies in the plane of something drawn before and must cover it */
+    uint32_t pass;                     /* index into the frame's passes; never decreases from draw to draw */
 } vkr_draw;
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 
+/* One camera drawing into one rectangle of the picture. A frame has one for the ordinary
+ * view and more when the game shows several views at once (the map under the road view);
+ * a renderer with two eyes would have one per eye. */
+#define VKR_MAX_PASSES 16
 typedef struct {
     float view[16], proj[16];
-    float ambient[3];
+    float x, y, w, h;                       /* rectangle as fractions of the picture, y down */
     float fog_color[3], fog_start, fog_end; /* linear, by distance along the view direction */
+    int clear_depth;                        /* forget the depth of what was drawn there before */
+    int clear_color; float color[3];        /* fill the rectangle first */
+} vkr_pass;
+
+typedef struct {
+    const vkr_pass *passes; uint32_t npasses;
+    float ambient[3];
     int nlights;
     vkr_light lights[4];
     const vkr_vertex *verts; uint32_t nverts;

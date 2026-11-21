@@ -1,0 +1,20 @@
+#!/bin/sh
+# A live session for the owner to drive: free roam without police, the experimental
+# renderer on, the position overlay on (F8 wall layering, F9 mark, F10 renderer).
+# Capped at 60 fps, ends by itself. Run inside `nix develop`.
+#   scripts/vkr-live.sh [minutes, default 40]
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
+MIN=${1:-40}
+pkill -f 'midtown2[.]exe'; sleep 3; pkill -x gamescope-wl; sleep 3
+rm -f work/run/vkr/game/mm2fix.log
+[ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
+restore() { [ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini; }
+trap restore EXIT
+printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[vkr]\nEnabled=1\n[where]\nEnabled=1\n[pad]\nAutoSetup=0\n%s\n' "${VKR_INI:-}" > work/mm2fix.ini
+MM2_DISPLAY=gamescope MM2_GS_SIZE=1280x960 MM2_DESKTOP=off MM2_RUN_FOR=$((MIN * 60)) MM2_SHOTS="" MM2_EULA=0 \
+  MM2_PROFILE=cruise-max scripts/run-wine.sh vkr -nomovie >/dev/null 2>&1 &
+sleep 5
+MM2_SCALE=2 MM2_XOFF=0 scripts/enter-race.sh vkr && echo "live session ready" > work/run/vkr/live.ready
+restore   # the running game has its own copy
+wait

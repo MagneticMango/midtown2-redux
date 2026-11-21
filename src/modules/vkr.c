@@ -22,6 +22,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -50,7 +51,11 @@ static vkr_vertex *f_verts; static uint32_t f_nverts, f_cap_verts;
 static uint32_t *f_idx; static uint32_t f_nidx, f_cap_idx;
 static vkr_draw *f_draws; static uint32_t f_ndraws, f_cap_draws;
 static vkr_frame f_frame;
-static int f_have_camera, f_have_lights;
+static int f_have_lights;
+static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
+static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
+static int f_clear_depth, f_clear_color; static D3DCOLOR f_clear_argb; /* clears since the last draw */
+static int g_pic_w, g_pic_h;     /* size of the picture, for viewport rectangles */
 static int f_new_scene; /* the lists still hold the previous frame; cleared at the first draw of a scene */
 
 /* ---- the game's 2D layer, read back from its render surface ---- */
@@ -518,6 +523,114 @@ static int reserve(void **p, uint32_t *cap, uint32_t need, size_t item)
     return 1;
 }
 
+/* Walls drawn twice. The game draws a building front and then, in the same plane, a strip
+ * that fills the gap down to sloping ground, often with the same texture mapped
+ * differently. With "less or equal" and its coarse depth buffer the later draw won. Our
+ * depth buffer is fine enough to tell the two apart by rounding noise, so they flicker.
+ * Each later opaque draw in a plane already drawn in this frame is therefore brought
+ * nearer by a small depth bias that grows at flat angles. F8 switches this off and on. */
+#define NPLANES 4096
+#define NBOXES 8192
+#define MAX_LAYER 7
+static struct { float n[3], d; uint16_t first_box, next; } g_planes[NPLANES];
+static struct { float lo[3], hi[3]; uint16_t next; uint8_t layer; } g_boxes[NBOXES]; /* pieces drawn in a plane */
+static uint16_t g_plane_head[1024]; static uint32_t g_nplanes, g_nboxes;
+static int g_layer_walls = 1; static LONG st_layered;
+
+/* The layer for an opaque piece: one above the highest earlier piece in its plane that it
+ * really overlaps, 0 if it overlaps none (pieces merely stacked or side by side). */
+static int wall_layer(const vkr_vertex *a, const vkr_vertex *b, const vkr_vertex *c, const vkr_vertex *verts, uint32_t nverts)
+{
+    float u[3] = { b->pos[0] - a->pos[0], b->pos[1] - a->pos[1], b->pos[2] - a->pos[2] }, v[3] = { c->pos[0] - a->pos[0], c->pos[1] - a->pos[1], c->pos[2] - a->pos[2] };
+    float n[3] = { u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0] };
+    float len = (float)sqrt((double)(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])), dist, lo[3], hi[3];
+    int cell, k, layer = 0, plane = 0, axis;
+    uint32_t q;
+    uint16_t i;
+    if (len < 1e-4f || !nverts) return 0;
+    n[0] /= len; n[1] /= len; n[2] /= len;
+    if (n[1] > 0.5f || n[1] < -0.5f) return 0; /* walls only: ground pieces share planes all the time */
+    if (n[0] < -1e-3f || (n[0] <= 1e-3f && n[2] < 0)) { n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2]; } /* either winding */
+    dist = n[0] * a->pos[0] + n[1] * a->pos[1] + n[2] * a->pos[2];
+    for (axis = 0; axis < 3; axis++) lo[axis] = hi[axis] = verts[0].pos[axis];
+    for (q = 1; q < nverts; q++)
+        for (axis = 0; axis < 3; axis++) {
+            if (verts[q].pos[axis] < lo[axis]) lo[axis] = verts[q].pos[axis];
+            if (verts[q].pos[axis] > hi[axis]) hi[axis] = verts[q].pos[axis];
+        }
+    cell = (int)floor((double)dist);
+    for (k = -1; k <= 1 && !plane; k++)
+        for (i = g_plane_head[(uint32_t)((cell + k) * 2654435761u) >> 22]; i; i = g_planes[i].next) {
+            float dot = n[0] * g_planes[i].n[0] + n[1] * g_planes[i].n[1] + n[2] * g_planes[i].n[2], dd = dist - g_planes[i].d;
+            if (dot > 0.99995f && dd < 0.03f && dd > -0.03f) { plane = i; break; }
+        }
+    if (!plane) {
+        uint32_t h = (uint32_t)(cell * 2654435761u) >> 22;
+        if (g_nplanes + 1 >= NPLANES) return 0;
+        plane = (int)++g_nplanes;
+        g_planes[plane].n[0] = n[0]; g_planes[plane].n[1] = n[1]; g_planes[plane].n[2] = n[2]; g_planes[plane].d = dist;
+        g_planes[plane].first_box = 0; g_planes[plane].next = g_plane_head[h]; g_plane_head[h] = (uint16_t)plane;
+    }
+    for (i = g_planes[plane].first_box; i; i = g_boxes[i].next) {
+        int wide = 0;
+        for (axis = 0; axis < 3; axis++) {
+            float ext = (hi[axis] < g_boxes[i].hi[axis] ? hi[axis] : g_boxes[i].hi[axis]) - (lo[axis] > g_boxes[i].lo[axis] ? lo[axis] : g_boxes[i].lo[axis]);
+            if (ext < -0.01f) { wide = -1; break; }
+            if (ext > 0.02f) wide++;
+        }
+        if (wide >= 2 && g_boxes[i].layer >= layer) layer = g_boxes[i].layer + 1; /* overlaps over an area, not just along an edge */
+    }
+    if (layer > MAX_LAYER) layer = MAX_LAYER;
+    if (g_nboxes + 1 < NBOXES) {
+        i = (uint16_t)++g_nboxes;
+        memcpy(g_boxes[i].lo, lo, sizeof(lo)); memcpy(g_boxes[i].hi, hi, sizeof(hi));
+        g_boxes[i].layer = (uint8_t)layer; g_boxes[i].next = g_planes[plane].first_box; g_planes[plane].first_box = i;
+    }
+    return layer;
+}
+
+/* Which layer an opaque wall piece got, by its first triangle's corner positions: what the
+ * game blends over that piece afterwards (its shadow pass) has exactly the same corners
+ * and must sit exactly on it, neither in front of a later piece nor behind its own. */
+#define NPIECES 8192 /* power of two */
+static struct { uint32_t h1, h2, stamp; uint8_t layer; } g_pieces[NPIECES];
+static uint32_t g_piece_stamp = 1;
+
+static void piece_key(const vkr_vertex *a, const vkr_vertex *b, const vkr_vertex *c, uint32_t *h1, uint32_t *h2)
+{
+    uint32_t w[9], x = 2166136261u, y = 0x9E3779B9u;
+    int i;
+    memcpy(w, a->pos, 12); memcpy(w + 3, b->pos, 12); memcpy(w + 6, c->pos, 12);
+    for (i = 0; i < 9; i++) { x = (x ^ w[i]) * 16777619u; y = (y + w[i]) * 2246822519u; y ^= y >> 15; }
+    *h1 = x; *h2 = y | 1;
+}
+
+static void piece_put(const vkr_vertex *a, const vkr_vertex *b, const vkr_vertex *c, int layer)
+{
+    uint32_t h1, h2, i, n;
+    piece_key(a, b, c, &h1, &h2);
+    for (i = h1 & (NPIECES - 1), n = 0; n < 16; i = (i + 1) & (NPIECES - 1), n++)
+        if (g_pieces[i].stamp != g_piece_stamp || (g_pieces[i].h1 == h1 && g_pieces[i].h2 == h2)) {
+            g_pieces[i].h1 = h1; g_pieces[i].h2 = h2; g_pieces[i].stamp = g_piece_stamp; g_pieces[i].layer = (uint8_t)layer;
+            return;
+        }
+}
+
+static int piece_get(const vkr_vertex *a, const vkr_vertex *b, const vkr_vertex *c)
+{
+    uint32_t h1, h2, i, n;
+    piece_key(a, b, c, &h1, &h2);
+    for (i = h1 & (NPIECES - 1), n = 0; n < 16 && g_pieces[i].stamp == g_piece_stamp; i = (i + 1) & (NPIECES - 1), n++)
+        if (g_pieces[i].h1 == h1 && g_pieces[i].h2 == h2) return g_pieces[i].layer;
+    return 0;
+}
+
+static int is_identity(const D3DMATRIX *m)
+{
+    static const float id[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    return !memcmp(m, id, sizeof(id));
+}
+
 static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD stride, const BYTE *src, DWORD nverts, const WORD *idx, DWORD nidx)
 {
     LONGLONG t0 = now_us();
@@ -536,7 +649,9 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         if (k < 64) { if (k == g_nreport) { memcpy(g_report[k].v, v, sizeof(v)); g_report[k].n = 0; g_nreport++; } g_report[k].n++; }
     }
     if (f_new_scene) { /* first draw of a scene: drop the previous frame */
-        f_nverts = f_nidx = f_ndraws = 0; f_have_camera = f_have_lights = 0; f_new_scene = 0;
+        f_nverts = f_nidx = f_ndraws = 0; f_npasses = 0; f_have_lights = 0; f_new_scene = 0;
+        g_nplanes = 0; g_nboxes = 0; memset(g_plane_head, 0, sizeof(g_plane_head));
+        g_piece_stamp++;
         base = first = 0;
     }
     if (g_verify_frames > 0) verify_state(d);
@@ -602,6 +717,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     dr->first_index = first;
     dr->index_count = ntri * 3;
     dr->flags = 0;
+    dr->layer = 0;
     dr->texture = 0;
     if (s_tex0 && s_tss0[D3DTSS_COLOROP] != D3DTOP_DISABLE && has_uv) {
         dr->texture = texture_for(s_tex0);
@@ -615,6 +731,17 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     if (!s_rs[D3DRENDERSTATE_ZWRITEENABLE]) dr->flags |= VKR_NO_ZWRITE;
     /* the viewport's depth range: the game changes it within a frame to layer what lies on other surfaces */
     dr->depth_min = s_viewport.dvMinZ; dr->depth_max = s_viewport.dvMaxZ;
+    if (g_layer_walls && !(dr->flags & VKR_NO_ZTEST) && is_identity(&s_world)) {
+        const vkr_vertex *a = &f_verts[f_idx[first]], *b = &f_verts[f_idx[first + 1]], *c = &f_verts[f_idx[first + 2]];
+        int layer;
+        if (dr->flags & (VKR_BLEND_ALPHA | VKR_BLEND_ADD | VKR_NO_ZWRITE)) {
+            layer = piece_get(a, b, c);
+        } else {
+            layer = wall_layer(a, b, c, &f_verts[base], f_nverts - base);
+            piece_put(a, b, c, layer);
+        }
+        if (layer) { dr->layer = (uint32_t)layer; st_layered++; }
+    }
     if (s_rs[D3DRENDERSTATE_FOGENABLE]) dr->flags |= VKR_FOG;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CW) dr->flags |= VKR_CULL_CW;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CCW) dr->flags |= VKR_CULL_CCW;
@@ -626,16 +753,42 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     memcpy(dr->emissive, &s_mat.emissive, 12);
     dr->alpha_ref = (float)(s_rs[D3DRENDERSTATE_ALPHAREF] & 0xFF) / 255.0f;
 
-    if (!f_have_camera) {
-        DWORD fc = s_rs[D3DRENDERSTATE_FOGCOLOR];
-        f_frame.fog_color[0] = ((fc >> 16) & 0xFF) / 255.0f; f_frame.fog_color[1] = ((fc >> 8) & 0xFF) / 255.0f; f_frame.fog_color[2] = (fc & 0xFF) / 255.0f;
-        memcpy(&f_frame.fog_start, &s_rs[D3DRENDERSTATE_FOGSTART], 4); /* these two states hold floats */
-        memcpy(&f_frame.fog_end, &s_rs[D3DRENDERSTATE_FOGEND], 4);
-        memcpy(f_frame.view, &s_view, 64);
-        memcpy(f_frame.proj, &s_proj, 64);
-        f_have_camera = 1;
-    } else if (memcmp(f_frame.view, &s_view, 64) || memcmp(f_frame.proj, &s_proj, 64)) {
-        st_camera_changes++; /* not handled yet: one camera per frame */
+    if (g_report_at && g_frame_no == g_report_at && (dr->depth_min != 0.0f || dr->layer))
+        log_printf("vkr:   draw %lu: depth range from %g, layer %lu, primitive %d, format %lx, %lu vertices, texture %d, flags %lx, first vertex %.1f %.1f %.1f", (unsigned long)f_ndraws - 1, (double)dr->depth_min, (unsigned long)dr->layer,
+                   (int)prim, fvf, nverts, dr->texture != 0, (unsigned long)dr->flags, (double)f_verts[f_idx[first]].pos[0], (double)f_verts[f_idx[first]].pos[1], (double)f_verts[f_idx[first]].pos[2]);
+    /* A new pass when the camera or its rectangle changes, or something was cleared: the
+     * game draws the map as a second view under the road view. */
+    {
+        vkr_pass *p = f_npasses ? &f_passes[f_npasses - 1] : NULL;
+        int changed = !p || f_clear_depth || f_clear_color || memcmp(p->view, &s_view, 64) || memcmp(p->proj, &s_proj, 64) ||
+                      s_viewport.dwX != f_pass_vp.dwX || s_viewport.dwY != f_pass_vp.dwY || s_viewport.dwWidth != f_pass_vp.dwWidth || s_viewport.dwHeight != f_pass_vp.dwHeight;
+        if (changed && f_npasses < VKR_MAX_PASSES) {
+            DWORD fc = s_rs[D3DRENDERSTATE_FOGCOLOR];
+            float W = g_pic_w > 0 ? (float)g_pic_w : 1.0f, H = g_pic_h > 0 ? (float)g_pic_h : 1.0f;
+            p = &f_passes[f_npasses++];
+            memcpy(p->view, &s_view, 64);
+            memcpy(p->proj, &s_proj, 64);
+            f_pass_vp = s_viewport;
+            p->x = 0; p->y = 0; p->w = 1; p->h = 1;
+            if (s_viewport.dwWidth && s_viewport.dwHeight && g_pic_w > 0) {
+                p->x = (float)s_viewport.dwX / W; p->y = (float)s_viewport.dwY / H;
+                p->w = (float)s_viewport.dwWidth / W; p->h = (float)s_viewport.dwHeight / H;
+            }
+            p->fog_color[0] = ((fc >> 16) & 0xFF) / 255.0f; p->fog_color[1] = ((fc >> 8) & 0xFF) / 255.0f; p->fog_color[2] = (fc & 0xFF) / 255.0f;
+            memcpy(&p->fog_start, &s_rs[D3DRENDERSTATE_FOGSTART], 4); /* these two states hold floats */
+            memcpy(&p->fog_end, &s_rs[D3DRENDERSTATE_FOGEND], 4);
+            p->clear_depth = f_clear_depth; p->clear_color = f_clear_color;
+            p->color[0] = ((f_clear_argb >> 16) & 0xFF) / 255.0f; p->color[1] = ((f_clear_argb >> 8) & 0xFF) / 255.0f; p->color[2] = (f_clear_argb & 0xFF) / 255.0f;
+            if (f_npasses > 1) st_camera_changes++;
+            if (g_report_at && g_frame_no == g_report_at)
+                log_printf("vkr:   pass %lu from draw %lu: rectangle %lux%lu at %lu,%lu, clears depth %d colour %d (%06lx)", (unsigned long)f_npasses - 1, (unsigned long)f_ndraws - 1,
+                           s_viewport.dwWidth, s_viewport.dwHeight, s_viewport.dwX, s_viewport.dwY, f_clear_depth, f_clear_color, f_clear_argb & 0xFFFFFF);
+        } else if (changed) {
+            static int said;
+            if (!said) { said = 1; log_printf("vkr: more than %d views in a frame, the rest is drawn with the last one", VKR_MAX_PASSES); }
+        }
+        f_clear_depth = f_clear_color = 0;
+        dr->pass = f_npasses - 1;
     }
     if (!f_have_lights && (dr->flags & VKR_LIT)) {
         DWORD amb = s_rs[D3DRENDERSTATE_AMBIENT];
@@ -682,6 +835,45 @@ static HRESULT WINAPI my_DrawIndexedPrimitive(IDirect3DDevice7 *d, D3DPRIMITIVET
 {
     if (!g_active) return real_DrawIndexedPrimitive(d, p, fvf, v, n, ix, ni, fl);
     if (!g_swallow_only) capture(d, p, fvf, fvf_stride(fvf), v, n, ix, ni);
+    return D3D_OK;
+}
+/* Strided draws: each vertex component comes from its own array. The game draws nearby
+ * pedestrians this way. Gather them into the ordinary interleaved layout and capture that. */
+static HRESULT (WINAPI *real_DrawPrimitiveStrided)(IDirect3DDevice7 *, D3DPRIMITIVETYPE, DWORD, D3DDRAWPRIMITIVESTRIDEDDATA *, DWORD, DWORD);
+static HRESULT (WINAPI *real_DrawIndexedPrimitiveStrided)(IDirect3DDevice7 *, D3DPRIMITIVETYPE, DWORD, D3DDRAWPRIMITIVESTRIDEDDATA *, DWORD, WORD *, DWORD, DWORD);
+static LONG st_strided;
+
+static void capture_strided(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, const D3DDRAWPRIMITIVESTRIDEDDATA *v, DWORD n, const WORD *ix, DWORD ni)
+{
+    static BYTE *buf; static DWORD cap;
+    DWORD stride, i, t, ntex = (fvf & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT;
+    /* only what the game uses: untransformed positions, no blend weights */
+    fvf &= ~(DWORD)D3DFVF_RESERVED1;
+    stride = fvf_stride(fvf);
+    if (!v || !n || (fvf & D3DFVF_POSITION_MASK) != D3DFVF_XYZ || !v->position.lpvData) { st_skipped++; return; }
+    if (n * stride > cap) { BYTE *q = realloc(buf, n * stride + 4096); if (!q) { st_skipped++; return; } buf = q; cap = n * stride + 4096; }
+    for (i = 0; i < n; i++) {
+        BYTE *o = buf + i * stride;
+        memcpy(o, (const BYTE *)v->position.lpvData + i * v->position.dwStride, 12); o += 12;
+        if (fvf & D3DFVF_NORMAL) { if (v->normal.lpvData) memcpy(o, (const BYTE *)v->normal.lpvData + i * v->normal.dwStride, 12); else memset(o, 0, 12); o += 12; }
+        if (fvf & D3DFVF_DIFFUSE) { if (v->diffuse.lpvData) memcpy(o, (const BYTE *)v->diffuse.lpvData + i * v->diffuse.dwStride, 4); else memset(o, 0xFF, 4); o += 4; }
+        if (fvf & D3DFVF_SPECULAR) { if (v->specular.lpvData) memcpy(o, (const BYTE *)v->specular.lpvData + i * v->specular.dwStride, 4); else memset(o, 0, 4); o += 4; }
+        for (t = 0; t < ntex; t++) { if (v->textureCoords[t].lpvData) memcpy(o, (const BYTE *)v->textureCoords[t].lpvData + i * v->textureCoords[t].dwStride, 8); else memset(o, 0, 8); o += 8; }
+    }
+    st_strided++;
+    capture(d, p, fvf, stride, buf, n, ix, ni);
+}
+
+static HRESULT WINAPI my_DrawPrimitiveStrided(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, D3DDRAWPRIMITIVESTRIDEDDATA *v, DWORD n, DWORD fl)
+{
+    if (!g_active) return real_DrawPrimitiveStrided(d, p, fvf, v, n, fl);
+    if (!g_swallow_only) capture_strided(d, p, fvf, v, n, NULL, 0);
+    return D3D_OK;
+}
+static HRESULT WINAPI my_DrawIndexedPrimitiveStrided(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, DWORD fvf, D3DDRAWPRIMITIVESTRIDEDDATA *v, DWORD n, WORD *ix, DWORD ni, DWORD fl)
+{
+    if (!g_active) return real_DrawIndexedPrimitiveStrided(d, p, fvf, v, n, ix, ni, fl);
+    if (!g_swallow_only) capture_strided(d, p, fvf, v, n, ix, ni);
     return D3D_OK;
 }
 static HRESULT WINAPI my_DrawPrimitiveVB(IDirect3DDevice7 *d, D3DPRIMITIVETYPE p, IDirect3DVertexBuffer7 *vb, DWORD s, DWORD n, DWORD fl)
@@ -764,6 +956,9 @@ static HRESULT WINAPI my_Clear(IDirect3DDevice7 *d, DWORD count, D3DRECT *rects,
         if (g_report_at && g_frame_no == g_report_at) log_printf("vkr:   depth cleared after %lu draws (%lu rects)", (unsigned long)f_ndraws, count);
     }
     if (g_active && !g_swallow_only) {
+        /* remembered for the pass the next draw opens; applied to that pass's rectangle */
+        if (flags & D3DCLEAR_ZBUFFER) f_clear_depth = 1;
+        if (flags & D3DCLEAR_TARGET) { f_clear_color = 1; f_clear_argb = color; }
         flags &= ~D3DCLEAR_TARGET;
         if (!flags) return D3D_OK;
     }
@@ -845,6 +1040,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.verts = f_verts; f_frame.nverts = f_nverts;
     f_frame.indices = f_idx; f_frame.nindices = f_nidx;
     f_frame.draws = f_draws; f_frame.ndraws = f_ndraws;
+    f_frame.passes = f_passes; f_frame.npasses = f_npasses;
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     if (shown) show_child(1);
     st_overlay += t1 - t0;
@@ -882,6 +1078,7 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
     }
     g_active = want;
     if (g_active) {
+        g_pic_w = pw; g_pic_h = ph;
         if (g_state_dev != d) read_state(d);
         f_new_scene = 1; /* keep the last frame until this scene brings draws: a paused game draws none */
         /* our picture replaces the 3D one: the render surface only carries the 2D layer, on the key colour */
@@ -918,12 +1115,12 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         st_written = 0;
         if (st_frames)
             log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
-                       "skipped draws %ld, camera changes %ld, viewport changes %ld, depth clears %ld, state mismatches %ld; textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
+                       "skipped draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld; textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
                        st_frames, st_draws / st_frames, st_capture / 1000.0 / st_frames, st_overlay / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
-                       st_tex_uploads, st_vb_copies, st_skipped, st_camera_changes, st_viewports, st_zclears, st_mismatch,
+                       st_tex_uploads, st_vb_copies, st_skipped, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch,
                        st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
                        mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
-        st_viewports = st_zclears = 0;
+        st_viewports = st_zclears = 0; st_layered = 0; st_strided = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
         st_capture = st_render = st_overlay = 0;
         memset(st_by_cause, 0, sizeof(st_by_cause));
@@ -942,6 +1139,12 @@ static void tick(void)
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     char path[MAX_PATH];
     int down = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    {
+        static int f8_was;
+        int f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+        if (f8 && !f8_was) { g_layer_walls = !g_layer_walls; log_printf("vkr: layering of doubled walls %s", g_layer_walls ? "on" : "off"); }
+        f8_was = f8;
+    }
     snprintf(path, sizeof(path), "%smm2fix.vkr", game_dir());
     if (DeleteFileA(path) || (down && !key_was_down)) {
         InterlockedExchange(&g_want_active, !g_want_active);
@@ -974,6 +1177,8 @@ static void tick(void)
         HOOK(SetViewport, my_SetViewport, real_SetViewport)
         HOOK(DrawPrimitive, my_DrawPrimitive, real_DrawPrimitive)
         HOOK(DrawIndexedPrimitive, my_DrawIndexedPrimitive, real_DrawIndexedPrimitive)
+        HOOK(DrawPrimitiveStrided, my_DrawPrimitiveStrided, real_DrawPrimitiveStrided)
+        HOOK(DrawIndexedPrimitiveStrided, my_DrawIndexedPrimitiveStrided, real_DrawIndexedPrimitiveStrided)
         HOOK(DrawPrimitiveVB, my_DrawPrimitiveVB, real_DrawPrimitiveVB)
         HOOK(DrawIndexedPrimitiveVB, my_DrawIndexedPrimitiveVB, real_DrawIndexedPrimitiveVB)
 #undef HOOK
@@ -990,6 +1195,7 @@ static void init(void)
     g_options.msaa = cfg_int("vkr", "Msaa", 4);
     g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
     g_want_active = cfg_int("vkr", "Active", 1);
+    g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
     QueryPerformanceFrequency(&g_qpf);
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {
         log_printf("vkr: needs [display] Enabled=1; staying off");

@@ -41,6 +41,8 @@ typedef struct mm2_module {
 
 /* From the telemetry module: frames drawn so far and the thread that draws them. */
 LONG telemetry_frames(void);
+void telemetry_camera(float pos[3], float forward_xz[2]); /* of the last view set */
+void d3dtrace_request_dump(const char *file_name);      /* next frame's draw stream to this file in the game folder */
 /* Called at the end of every Direct3D scene with the device (an IDirectDraw7-era
  * IDirect3DDevice7 *), for drawing on top. One user at a time. Needs module telemetry. */
 void telemetry_set_overlay(void (*draw)(void *d3d_device));
@@ -52,6 +54,6 @@ DWORD telemetry_render_thread(void);
  * the module is off). For the perf module. */
 LONG display_take_limiter_us(void);
 
-extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf, mod_vkr;
+extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf, mod_vkr, mod_where;
 
 #endif
