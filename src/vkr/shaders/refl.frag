@@ -1,0 +1,104 @@
+#version 450
+// Reflections from what is on screen: for every pixel marked as mirror-like (the scene's
+// alpha: wet ground, car paint and glass) the line of sight is bounced off the surface and
+// followed through the scene's depth until it meets something; that thing's colour is the
+// reflection. Output: the light to add to the pixel.
+// Compiled twice: with MSAA defined the depth is a multisampled image (its first sample is read).
+layout(set = 0, binding = 0) uniform Frame {
+    mat4 viewproj;
+    vec4 fogcolor;
+    vec4 fogrange;
+    mat4 light;
+    vec4 sun;
+    vec4 cam;
+    vec4 proj;         // of the road view's projection: x scale, y scale, the two depth terms
+    vec4 ao;
+    vec4 rect;         // a part of the picture that belongs to another view (the map)
+    vec4 misc;         // x = how wet the ground is, y = strength of reflections (0 = off)
+} fr;
+#ifdef MSAA
+layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
+#else
+layout(set = 0, binding = 3) uniform sampler2D depthmap;
+#endif
+layout(set = 1, binding = 0) uniform sampler2D scene; // rgb = the picture in linear light, a = how mirror-like
+layout(location = 0) out vec4 outc;
+
+const float FAR = 1.0e6;
+ivec2 size;
+
+float viewz(ivec2 at)
+{
+    float d = texelFetch(depthmap, clamp(at, ivec2(0), size - 1), 0).r;
+    return d >= 0.99999 ? FAR : fr.proj.w / (d - fr.proj.z);
+}
+
+vec3 where(ivec2 at)
+{
+    float z = viewz(at);
+    vec2 ndc = (vec2(at) + 0.5) / vec2(size) * 2.0 - 1.0;
+    return vec3(ndc.x * z / fr.proj.x, -ndc.y * z / fr.proj.y, z);
+}
+
+// Where a point in front of the camera lands in the picture, 0..1.
+vec2 screen(vec3 q) { return vec2(q.x * fr.proj.x, -q.y * fr.proj.y) / q.z * 0.5 + 0.5; }
+
+float edge(vec2 uv) { return smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))); }
+
+void main()
+{
+#ifdef MSAA
+    size = textureSize(depthmap);
+#else
+    size = textureSize(depthmap, 0);
+#endif
+    ivec2 c = ivec2(gl_FragCoord.xy);
+    float mirror = texelFetch(scene, c, 0).a;
+    vec3 p = where(c);
+    vec2 uv0 = gl_FragCoord.xy / vec2(size);
+    bool other_view = fr.rect.z > 0.0 && uv0.x >= fr.rect.x && uv0.y >= fr.rect.y && uv0.x < fr.rect.x + fr.rect.z && uv0.y < fr.rect.y + fr.rect.w;
+    outc = vec4(0.0);
+    if (fr.misc.y <= 0.0 || mirror <= 0.004 || p.z >= 400.0 || other_view) return;
+    vec3 l = where(c - ivec2(1, 0)), r = where(c + ivec2(1, 0)), u = where(c - ivec2(0, 1)), d = where(c + ivec2(0, 1));
+    vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p;
+    vec3 dy = abs(u.z - p.z) < abs(d.z - p.z) ? p - u : d - p;
+    vec3 n = normalize(cross(dx, dy));
+    if (dot(n, p) > 0.0) n = -n;
+    vec3 v = normalize(p), dir = reflect(v, n);
+    // how much a smooth wet or lacquered surface mirrors: little head-on, much at a flat angle
+    float facing = clamp(dot(-v, n), 0.0, 1.0);
+    float amount = mirror * (0.04 + 0.96 * pow(1.0 - facing, 5.0)) * fr.misc.y * (1.0 - smoothstep(250.0, 400.0, p.z));
+    // What a ray that finds nothing shows: the haze colour (in rain and fog that is the sky's grey).
+    vec3 nothing = pow(fr.fogcolor.rgb, vec3(2.2));
+    vec3 found = nothing;
+    float sure = 0.0; // 1 = taken from the picture, 0 = the fallback
+    vec3 from = p + n * (0.03 + 0.004 * p.z);
+    float t = 0.0, dt = max(0.12, 0.025 * p.z), before = 0.0;
+    bool hit = false;
+    vec2 uv = uv0;
+    for (int i = 0; i < 44; i++) {
+        before = t; t += dt; dt *= 1.14;
+        vec3 q = from + dir * t;
+        if (q.z < 0.05) break;                       // towards the camera: nothing on screen to show
+        uv = screen(q);
+        if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) break;
+        float z = viewz(ivec2(uv * vec2(size)));
+        if (z < q.z && q.z - z < dt * 1.5 + 0.4) {   // the ray went behind a surface no thicker than a step: met
+            float lo = before, hi = t;
+            for (int k = 0; k < 5; k++) {
+                float mid = 0.5 * (lo + hi);
+                vec3 m = from + dir * mid;
+                if (viewz(ivec2(screen(m) * vec2(size))) < m.z) hi = mid; else lo = mid;
+            }
+            uv = screen(from + dir * hi);
+            hit = true;
+            break;
+        }
+        if (i == 43 && z >= FAR) hit = true;         // ran out far away in front of the sky: the sky there
+    }
+    if (hit) {
+        found = texelFetch(scene, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).rgb;
+        sure = edge(uv);
+    }
+    outc = vec4(mix(nothing * 0.6, found, sure) * amount, amount); // the fallback is a guess: held back
+}

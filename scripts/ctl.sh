@@ -45,6 +45,7 @@ case "$CMD" in
   vkr) : > "$RUN/game/mm2fix.vkr" ;;   # toggle the experimental renderer (module vkr)
   kinds) : > "$RUN/game/mm2fix.kinds" ;;   # module vkr: tint the picture by what each draw belongs to
   modern) : > "$RUN/game/mm2fix.modern" ;;   # module vkr: switch between the original look and the modern mode
+  reflections) : > "$RUN/game/mm2fix.reflections" ;;   # module vkr, modern mode: reflections on or off
   ao) : > "$RUN/game/mm2fix.ao" ;;             # module vkr, modern mode: ambient occlusion on or off
   shadows) : > "$RUN/game/mm2fix.shadows" ;;   # module vkr, modern mode: sun shadows on or off
   mark) : > "$RUN/game/mm2fix.mark" ;;   # module where: log the position and dump the frame to game/mm2fix.markN.frame

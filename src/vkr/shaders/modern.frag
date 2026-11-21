@@ -20,6 +20,10 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 light;        // world -> the sun's view of the shadowed area
     vec4 sun;          // the way sunlight travels; w = strength of its shadows, 0 = none
     vec4 cam;          // where the camera is; w = how far from it shadows reach
+    vec4 proj;
+    vec4 ao;
+    vec4 rect;
+    vec4 misc;         // x = how wet the ground is (rain), y = strength of reflections (0 = off, 2 = show them alone)
 } fr;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
@@ -35,6 +39,15 @@ layout(location = 3) in vec3 vnrm;
 layout(location = 4) in vec3 vworld;
 layout(location = 0, index = 0) out vec4 outc;
 layout(location = 0, index = 1) out vec4 outk; // per colour channel: how much of what is behind is covered (blended draws)
+
+// Smooth noise over the ground, 0..1: where the puddles are.
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float patches(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
 // 0 within the sun shadows' reach, 1 beyond it.
 float beyond(vec3 where) { return smoothstep(0.8, 1.0, distance(where, fr.cam.xyz) / fr.cam.w); }
@@ -103,6 +116,25 @@ void main()
     // The game's own flat shadows stay where the sun's do not reach: beyond the map's
     // range, and as far as the sun's are weak (overcast).
     if (kind == 8 && fr.sun.w > 0.0) c.a *= 1.0 - fr.sun.w * (1.0 - beyond(vworld));
+    // How mirror-like the pixel is, for the reflection pass (kept in the picture's alpha):
+    // car paint and glass always, ground that faces up when it rains, in puddles more
+    // than between them, grass hardly. Wet ground is also darker.
+    float mirror = 0.0;
+    bool solid_kind = kind != 1 && kind != 8 && kind != 9 && kind != 10;
+    if (fr.misc.y > 0.0 && solid_kind && (flags & 64) == 0) {
+        if (kind == 4) mirror = 0.5;
+        if (fr.misc.x > 0.0) {
+            if (!shadowed) {
+                flat_normal = normalize(cross(dFdx(vworld), dFdy(vworld)));
+                if (dot(flat_normal, fr.cam.xyz - vworld) < 0.0) flat_normal = -flat_normal;
+            }
+            float wet = fr.misc.x * smoothstep(0.75, 0.95, flat_normal.y);
+            float puddle = smoothstep(0.42, 0.62, 0.65 * patches(vworld.xz * 0.22) + 0.35 * patches(vworld.xz * 0.9));
+            bool grass = c.g > c.r * 1.15 && c.g > c.b * 1.15;
+            mirror = max(mirror, wet * mix(0.45, 1.0, puddle) * (grass ? 0.12 : 1.0));
+            c.rgb *= mix(1.0, grass ? 0.9 : mix(0.8, 0.62, puddle), wet);
+        }
+    }
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);
     if (dr.depth.z > 0.5) { // debugging: tint by what the draw belongs to (kind + 1)
         const vec3 tint[12] = vec3[12](vec3(1, 0, 1), vec3(0.3, 0.6, 1), vec3(0.6, 0.6, 0.6), vec3(0.9, 0.6, 0.2), vec3(1, 0.1, 0.1), vec3(1, 1, 0),
@@ -125,8 +157,8 @@ void main()
         vec3 keep = clamp((f2 - f1) / (pow(d2, 2.2) - pow(d1, 2.2)), 0.0, 1.0); // share of what is behind that stays
         vec3 add = max(f1 - keep * pow(d1, 2.2), vec3(0.0));
         if ((flags & 128) != 0) { // the device can blend per channel: result = add + behind * keep
-            outc = vec4(add, a);
-            outk = vec4(1.0 - keep, a);
+            outc = vec4(add, mirror);                       // alpha: how mirror-like, laid over what is behind by the layer's own amount
+            outk = vec4(1.0 - keep, solid_kind ? a : 0.0);  // the game's shadows and effects leave that of the ground as it is
             return;
         }
         // otherwise one amount for all channels
@@ -135,5 +167,5 @@ void main()
         lin = add / max(a, 1e-4);
     }
     if ((flags & 64) != 0) lin *= fr.fogrange.z; // added light (glows): adding in linear light is weaker than adding display values
-    outc = vec4(lin, a);
+    outc = vec4(lin, (flags & 96) == 0 ? mirror : a); // not blended: alpha is free to carry how mirror-like the pixel is
 }

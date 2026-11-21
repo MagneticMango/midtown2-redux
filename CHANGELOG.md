@@ -53,6 +53,9 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
   turns it off): soft darkening where things meet, under cars, at the foot of walls,
   along kerbs, inside tree crowns. [48]
+- **Reflections** in the renderer's modern mode (`[vkr] Reflections=0` or F3 turns them
+  off): in rain the wet road mirrors lamps, traffic lights, headlights, trees and cars,
+  with puddles and darker asphalt; car paint and glass get a sheen in any weather. [49]
 
 ### Tooling
 

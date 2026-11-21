@@ -58,6 +58,7 @@ static LONG st_kind[VKR_KIND_COUNT]; /* draws by what they belong to (module sce
 static int g_show_kinds;
 static int g_modern; static float g_exposure = 1.0f, g_glow_gain = 1.5f;
 static int g_shadows = 1; static float g_shadow_strength = 1.0f, g_shadow_distance = 120.0f;
+static int g_refl = 1, g_refl_show; static float g_refl_strength = 1.0f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 0.8f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
@@ -1158,6 +1159,8 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.show_kinds = g_show_kinds;
     f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
+    f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show;
+    f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -1272,8 +1275,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             {
                 int on, view, casters;
                 vkr_shadow_info(&on, &view, &casters);
-                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
-                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn");
+                log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
+                           (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn");
             }
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
@@ -1320,6 +1323,14 @@ static void tick(void)
             snprintf(file, sizeof(file), "%smm2fix.modern", game_dir());
             if ((f6 && !f6_was) || DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
             f6_was = f6;
+        }
+        {
+            static int f3_was;
+            int f3 = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
+            char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.reflections", game_dir());
+            if ((f3 && !f3_was) || DeleteFileA(file)) { g_refl = !g_refl; log_printf("vkr: reflections %s (modern mode only)", g_refl ? "on" : "off"); }
+            f3_was = f3;
         }
         {
             static int f4_was;
@@ -1391,6 +1402,9 @@ static void init(void)
     g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
     g_show_kinds = cfg_int("vkr", "ShowKinds", 0);
     g_modern = cfg_int("vkr", "Modern", 0);
+    g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
+    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 100) / 100.0f; /* percent */
+    g_refl_show = cfg_int("vkr", "ReflShow", 0);                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */
     g_ao = cfg_int("vkr", "AmbientOcclusion", 1);                    /* in the modern mode */
     g_ao_strength = (float)cfg_int("vkr", "AoStrength", 80) / 100.0f; /* percent */

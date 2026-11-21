@@ -12,8 +12,10 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 proj;
     vec4 ao;           // y = strength of the ambient occlusion, 0 = off, 2 = show it alone
     vec4 rect;
+    vec4 misc;         // x = how wet the ground is, y = strength of reflections, 0 = off, 2 = show them alone
 } fr;
 layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
+layout(set = 0, binding = 5) uniform sampler2D reflmap; // the light reflections add
 layout(set = 1, binding = 0) uniform sampler2D scene;
 layout(location = 0) out vec4 outc;
 
@@ -35,6 +37,25 @@ void main()
         float open = weight > 0.0 ? sum / weight : 1.0;
         if (fr.ao.y > 1.5) c = vec3(open * open * 0.8); // test view: the occlusion alone
         else c *= mix(1.0, open, fr.ao.y);
+    }
+    if (fr.misc.y > 0.0) {
+        ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(reflmap, 0) - 1;
+        vec3 mirrored = texelFetch(reflmap, at, 0).rgb;
+        if (fr.misc.x > 0.0) {
+            // Wet ground is not a mirror: its roughness draws reflections out along the line
+            // of sight, on screen up and down. The mean over a column of pixels at about the
+            // same distance (so that it does not run across the edge of a car).
+            float z0 = texelFetch(aomap, at, 0).g, weight = 1.0;
+            for (int k = -7; k <= 7; k++) {
+                if (k == 0) continue;
+                ivec2 q = clamp(at + ivec2(0, k * 2), ivec2(0), last);
+                float w = exp(-float(k * k) / 24.0) * max(0.0, 1.0 - abs(texelFetch(aomap, q, 0).g - z0) / (0.15 * z0 + 0.1));
+                mirrored += texelFetch(reflmap, q, 0).rgb * w; weight += w;
+            }
+            mirrored /= weight;
+        }
+        if (fr.misc.y > 1.5) c = mirrored; // test view: the reflections alone
+        else c += mirrored;
     }
     c *= fr.fogrange.w;
     vec3 over = max(c - knee, vec3(0.0)) / (1.0 - knee);

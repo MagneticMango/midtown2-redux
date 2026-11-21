@@ -970,6 +970,54 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      closely). Not checked: rain, London, the dashboard view, in motion for
      flicker (the owner's eye), anti-aliasing off (`Msaa=1`, a second shader variant
      that has not run), other window sizes, Windows, Proton.
+49. **Reflections in the modern mode** (reproduced under Wine 11 in gamescope,
+   2026-11-21; on with the modern mode; `[vkr] Reflections=0`, F3 or
+   `scripts/ctl.sh <run> reflections` turns them off; wet roads need module `scene`,
+   which supplies the weather and the kinds).
+   - What mirrors: the modern scene's alpha channel, unused until now, carries how
+     mirror-like each pixel is. Vehicles (kind from module `scene`) always, at half
+     strength; when the game's weather is rain, every surface that faces up: fully in
+     puddles (a smooth noise over the ground, our invention: the game has no puddles),
+     less between them, hardly on grass (told by its green colour, a rule of thumb),
+     and that ground is drawn darker, as wet asphalt is. Blended layers lay their own
+     value over what is behind by their amount (the second blend source's alpha), the
+     game's shadows, glows and effects leave it alone. Without per-channel blending on
+     the device blended layers leave it alone as well (path not run).
+   - How: a pass after the scene (shader `refl.frag`) takes each marked pixel's
+     position and facing from the depth, bounces the line of sight off it and follows
+     it through the depth in up to 44 growing steps, then halves the last step five
+     times; what the ray meets is read from the scene's picture. A ray that ends far
+     away in front of the sky takes the sky there; one that leaves the picture or
+     turns towards the camera has nothing to show and takes the haze colour at 60
+     percent (a guess). The amount follows the angle: 4 percent head-on, rising steeply
+     at flat angles, as for water or lacquer. The final pass adds the result, in rain
+     averaged over a column of pixels at about the same distance: wet asphalt draws
+     reflections out towards the viewer. The first version without that looked like a
+     sheet of glass (`refl-rain-day-unsmeared.png`).
+   - Seen (`VKR_TOGGLE=reflections scripts/vkr-shadows.sh`, pictures
+     `work/report/shadows/refl-*`; `[vkr] ReflShow=1` shows the reflections alone):
+     rain by day and at night at the San Francisco start and after a short drive: the
+     road shows the palms, the traffic lights and their red glow, street lamps and
+     oncoming headlights, drawn out vertically. Dry noon: the cars' paint gets a light
+     sheen, 1.4 percent of the picture's pixels change by more than 3 percent at the
+     start, the road and buildings do not change.
+   - Checked: with shadows, occlusion and reflections all off the modern mode still
+     matches the original look as before (0.16 percent of pixels differ by more than 6
+     percent at noon). Vulkan validation layer, one rainy run toggling reflections: no
+     message about our renderer. 60 fps held in both renderer race tests (clear noon
+     with all three effects: 13 of 17 readings at 60, lowest 56.2; rainy night with
+     wet-road reflections from the switch to the modern mode on: lowest 56.4). CPU
+     side unchanged (1.0 to 1.9 ms per frame); GPU time was not measured.
+   - Limits. Only what is on screen can be mirrored: a car's side facing the camera
+     would show what is behind the camera and gets the guessed haze colour instead;
+     reflections fade at the picture's edges; a thing hidden behind another is
+     missing from the mirror image. Glows are drawn without depth, so their reflection
+     takes the place of whatever lies behind them (seen: headlight glare mirrors as a
+     blocky patch). The game's own shine layer on cars (additive draws) is still drawn
+     as well. Not checked: fog and cloud (no wet ground by design), the map shown
+     (the same rule as for ambient occlusion leaves its rectangle out; not looked at
+     here), London, the dashboard view, in motion for swimming or flicker (the owner's
+     eye), anti-aliasing off, other window sizes, Windows, Proton.
 
 ### Reported, not yet reproduced
 

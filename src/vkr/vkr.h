@@ -107,6 +107,11 @@ typedef struct {
     float ao_radius;                   /* how near something must be to shut a surface in, in the scene's units */
     float ao_distance;                 /* how far from the camera it reaches */
     int ao_show;                       /* test view: the occlusion alone, in grey */
+    /* Modern mode: reflections of what is on screen, on car paint and glass (kind
+     * VKR_KIND_VEHICLE) and on wet ground. */
+    float reflections;                 /* 0 = none, 1 = full */
+    float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
+    int refl_show;                     /* test view: the reflections alone */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
 } vkr_frame;
@@ -128,6 +133,7 @@ void vkr_texture_free(uint32_t handle);
 /* The last frame's sun shadows, for the log: drawn or not, the view they were made for, the draws that cast. */
 void vkr_shadow_info(int *on, int *view, int *casters);
 int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
+int vkr_refl_drawn(void); /* the last frame had reflections */
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

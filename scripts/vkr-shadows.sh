@@ -5,8 +5,8 @@
 #   scripts/vkr-shadows.sh <name> [seconds ...]        (default: 0, the start position)
 # Output: work/run/vkr/<name>-<n>-sun.png, <name>-<n>-flat.png, <name>-<n>.png (both side by side).
 # MM2_TIME, MM2_WEATHER, MM2_CITY as for enter-race.sh; VKR_INI: extra ini lines;
-# VKR_TURN=Left or Right: steer that way while driving. VKR_TOGGLE=ao: compare with and
-# without ambient occlusion instead (then -sun is with, -flat without).
+# VKR_TURN=Left or Right: steer that way while driving. VKR_TOGGLE=ao or
+# reflections: compare with and without that effect instead (then -sun is with, -flat without).
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 NAME=${1:-shadows}; [ $# -gt 0 ] && shift

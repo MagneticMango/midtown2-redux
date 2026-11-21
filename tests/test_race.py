@@ -130,9 +130,10 @@ class OwnRenderer(unittest.TestCase):
 
 
 class SunShadows(unittest.TestCase):
-    """Research findings 47 and 48: the modern mode's sun shadows and ambient occlusion, on
-    a clear noon (in rain there are no sun shadows). A minute and a half along the lanes
-    with the shadow map and the occlusion pass drawn every frame."""
+    """Research findings 47 to 49: the modern mode's sun shadows, ambient occlusion and
+    reflections, on a clear noon (in rain there are no sun shadows; wet-road reflections
+    run in OwnRenderer's rainy night). A minute and a half along the lanes with the
+    shadow map and the passes after the scene drawn every frame."""
 
     @classmethod
     def setUpClass(cls):
@@ -152,6 +153,10 @@ class SunShadows(unittest.TestCase):
         self.assertGreaterEqual(self.log.count("ambient occlusion drawn"), 4)
         self.assertNotIn("ambient occlusion not drawn", self.log)
         self.assertNotIn("no ambient occlusion", self.log, "the device lacks what the pass needs")
+
+    def test_reflections_were_drawn(self):
+        self.assertGreaterEqual(self.log.count("reflections drawn"), 4)
+        self.assertNotIn("reflections not drawn", self.log)
 
     def test_no_fault(self):
         self.assertNotIn("EXCEPTION #", self.log)
