@@ -187,7 +187,8 @@ Things that will trip you:
   work/maps [--sheet N]` makes a map per texture with a night twin (glass, height);
   `run-wine.sh` copies `work/maps` into the run as `mm2fix-maps` (`MM2_MAPS=off`: none;
   then the DLL's own maps are used: `src/mapgen` makes them from `mm2tex.ar` into
-  `mm2fix-cache/maps` at the first start, research 55. After changing the generator:
+  `mm2fix-cache/maps` at the first start, research 55; a file `<name>.none` in
+  `mm2fix-maps` means no map at all for that texture. After changing the generator:
   `build/host/mapgen maps work/game/mm2tex.ar <dir>` and `tools/mapcheck.py`).
   `tools/mapreview.py work/game/mm2tex.ar work/maps` serves the page for correcting the
   glass masks by hand (http://127.0.0.1:8765/, this machine only; boxes and colours).

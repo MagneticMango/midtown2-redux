@@ -172,9 +172,10 @@ def make_handler(st):
                     day, night, mask = st.mask(n)
                     target = st.dir / f"{n}.pam"
                     if float(mask.mean()) < 0.004:
-                        target.unlink(missing_ok=True)
+                        detailmaps.write_none(st.dir, n)
                         continue
                     detailmaps.write_pam(target, detailmaps.detail_map(day, mask))
+                    (st.dir / f"{n}.none").unlink(missing_ok=True)
                     made += 1
                 return self.send({"made": made})
             if name not in st.files:

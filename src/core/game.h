@@ -160,6 +160,7 @@
 #define GAME_ROAD_LANE_LAST_B 0xF0
 #define GAME_AICAR_LANE_NEXT 0xA0
 #define GAME_AICAR_LANE_PREV 0x90
+#define GAME_AICAR_LANE 0x40 /* short: the lane the car is in; aiPath::UpdateVehicles updates a car only where this equals the lane being walked */
 /* In aiPath::UpdateVehicles: the two instructions that read a car's next-in-lane pointer
  * (mov edx,[ecx+esi*4+0xA0]; ecx = the car, esi = the lane, edi = the road, the number of
  * cars walked so far at [ebp-0x20] and [ebp-0x2C]), and where each loop goes when a lane

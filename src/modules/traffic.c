@@ -26,6 +26,7 @@
  * reproduce the fault. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include <stdio.h>
 #include <string.h>
 
 typedef void *(__thiscall *lookup_fn)(void *aimap, int index);
@@ -143,23 +144,51 @@ __attribute__((used)) void __cdecl traffic_lane_broken(BYTE *road, int lane, int
         if (n <= 10) log_printf("traffic: LANE CHAIN SHORT on a road that cannot be read (%p lane %d side %d): left as it is, the lane is skipped this frame", (void *)road, lane, side);
         return;
     }
-    /* the cars the chain really holds: `walked` of them, from the first */
-    rd_ptr(&car, firsts + lane * 4);
-    for (i = 0; i < walked && car; i++) { last = car; if (!rd_ptr(&car, car + GAME_AICAR_LANE_NEXT + lane * 4)) break; }
-    /* for the log: how many cars hang behind the lane's last car, and whether they lead back to the chain */
-    rd_ptr(&old_last, lasts + lane * 4);
-    for (back = old_last; back && n_back < 64; n_back++) {
-        if (back == last) { joins = 1; break; }
-        if (!rd_ptr(&back, back + GAME_AICAR_LANE_PREV + lane * 4)) break;
+    /* the cars the chain really holds: `walked` of them, from the first. For the log (the
+     * next time this happens in play is the only evidence of the cause): each one's lane
+     * number and road as the car itself has them. */
+    {
+        char cars[400] = "";
+        size_t at = 0;
+        BYTE *chain[64];
+        int belongs = 0, join = -1;
+        rd_ptr(&car, firsts + lane * 4);
+        for (i = 0; i < walked && car && i < 64; i++) {
+            short its_lane = -1;
+            BYTE *its_road = NULL;
+            mem_read(&its_lane, car + GAME_AICAR_LANE, 2);
+            rd_ptr(&its_road, car + GAME_AICAR_ROAD);
+            belongs = its_lane == lane && its_road == road;
+            if (at < sizeof(cars) - 60) at += (size_t)snprintf(cars + at, sizeof(cars) - at, " %p(lane %d road %d)", (void *)car, its_lane, road_id(its_road));
+            chain[i] = last = car;
+            if (!rd_ptr(&car, car + GAME_AICAR_LANE_NEXT + lane * 4)) break;
+        }
+        if (i < walked && last) i++; /* (the read of its next pointer failed: it still counts as walked) */
+        /* how many cars hang behind the lane's last car, and which car of the chain they lead back to */
+        rd_ptr(&old_last, lasts + lane * 4);
+        for (back = old_last; back && n_back < 64 && join < 0; ) {
+            int k;
+            for (k = 0; k < i && k < 64; k++) if (chain[k] == back) join = k;
+            if (join >= 0) break;
+            n_back++;
+            if (!rd_ptr(&back, back + GAME_AICAR_LANE_PREV + lane * 4)) break;
+        }
+        joins = join;
+        if (n <= 10 || n % 100 == 0)
+            log_printf("traffic: LANE CHAIN SHORT: road %d side %d lane %d counts %d cars, the chain holds %d:%s; behind the lane's last car %p: %d more, %s%d. %s (%ld so far)",
+                       road_id(road), side, lane, count, i, cars, (void *)old_last, n_back,
+                       join >= 0 ? "leading back to the chain's car number " : old_last ? "not connected to the chain; " : "none; ", join >= 0 ? join : 0,
+                       !last ? "Lane emptied" : belongs ? "Count and last car set to what the chain holds" : "The chain's last car is not of this lane: only the count is set",
+                       (long)n);
+        /* (these arrays were just read through mem_read; the game's own code writes them the same way) */
+        *(short *)(counts + lane * 2) = (short)i;
+        if (!last) { *(BYTE **)(lasts + lane * 4) = NULL; *(BYTE **)(firsts + lane * 4) = NULL; }
+        else if (belongs) *(BYTE **)(lasts + lane * 4) = last;
+        /* else: the last car reached has left this lane (it may be chained in another road's
+         * lane of the same number, through the same pointer). Making it this lane's last car
+         * would have the next car that joins written into that other chain. */
     }
-    if (n <= 10 || n % 100 == 0)
-        log_printf("traffic: LANE CHAIN SHORT: road %d side %d lane %d counts %d cars, the chain holds %d; behind the lane's last car %d more%s. "
-                   "Count and last car set to what the chain holds (%ld so far)", road_id(road), side, lane, count, i, joins ? n_back : n_back,
-                   joins ? ", which lead back to the chain's end" : old_last ? ", not connected to the chain" : "", (long)n);
-    /* (these three arrays were just read through mem_read; the game's own code writes them the same way) */
-    *(short *)(counts + lane * 2) = (short)i;
-    *(BYTE **)(lasts + lane * 4) = last;
-    if (!last) *(BYTE **)(firsts + lane * 4) = NULL;
+    (void)joins;
 }
 
 __attribute__((used)) void __cdecl traffic_lane_test(BYTE *car, BYTE *road, int lane, int side, int walked)

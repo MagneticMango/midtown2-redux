@@ -170,6 +170,14 @@ def load_corrections(outdir):
     return json.loads(p.read_text()) if p.exists() else {}
 
 
+def write_none(outdir, name):
+    """No glass in this texture: no map, and a note <name>.none saying so. Without the note
+    the DLL would use the map it makes itself by the rules (src/mapgen), which knows
+    nothing of the hand corrections."""
+    (Path(outdir) / f"{name}.pam").unlink(missing_ok=True)
+    (Path(outdir) / f"{name}.none").write_bytes(b"")
+
+
 def write_pam(path, rgba):
     h, w = rgba.shape[:2]
     with open(path, "wb") as f:
@@ -201,10 +209,11 @@ def main():
         share = float(mask.mean())
         if share < 0.004:
             empty += 1
-            (out / f"{name}.pam").unlink(missing_ok=True)
+            write_none(out, name)
             continue
         m = detail_map(day, mask)
         write_pam(out / f"{name}.pam", m)
+        (out / f"{name}.none").unlink(missing_ok=True)
         made += 1
         if len(rows) < args.sheet:
             rows.append((name, day, night, m))

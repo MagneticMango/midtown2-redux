@@ -1417,6 +1417,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     `mm2fix-cache\maps` holds no complete set for this generator version and this
     archive size; a map in `mm2fix-maps` (somebody's own) is used first and never
     touched. `[vkr] MakeMaps=0` turns it off.
+    - A hand correction that says "no glass" is a file `<name>.none` in
+      `mm2fix-maps` (written by the tools): without it the DLL's own map would fill
+      the gap, which the first version of this did to the owner's 37 "none" marks
+      (found in review, not in a run). Run with both folders present: 90 textures
+      drawn with a map at the boulevard, 11 refused by a note.
     - Measured: first start 863 ms for 401 pairs (355 maps, 38 without glass, 8
       skipped because day and night sizes differ); second start "kept". At the
       boulevard 85 of 313 textures drawn with a map, the same as with the Python
@@ -1455,11 +1460,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       pointer (`0x544021` for one side, `0x5440C5` for the other) is outside the
       block whose handler prints "Vehicle N biffed."; a null pointer there goes to
       the top-level handler. 0xA4 is a null car with lane 1.
-    - **Hypothesis for the cause.** `0x549540` takes a car out of the middle of a
-      lane. It gives the car before it the new next pointer only if both cars report
-      the same road number; otherwise that car keeps pointing at the removed car, whose
-      own next pointer is cleared: every car behind it drops out of the chain while
-      the count goes down by one. Not shown in a run.
+    - **The cause is not known.** What the record says: at the fault the lane's
+      count (register eax) was 2, the lane was number 1 on the second side, and the
+      car pointer was null; so the chain held no car or one. Two readings of the
+      code, neither shown in a run:
+      (a) `0x549540` takes a car out of the middle of a lane and gives the car
+      before it the new next pointer only if both cars report the same road number;
+      otherwise the cars behind drop out of the chain. One such removal from three
+      cars leaves two reachable and a count of two, which does not fault: on its
+      own this does **not** explain what was seen.
+      (b) The chain pointers sit in the car and are indexed by lane number only, so
+      a car can be in one lane of a given number at a time. A car put into a lane
+      of the same number on another road while still chained on the first has its
+      next pointer cleared by the append (`0x549060`): the first road's chain ends
+      at it while its count stays. That fits a count of 2 with one car reachable.
+      The fault came 3 s after a burst of cars taken off the map and handed back
+      to the pool (roads 29 and 64).
     - **Reproduced with a test switch.** `[traffic] TestBreakLane=1` clears the first
       car's next pointer in a lane with three or more cars, 20 s into the race. With
       `LaneGuard=0` (run `lane-before`): read of address 0xA0 through the null car in
@@ -1472,6 +1488,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       goes on with the next lane. Run `lane-after`, same switch: one lane put right
       (count 4, chain 1, the 3 others still linked backwards from the old last car),
       no exception, 1,219 m driven, survived. Test: `race -k LaneChain`.
+      The chain's last car becomes the lane's last car only if the car itself still
+      names this lane and this road; under reading (b) it would be a car that now
+      sits in another road's lane, and the next car joining here would be written
+      into that other chain. Then only the count is set. That branch has not run:
+      the test switch leaves a car that does belong. The log line lists every car
+      of the chain with the lane and road it names, and where the cars behind the
+      old last car lead back to: the evidence for (a) or (b) at the next occurrence.
     - **Limits.** The cars that dropped out of the chain are no longer updated (they
       stand where they were); joining them on again is possible (the log line shows
       they can be found) but is left until an occurrence in ordinary play shows what

@@ -317,10 +317,14 @@ static long st_maps_loaded, st_maps_missing;
 static int g_make_maps = 1; /* [vkr] MakeMaps: make the maps from the game's own texture archive at the first start */
 /* Two places, in this order: mm2fix-maps (maps somebody made or corrected: never touched by
  * us) and mm2fix-cache\maps (those we make ourselves, src/mapgen). 1 if the texture has one. */
+static long st_maps_none;
 static int maps_path(char *path, size_t n, const char *name)
 {
     snprintf(path, n, "%smm2fix-maps\\%.60s.pam", game_dir(), name);
     if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return 1;
+    /* a file <name>.none there says: no map for this texture, not ours either (a hand correction) */
+    snprintf(path, n, "%smm2fix-maps\\%.60s.none", game_dir(), name);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) { st_maps_none++; return 0; }
     snprintf(path, n, "%smm2fix-cache\\maps\\%.60s.pam", game_dir(), name);
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
@@ -1868,7 +1872,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (double)m[2], (double)m[6], (double)m[10]);
                 }
             }
-            if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing);
+            if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none);
             if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small);
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
