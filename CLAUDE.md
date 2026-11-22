@@ -60,7 +60,7 @@ Read both before starting work.
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
 | `scripts/` | Unpack, build, run, control, soak and analysis helpers; `test.sh` runs the test suite |
 | `tests/` | The test suite: `test_static.py`, `test_smoke.py`, `test_race.py`, `test_soak.py`, helpers in `common.py` |
-| `tools/` | `dave.py` (archive reader), `tex.py` (texture reader), `detailmaps.py` (surface-detail maps), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
+| `tools/` | `dave.py` (archive reader), `tex.py` (texture reader), `detailmaps.py` (surface-detail maps), `mapreview.py` and `maptrain.py` (correcting and learning the glass masks), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
 | `map/` | Our map of the exe (`functions.tsv`, generated) and hand-established names (`manual.tsv`) |
 | `work/ghidra/` | Ghidra project and raw exports |
 | `docs/research.md` | Findings, evidence, hashes, open questions |
@@ -186,7 +186,9 @@ Things that will trip you:
   work/maps [--sheet N]` makes a map per texture with a night twin (glass, height);
   `run-wine.sh` copies `work/maps` into the run as `mm2fix-maps` (`MM2_MAPS=off`: none).
   `tools/mapreview.py work/game/mm2tex.ar work/maps` serves the page for correcting the
-  glass masks by hand (http://127.0.0.1:8765/, this machine only).
+  glass masks by hand (http://127.0.0.1:8765/, this machine only; boxes and colours).
+  `tools/maptrain.py work/game/mm2tex.ar work/maps` trains and measures the experimental
+  classifier on them (`detailmaps.py --model` uses it; not the default).
   `tools/tex.py` reads the `.tex` files; `[vkr] DumpTextures=1` writes every texture the
   renderer gets to `mm2fix-tex/` in the run folder. All of it is game-derived: under
   `work/`, never published or sent anywhere. `[vkr] RainRings=0`: no rain rings.

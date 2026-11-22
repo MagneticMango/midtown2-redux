@@ -1375,8 +1375,26 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       and with its glass tinted. A click on the day picture makes that colour glass
       everywhere in the texture, shift-click not glass; kept in
       `work/maps/corrections.json` and applied by the generator, also to textures
-      without a night twin. Its endpoints were exercised; nobody has corrected a
-      set of textures with it yet.
+      without a night twin. The owner corrected 148 textures with it (37 marked as
+      having no glass) and reported its limit: picking by colour fails on shop fronts,
+      where glass and wall share colours. The page now also takes boxes (drag: all
+      inside is glass; shift-drag: none of it is), which win over colours; a box was
+      tried once, nobody has used them on a set yet.
+    - A classifier trained on those 148 (`tools/maptrain.py`, our own small network,
+      deciding per colour of a texture; measured, 2026-11-22). Five-fold
+      cross-validation with folds by name family, against the owner's masks, on the
+      110 textures with glass: overlap of marked and true glass 37.6 % for the rules,
+      46.8 % for the classifier; of the glass found 41.4 % against 54.0 %; of what is
+      marked 80.4 % against 77.9 % is glass. Of the 38 without glass the rules would
+      still give 31 a map, the classifier 24. A first version deciding per pixel only
+      memorised (61 % on what it had seen, 31 % held back, the same as the rules).
+      But the measure favours it: the labels were made by colour and it decides by
+      colour. On the 253 textures not corrected, looked at side by side, it drops
+      false stripes on plain walls and is worse than the rules on shop fronts (thin,
+      speckled). So it is not the default (`detailmaps.py --model`); the review page
+      uses it only to list first the textures where it and the rules differ most
+      ("to check"). Next step if wanted: labels made with boxes, then a model that
+      looks at shape and not only colour. `model.npz` is game-derived: `work/` only.
 
 ### Reported, not yet reproduced
 

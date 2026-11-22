@@ -13,7 +13,10 @@ that mask and the picture a map of the texture's size is made:
 
 written as <outdir>/<name>.pam (a format ImageMagick reads; the renderer reads it too).
 Corrections made by hand on the review page (tools/mapreview.py, kept in
-<outdir>/corrections.json) are applied, also to textures without a night twin.
+<outdir>/corrections.json) are applied, also to textures without a night twin. With
+--model the classifier in <outdir>/model.npz (tools/maptrain.py, trained on the corrected
+masks) makes the masks of the textures not corrected by hand. It decides per colour and
+is worse than the rules on shop fronts: an experiment, not the default.
 --sheet N also writes <outdir>/sheet.png with N textures: day, night, glass, height.
 The maps are derived from game data: they stay under work/ and are not shipped."""
 import argparse
@@ -84,7 +87,8 @@ def spread_by_colour(day, mask):
 
 def apply_corrections(day, mask, corr):
     """Corrections made by hand on the review page (tools/mapreview.py): colours clicked
-    as glass or as not glass count for every pixel of that colour in the picture."""
+    as glass or as not glass count for every pixel of that colour in the picture; boxes
+    drawn as glass or not glass count for everything inside them, whatever its colour."""
     if not corr:
         return mask
     if corr.get("none"):
@@ -95,11 +99,31 @@ def apply_corrections(day, mask, corr):
         for rgb in corr.get(key, []):
             near = np.sqrt(((c - np.array(rgb, np.float32) / 255.0) ** 2).sum(2)) < corr.get("reach", 0.09)
             mask[near] = value
-    return np.clip(blur(mask) * 1.5 - 0.25, 0.0, 1.0) if corr.get("glass") or corr.get("not") else mask
+    if corr.get("glass") or corr.get("not"):
+        mask = np.clip(blur(mask) * 1.5 - 0.25, 0.0, 1.0)
+    for x0, y0, x1, y1, value in corr.get("rects", []):   # boxes drawn by hand, in the order drawn
+        mask[y0:y1, x0:x1] = value
+    return mask
 
 
-def mask_for(files, name, corrections):
-    """The glass mask of a texture: from its night twin where it has one, then corrections."""
+def load_model(outdir):
+    """The classifier trained on the corrected masks (tools/maptrain.py), if there is one."""
+    p = Path(outdir) / "model.npz"
+    if not p.exists():
+        return None
+    import maptrain
+    return maptrain.Net.load(p)
+
+
+def base_path(basedir, name):
+    return Path(basedir) / f"{name}.npy"
+
+
+def mask_for(files, name, corrections, model=None, basedir=None):
+    """The glass mask of a texture. Corrected by hand: the mask the corrections were made
+    on (the rules', or the one kept in basedir when they were made on the classifier's)
+    with the corrections. Not corrected: the classifier's if there is one and the texture
+    has a night twin (it has only learned from such), else the rules'."""
     day = tex.decode(files[name])
     mask = np.zeros(day.shape[:2], np.float32)
     twin = files.get(name + "_ni")
@@ -111,7 +135,17 @@ def mask_for(files, name, corrections):
             mask = spread_by_colour(day, mask)
         else:
             night = None
-    return day, night, apply_corrections(day, mask, corrections.get(name))
+    corr = corrections.get(name)
+    if corr:
+        if basedir is not None and base_path(basedir, name).exists():
+            kept = np.load(base_path(basedir, name))
+            if kept.shape == mask.shape:
+                mask = kept
+        return day, night, apply_corrections(day, mask, corr)
+    if model is not None and night is not None:
+        import maptrain
+        mask = maptrain.model_mask(model, name, day, night, mask)
+    return day, night, mask
 
 
 def detail_map(day, mask):
@@ -149,16 +183,19 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--sheet", type=int, default=0)
     ap.add_argument("--only", default="", help="only names containing this")
+    ap.add_argument("--model", action="store_true", help="use the classifier in <outdir>/model.npz for the textures not corrected by hand")
     args = ap.parse_args()
     out = Path(args.outdir)
     out.mkdir(parents=True, exist_ok=True)
     files = tex.textures(args.archive)
     corrections = load_corrections(out)
+    model = load_model(out) if args.model else None
+    print("classifier:", "used for the textures not corrected by hand" if model is not None else "none (rules only)")
     pairs = sorted(set(n[:-3] for n in files if n.endswith("_ni") and n[:-3] in files and args.only in n) |
                    set(n for n in corrections if n in files and args.only in n))
     made, empty, rows = 0, 0, []
     for name in pairs:
-        day, night, mask = mask_for(files, name, corrections)
+        day, night, mask = mask_for(files, name, corrections, model, out / "base")
         if night is None:
             night = day
         share = float(mask.mean())
