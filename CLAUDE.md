@@ -214,6 +214,9 @@ Things that will trip you:
   VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`.
   gamescope loads the layer too: messages about `vkCmdDispatch` and an image in layout
   GENERAL are its own.
+- "LANE CHAIN SHORT" in `mm2fix.log` (module traffic, research 56) is a broken list of
+  cars in a lane, caught and put right: keep that log, it is evidence for the cause.
+  `[traffic] TestBreakLane=1` breaks one on purpose, `LaneGuard=0` lets the fault happen.
 - Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
   `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
   ini lines and prints the traffic module's lines.

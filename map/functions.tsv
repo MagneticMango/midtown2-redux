@@ -5586,10 +5586,10 @@ addr	size	name	provenance	note
 00548cc0	138			
 00548d50	136			
 00548de0	142			
-00548e70	491			
-00549060	304			
+00548e70	491	aiPath::PopVehicleFromLane	manual	takes the first car off a lane's chain (message \"I'm trying to pop a vehicle off a ...\"); any other car goes to 0x549540. Decompiled. Name ours
+00549060	304	aiPath::AddVehicleToLane	manual	appends a car to a lane's chain (side, lane): sets the last-car entry, the two chain pointers and raises the count. Decompiled. Name ours
 005491c0	647			
-00549540	559			
+00549540	559	aiPath::RemoveVehicleFromLane	manual	takes a car out of the middle of a lane's chain; relinks the car before it only if both report the same road number (research 56). Decompiled. Name ours
 00549770	338			
 005498d0	54			
 00549910	99			

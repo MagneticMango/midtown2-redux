@@ -83,3 +83,6 @@ addr	name	note
 00655d9c	lvlLevel::Singleton	global: pointer to the city's level object; +0x08 the table of room records (bounding sphere at +0x0C..+0x18, ambient colour at +0x1C), +0x0C the number of rooms (1172 in San Francisco, read at run time). From 0x443625 and the room loop of 0x445820. Name is ours, after the reference project's class name
 0062997c	sdlPage16 table	global: pointer to the table of the rooms' geometry objects, indexed by room number (0x4459C9: the object handed to 0x448330). Name is ours
 00445340	lvlLevel visibility helper	called from the routine that lists the rooms to draw (around 0x445620), which walks from room to room through a queue of 512 and tests each room's sphere with 0x4B19D0. Not read further. Name is ours
+00549060	aiPath::AddVehicleToLane	appends a car to a lane's chain (side, lane): sets the last-car entry, the two chain pointers and raises the count. Decompiled. Name ours
+00548e70	aiPath::PopVehicleFromLane	takes the first car off a lane's chain (message "I'm trying to pop a vehicle off a ..."); any other car goes to 0x549540. Decompiled. Name ours
+00549540	aiPath::RemoveVehicleFromLane	takes a car out of the middle of a lane's chain; relinks the car before it only if both report the same road number (research 56). Decompiled. Name ours

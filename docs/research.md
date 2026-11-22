@@ -1437,6 +1437,48 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       coordinates; colour clicks are colour values taken from game pixels) is the
       owner's decision. Not run on Windows.
 
+56. **A lane whose chain of cars is shorter than its count ends the game** (the fault
+    was seen once in an ordinary drive, 2026-11-22; the code path is reproduced with a
+    test switch and guarded, module `traffic`; what shortens a chain in ordinary play is
+    a hypothesis). **A candidate for the crash while driving**: unlike finding 43 this
+    fault is not caught by the game.
+    - **What was seen** (`scripts/test.sh race -k OwnRenderer`, rainy night, free roam
+      at maximum densities, about 60 s into the drive; log kept as
+      `work/report/crash-aipath/mm2fix-2026-11-22-ownrenderer.log`): a read of address
+      0xA4 at `0x5440C5`, then a second fault at `0x4C7536`, and no further frames. A
+      second run of the same test passed.
+    - **The code** (decompiled). A road has two sides; per side and lane it keeps a
+      count of cars, the first car and the last car, and the cars are chained through
+      themselves (next at car +0xA0 + 4 * lane, previous at +0x90 + 4 * lane).
+      `aiPath::UpdateVehicles` (`0x543FC0`) walks each lane: as many cars as the count
+      says, following the next pointers without looking at them. The read of the next
+      pointer (`0x544021` for one side, `0x5440C5` for the other) is outside the
+      block whose handler prints "Vehicle N biffed."; a null pointer there goes to
+      the top-level handler. 0xA4 is a null car with lane 1.
+    - **Hypothesis for the cause.** `0x549540` takes a car out of the middle of a
+      lane. It gives the car before it the new next pointer only if both cars report
+      the same road number; otherwise that car keeps pointing at the removed car, whose
+      own next pointer is cleared: every car behind it drops out of the chain while
+      the count goes down by one. Not shown in a run.
+    - **Reproduced with a test switch.** `[traffic] TestBreakLane=1` clears the first
+      car's next pointer in a lane with three or more cars, 20 s into the race. With
+      `LaneGuard=0` (run `lane-before`): read of address 0xA0 through the null car in
+      our replacement of the instruction, then the same second fault at `0x4C7536`.
+    - **Fix** (module `traffic`, on by default, `[traffic] LaneGuard`). The two reads
+      are replaced by a call: a pointer that is there is followed as before; at a
+      null pointer the lane's count and last car are set to what the chain really
+      holds, the event is logged ("LANE CHAIN SHORT", with how many cars hang behind
+      the lane's old last car and whether they lead back to the chain) and the loop
+      goes on with the next lane. Run `lane-after`, same switch: one lane put right
+      (count 4, chain 1, the 3 others still linked backwards from the old last car),
+      no exception, 1,219 m driven, survived. Test: `race -k LaneChain`.
+    - **Limits.** The cars that dropped out of the chain are no longer updated (they
+      stand where they were); joining them on again is possible (the log line shows
+      they can be found) but is left until an occurrence in ordinary play shows what
+      the game's state really is. Only a null pointer is caught, not a pointer to a
+      car that was reused. Other code that walks a lane by its count is not guarded.
+      Not run on Windows.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

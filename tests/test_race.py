@@ -73,6 +73,30 @@ class TrafficRemoval(unittest.TestCase):
         self.assertTrue(result(self.line)["survived"], self.line)
 
 
+class LaneChain(unittest.TestCase):
+    """Research finding 56. The test switch cuts one lane's chain of cars short 20 s into
+    the race: the state in which the game's vehicle update reads through a null pointer
+    outside its own safety net and the game is gone. With the guard the lane is put right
+    and the game goes on."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.line = drive("test-lane", OWNER_INI + "[traffic]\nTestBreakLane=1\n", 1.5)
+        cls.log = fixlog("test-lane")
+
+    def test_a_chain_was_cut_and_put_right(self):
+        self.assertIn("TEST AID: road", self.log)
+        self.assertIn("LANE CHAIN SHORT", self.log)
+
+    def test_no_fault(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotIn("biffed", self.log)
+
+    def test_survives(self):
+        self.assertTrue(result(self.line)["survived"], self.line)
+
+
 class OwnRenderer(unittest.TestCase):
     """The experimental renderer (module vkr) on a rainy night, the condition with the most
     kinds of draws: two minutes along the lanes. Everything the game draws must be

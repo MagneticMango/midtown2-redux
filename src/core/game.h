@@ -144,6 +144,30 @@
  * already pushed, and no test of the place kind. Return address 0x56E324 in the finding 43
  * stack. */
 #define GAME_AICAR_DESPAWN_LEAVE_CALL 0x56E318
+/* The cars on a road, per lane (research 56; decompiled: aiPath::UpdateVehicles 0x543FC0
+ * walks them, 0x549060 appends a car, 0x548E70 takes the first off, 0x549540 one from the
+ * middle). A road has two sides. Per side: the number of lanes (short), then three arrays
+ * with one entry per lane: how many cars (short), the first car, the last car. The cars of
+ * a lane are chained through the car itself: next at car +0xA0 + 4 * lane, previous at
+ * car +0x90 + 4 * lane. */
+#define GAME_ROAD_LANES_A 0x38
+#define GAME_ROAD_LANE_COUNTS_A 0x84
+#define GAME_ROAD_LANE_FIRST_A 0x88
+#define GAME_ROAD_LANE_LAST_A 0x8C
+#define GAME_ROAD_LANES_B 0x9C
+#define GAME_ROAD_LANE_COUNTS_B 0xE8
+#define GAME_ROAD_LANE_FIRST_B 0xEC
+#define GAME_ROAD_LANE_LAST_B 0xF0
+#define GAME_AICAR_LANE_NEXT 0xA0
+#define GAME_AICAR_LANE_PREV 0x90
+/* In aiPath::UpdateVehicles: the two instructions that read a car's next-in-lane pointer
+ * (mov edx,[ecx+esi*4+0xA0]; ecx = the car, esi = the lane, edi = the road, the number of
+ * cars walked so far at [ebp-0x20] and [ebp-0x2C]), and where each loop goes when a lane
+ * is done (inc esi ...). Disassembled; the fault of research 56 is at the second. */
+#define GAME_UPDATE_VEHICLES_NEXT_A 0x544021
+#define GAME_UPDATE_VEHICLES_LANE_DONE_A 0x544086
+#define GAME_UPDATE_VEHICLES_NEXT_B 0x5440C5
+#define GAME_UPDATE_VEHICLES_LANE_DONE_B 0x54412A
 
 /* ---- what the game draws when (module scene, research finding 45) ----
  * The function that draws a frame of the city for a list of rooms, thiscall(view, mask,

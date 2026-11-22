@@ -114,6 +114,145 @@ static void __thiscall despawn_leave_map(void *aimap, int index, BYTE *car)
     }
 }
 
+/* ---- a lane's chain of cars that is shorter than its count (research 56) ----
+ * aiPath::UpdateVehicles walks every lane of a road: as many cars as the lane's count
+ * says, from the first along each car's next pointer. It does not look at the pointer. If
+ * the chain ends early it reads through a null pointer, and that read is outside the
+ * handler that turns a fault in one car's update into "Vehicle N biffed.": the game is
+ * gone. Seen once (2026-11-22). How a chain gets short is a hypothesis (see research).
+ *
+ * The two reads are replaced by a call to a few instructions of ours: a pointer that is
+ * there is followed as before; at a null pointer the lane is put right (its count and
+ * its last car become what the chain really holds), the event is logged and the loop
+ * goes on with the next lane. [traffic] LaneGuard=0 leaves the fault to happen.
+ * [traffic] TestBreakLane=1 (test aid) cuts one chain short 20 s into a race. */
+int traffic_lane_flags; /* 1 = guard, 2 = test aid */
+static LONG g_lanes_fixed;
+
+static int rd_ptr(BYTE **out, const BYTE *at) { *out = NULL; return mem_read(out, at, 4); }
+
+__attribute__((used)) void __cdecl traffic_lane_broken(BYTE *road, int lane, int side, int walked)
+{
+    BYTE *counts = NULL, *firsts = NULL, *lasts = NULL, *car = NULL, *last = NULL, *old_last = NULL, *back = NULL;
+    short count = -1, lanes = -1;
+    int i, n_back = 0, joins = 0;
+    LONG n = InterlockedIncrement(&g_lanes_fixed);
+    if (!rd_ptr(&counts, road + (side ? GAME_ROAD_LANE_COUNTS_B : GAME_ROAD_LANE_COUNTS_A)) || !rd_ptr(&firsts, road + (side ? GAME_ROAD_LANE_FIRST_B : GAME_ROAD_LANE_FIRST_A)) ||
+        !rd_ptr(&lasts, road + (side ? GAME_ROAD_LANE_LAST_B : GAME_ROAD_LANE_LAST_A)) || !mem_read(&lanes, road + (side ? GAME_ROAD_LANES_B : GAME_ROAD_LANES_A), 2) ||
+        lane < 0 || lane >= lanes || lane > 15 || !mem_read(&count, counts + lane * 2, 2)) {
+        if (n <= 10) log_printf("traffic: LANE CHAIN SHORT on a road that cannot be read (%p lane %d side %d): left as it is, the lane is skipped this frame", (void *)road, lane, side);
+        return;
+    }
+    /* the cars the chain really holds: `walked` of them, from the first */
+    rd_ptr(&car, firsts + lane * 4);
+    for (i = 0; i < walked && car; i++) { last = car; if (!rd_ptr(&car, car + GAME_AICAR_LANE_NEXT + lane * 4)) break; }
+    /* for the log: how many cars hang behind the lane's last car, and whether they lead back to the chain */
+    rd_ptr(&old_last, lasts + lane * 4);
+    for (back = old_last; back && n_back < 64; n_back++) {
+        if (back == last) { joins = 1; break; }
+        if (!rd_ptr(&back, back + GAME_AICAR_LANE_PREV + lane * 4)) break;
+    }
+    if (n <= 10 || n % 100 == 0)
+        log_printf("traffic: LANE CHAIN SHORT: road %d side %d lane %d counts %d cars, the chain holds %d; behind the lane's last car %d more%s. "
+                   "Count and last car set to what the chain holds (%ld so far)", road_id(road), side, lane, count, i, joins ? n_back : n_back,
+                   joins ? ", which lead back to the chain's end" : old_last ? ", not connected to the chain" : "", (long)n);
+    /* (these three arrays were just read through mem_read; the game's own code writes them the same way) */
+    *(short *)(counts + lane * 2) = (short)i;
+    *(BYTE **)(lasts + lane * 4) = last;
+    if (!last) *(BYTE **)(firsts + lane * 4) = NULL;
+}
+
+__attribute__((used)) void __cdecl traffic_lane_test(BYTE *car, BYTE *road, int lane, int side, int walked)
+{
+    static DWORD first;
+    static int done;
+    BYTE *counts = NULL, *next = NULL;
+    short count = 0;
+    DWORD now;
+    if (done || walked != 0) return;
+    now = GetTickCount();
+    if (!first) first = now;
+    if (now - first < 20000) return;
+    if (!rd_ptr(&counts, road + (side ? GAME_ROAD_LANE_COUNTS_B : GAME_ROAD_LANE_COUNTS_A)) || !mem_read(&count, counts + lane * 2, 2) || count < 3) return;
+    if (!rd_ptr(&next, car + GAME_AICAR_LANE_NEXT + lane * 4) || !next) return;
+    done = 1;
+    log_printf("traffic: TEST AID: road %d side %d lane %d has %d cars; the chain is cut after the first", road_id(road), side, lane, count);
+    *(BYTE **)(car + GAME_AICAR_LANE_NEXT + lane * 4) = NULL; /* the car the game is about to read this from */
+}
+
+/* In place of "mov edx,[ecx+esi*4+0xA0]" in the first loop (side 0, cars walked at [ebp-0x20]). */
+__attribute__((naked)) static void lane_next_a(void)
+{
+    __asm__("testl %ecx, %ecx\n"
+            "jz 1f\n"
+            "testl $2, _traffic_lane_flags\n"
+            "jz 3f\n"
+            "pushal\n"
+            "pushl -0x20(%ebp)\n" "pushl $0\n" "pushl %esi\n" "pushl %edi\n" "pushl %ecx\n"
+            "call _traffic_lane_test\n"
+            "addl $20, %esp\n"
+            "popal\n"
+            "3: movl 0xa0(%ecx,%esi,4), %edx\n"
+            "ret\n"
+            "1: testl $1, _traffic_lane_flags\n"
+            "jz 3b\n" /* guard off: the read faults as it always did */
+            "pushal\n"
+            "pushl -0x20(%ebp)\n" "pushl $0\n" "pushl %esi\n" "pushl %edi\n"
+            "call _traffic_lane_broken\n"
+            "addl $16, %esp\n"
+            "popal\n"
+            "movl $0x544086, (%esp)\n" /* GAME_UPDATE_VEHICLES_LANE_DONE_A */
+            "ret\n");
+}
+
+/* The same in the second loop (side 1, cars walked at [ebp-0x2C]). */
+__attribute__((naked)) static void lane_next_b(void)
+{
+    __asm__("testl %ecx, %ecx\n"
+            "jz 1f\n"
+            "testl $2, _traffic_lane_flags\n"
+            "jz 3f\n"
+            "pushal\n"
+            "pushl -0x2c(%ebp)\n" "pushl $1\n" "pushl %esi\n" "pushl %edi\n" "pushl %ecx\n"
+            "call _traffic_lane_test\n"
+            "addl $20, %esp\n"
+            "popal\n"
+            "3: movl 0xa0(%ecx,%esi,4), %edx\n"
+            "ret\n"
+            "1: testl $1, _traffic_lane_flags\n"
+            "jz 3b\n"
+            "pushal\n"
+            "pushl -0x2c(%ebp)\n" "pushl $1\n" "pushl %esi\n" "pushl %edi\n"
+            "call _traffic_lane_broken\n"
+            "addl $16, %esp\n"
+            "popal\n"
+            "movl $0x54412a, (%esp)\n" /* GAME_UPDATE_VEHICLES_LANE_DONE_B */
+            "ret\n");
+}
+
+static void init_lane_guard(void)
+{
+    BYTE *site_a = (BYTE *)GAME_UPDATE_VEHICLES_NEXT_A; static const BYTE expect_a[7] = { 0x8B, 0x94, 0xB1, 0xA0, 0x00, 0x00, 0x00 }; /* GAME_UPDATE_VEHICLES_NEXT_A */
+    BYTE *site_b = (BYTE *)GAME_UPDATE_VEHICLES_NEXT_B; static const BYTE expect_b[7] = { 0x8B, 0x94, 0xB1, 0xA0, 0x00, 0x00, 0x00 }; /* GAME_UPDATE_VEHICLES_NEXT_B */
+    BYTE code[7];
+    LONG rel;
+    int guard = cfg_int("traffic", "LaneGuard", 1), test = cfg_int("traffic", "TestBreakLane", 0);
+    _Static_assert(GAME_UPDATE_VEHICLES_LANE_DONE_A == 0x544086 && GAME_UPDATE_VEHICLES_LANE_DONE_B == 0x54412A, "the addresses written into lane_next_a/b");
+    if (!guard && !test) { log_printf("traffic: lanes whose chain of cars is short are left to fault (LaneGuard=0)"); return; }
+    if (memcmp(site_a, expect_a, sizeof(expect_a)) != 0 || memcmp(site_b, expect_b, sizeof(expect_b)) != 0) {
+        log_printf("traffic: unexpected code in the vehicle update, lanes not guarded");
+        return;
+    }
+    traffic_lane_flags = (guard ? 1 : 0) | (test ? 2 : 0);
+    if (test) log_printf("traffic: TEST AID ON: one lane's chain of cars is cut short 20 s into the race");
+    code[0] = 0xE8; code[5] = 0x90; code[6] = 0x90;
+    rel = (LONG)((BYTE *)lane_next_a - (site_a + 5)); memcpy(code + 1, &rel, 4);
+    if (!patch_bytes(site_a, code, sizeof(code))) return;
+    rel = (LONG)((BYTE *)lane_next_b - (site_b + 5)); memcpy(code + 1, &rel, 4);
+    if (patch_bytes(site_b, code, sizeof(code)))
+        log_printf("traffic: a lane whose chain of cars is shorter than its count %s", guard ? "is put right instead of read through" : "is left to fault (LaneGuard=0)");
+}
+
 static void init(void)
 {
     /* call 0x534880; mov ecx,eax; call 0x54A0D0 */
@@ -137,6 +276,7 @@ static void init(void)
         log_printf("traffic: leaving the map at a road's end %s (LeaveRoad=%d)",
                    g_guard ? "checks what the car's map number means" : "only logged, game behaviour unchanged",
                    g_leave_road);
+    init_lane_guard();
 }
 
 const mm2_module mod_traffic = { "traffic", 1, init, NULL };

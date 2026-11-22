@@ -53,6 +53,10 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
   turns it off): soft darkening where things meet, under cars, at the foot of walls,
   along kerbs, inside tree crowns. [48]
+- **A crash while driving in traffic is caught**: when a lane's list of cars is broken,
+  the game's traffic update read through a null pointer and the game ended. The lane is
+  now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
+  the long-standing crash is not known. [56]
 - **See-through glass on buildings mirrors the sky** in the modern mode (the game's
   `s_glass` panes, e.g. the parking garage in San Francisco). [54]
 - **Windows mirror their surroundings** in the renderer's modern mode, from a map per
