@@ -203,6 +203,9 @@ Things that will trip you:
   `tools/tex.py` reads the `.tex` files; `[vkr] DumpTextures=1` writes every texture the
   renderer gets to `mm2fix-tex/` in the run folder. All of it is game-derived: under
   `work/`, never published or sent anywhere. `[vkr] RainRings=0`: no rain rings.
+- Ground grain (research 59; `[vkr] GroundDetail=0`, `scripts/ctl.sh <run> ground`):
+  made-up fine detail on roads, pavements and grass in the modern mode;
+  `VKR_TOGGLE=ground scripts/vkr-shadows.sh` for with/without.
 - `[vkr] Relief=20` (off by default, research 58; `scripts/ctl.sh <run> relief`): the
   marked windows sit back in the wall. Wavy edges with the game's 64-pixel textures.
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car

@@ -1585,6 +1585,28 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       (step 9). Frame cost at that place: 4.06 ms with it, 4.10 ms in a second run
       without: nothing measurable.
 
+59. **Grain on roads, pavements and grass** (asked for by the owner after trying the
+    relief of finding 58, which they found too pronounced and left off; pictures under
+    Wine 11 in gamescope, 2026-11-23: `work/report/detail/ground-road-without-with.png`,
+    `ground-grass-without-with.png`; the owner's judgement is still out).
+    - The game's ground pictures cover metres with a few dozen pixels and are a blur
+      near the camera. Module vkr marks the ground textures by name (`r<digit>...`,
+      `r_...`, `rinter`, `rfwy`, `rxwalk`, `swalk`, `s_asphalt`, `s_concrt`,
+      `s_grass`: `VKR_MAT_GROUND`); one picture often holds road, kerb, pavement and
+      a grass strip, so the modern shader reads what the surface is from the picture's
+      colour at the place (green: grass; light: slabs; dark: asphalt; very light or
+      yellow: paint, which gets little).
+    - The grain is made up in the shader from the place in the world (no texture, no
+      game data): asphalt in four sizes plus scattered stones, slabs finer and
+      weaker, grass as long thin blades lying two ways with tufts and lighter and
+      darker patches. Each size fades out where it would be finer than a screen
+      pixel, so it neither shimmers in the distance nor repeats.
+    - Seen: asphalt reads as a fine-grained surface near the car, grass shows blades
+      over the game's blur. Pavement was not looked at separately. Night, rain and
+      motion were not looked at. Frame cost not separated (3.0 and 3.5 ms at the two
+      places, in line with before).
+    - `[vkr] GroundDetail` (percent, 0 = none), `scripts/ctl.sh <run> ground`.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

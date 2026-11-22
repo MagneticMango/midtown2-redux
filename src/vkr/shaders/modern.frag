@@ -27,7 +27,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 viewrot[3];
     vec4 vp;
     vec4 local;        // x = number of lights at places for this view, y = their strength, z = rain rings on standing water (0 = none), w = surface detail (0 = none)
-    vec4 relief;       // x = metres the windows marked in the maps sit back in the wall (0 = flat)
+    vec4 relief;       // x = metres the windows marked in the maps sit back in the wall (0 = flat), y = grain on the ground (0 = none)
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
@@ -192,6 +192,33 @@ void main()
     }
     if ((flags & 2) != 0) { vec4 texel = textureGrad(tex, uv, uvdx, uvdy); c *= texel; own *= texel.rgb; }
     c.rgb *= 1.0 - 0.18 * sunk; own *= 1.0 - 0.18 * sunk; // a recess takes a little less of the sky's light
+    // Grain on the ground. The game's road, pavement and grass pictures cover metres with
+    // a few dozen pixels: close to the camera they are a blur. What the surface is, is
+    // read from the picture's colour at the place (one picture often holds road, kerb,
+    // pavement and a grass strip); the grain itself is made up here from the place in the
+    // world, in several sizes, each fading out where it would be finer than the screen's
+    // pixels. It changes the brightness only a little: the game's picture stays the base.
+    if (fr.relief.y > 0.0 && (flags & 2048) != 0 && (flags & 2) != 0) {
+        vec2 gp = vworld.xz;
+        float px = max(length(fwidth(vworld)), 1e-4); // metres across one screen pixel here
+        #define GRAIN(f, o) ((patches(gp * (f) + (o)) - 0.5) * clamp(1.0 - px * (f) * 1.3, 0.0, 1.0))
+        float glum = dot(own, vec3(0.299, 0.587, 0.114));
+        float green = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
+        float paint = max(smoothstep(0.62, 0.8, glum), smoothstep(0.18, 0.3, own.r - own.b)) * (1.0 - green); // lane lines, kerb paint
+        float paved = smoothstep(0.36, 0.5, glum); // light: concrete slabs; dark: asphalt
+        float asphalt = 0.34 * GRAIN(61.0, 3.1) + 0.24 * GRAIN(19.0, 17.7) + 0.16 * GRAIN(4.7, 5.3) + 0.14 * GRAIN(0.83, 41.0)
+                      + 0.5 * smoothstep(0.78, 0.95, patches(gp * 97.0 + 11.0)) * clamp(1.0 - px * 97.0 * 1.3, 0.0, 1.0); // the stones in it
+        float slabs = 0.16 * GRAIN(73.0, 9.4) + 0.12 * GRAIN(23.0, 2.2) + 0.12 * GRAIN(2.9, 13.0) + 0.08 * GRAIN(0.6, 29.0);
+        // grass: blades are long and thin, lying two ways; tufts; lighter and darker patches
+        vec2 b1 = vec2(gp.x * 43.0 + patches(gp * 2.7) * 5.0, gp.y * 8.0), b2 = vec2(gp.y * 37.0 - gp.x * 9.0 + patches(gp * 3.3 + 8.0) * 5.0, gp.x * 7.0 + gp.y * 4.0);
+        float fine = clamp(1.0 - px * 43.0 * 1.3, 0.0, 1.0);
+        float lawn = 0.5 * (patches(b1) - 0.5) * fine + 0.42 * (patches(b2 + 3.0) - 0.5) * fine + 0.3 * GRAIN(6.1, 1.0) + 0.3 * GRAIN(1.7, 23.0) + 0.22 * GRAIN(0.37, 7.0);
+        float grain = mix(mix(asphalt, slabs, paved) * (1.0 - 0.75 * paint), lawn, green);
+        vec3 tint = mix(vec3(1.0), mix(vec3(0.86, 1.0, 0.72), vec3(1.12, 1.04, 0.78), patches(gp * 0.45 + 3.0)), green * clamp(1.0 - px * 2.0, 0.0, 1.0) * 0.6);
+        vec3 factor = tint * (1.0 + fr.relief.y * grain);
+        c.rgb *= factor; own *= factor;
+        #undef GRAIN
+    }
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
     if (shadowed && !lit_here) {
         // What the game lit beforehand (the city's vertex colours), or lights without the

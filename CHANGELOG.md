@@ -57,6 +57,8 @@ gamescope session. **Nothing has been run on Windows yet.**
   the game's traffic update read through a null pointer and the game ended. The lane is
   now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
   the long-standing crash is not known. [56]
+- **Roads, pavements and grass have fine grain near the camera** in the modern mode,
+  made up by the renderer over the game's blurry ground pictures (`[vkr] GroundDetail`). [59]
 - **See-through glass on buildings** is plain glass in the modern mode, softly mirroring
   its surroundings, in place of the game's blue streaked sheet (the parking garage and
   the white tower's lobby in San Francisco). Windows lean slightly differently from one

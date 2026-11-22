@@ -313,6 +313,7 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
  * mm2fix-maps/<the game's name>.pam in the game folder: r, g = which way the surface
  * faces, b = height, a = glass. Looked for when the texture gets its name. */
 static float g_relief = 0.0f;
+static float g_ground_detail = 1.0f; /* [vkr] GroundDetail, percent */
 static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
 static long st_maps_loaded, st_maps_missing;
 static int g_make_maps = 1; /* [vkr] MakeMaps: make the maps from the game's own texture archive at the first start */
@@ -473,6 +474,9 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8) || !_strnicmp(name, "s_pond", 6);
             /* the buildings' see-through panes (the game's textures s_glass, s_glass_light, glass_light: mostly half transparent) */
             int glass = !_strnicmp(name, "s_glass", 7) || !_stricmp(name, "glass_light");
+            /* roads, pavements, grass: the game's names r<digit>..., r_..., rinter, rfwy, rxwalk, swalk, s_asphalt, s_concrt, s_grass */
+            int ground = (name[0] == 'r' || name[0] == 'R') && ((name[1] >= '0' && name[1] <= '9') || name[1] == '_' || !_strnicmp(name, "rinter", 6) || !_strnicmp(name, "rfwy", 4) || !_strnicmp(name, "rxwalk", 6));
+            ground = ground || !_strnicmp(name, "swalk", 5) || !_strnicmp(name, "s_asphalt", 9) || !_strnicmp(name, "s_concrt", 8) || !_strnicmp(name, "s_grass", 7);
             e->named = 1;
             uint32_t id = 2166136261u; const char *q;
             for (q = name; *q; q++) id = (id ^ (unsigned char)*q) * 16777619u;
@@ -486,7 +490,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
-            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : VKR_MAT_NONE;
+            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : VKR_MAT_NONE;
             if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
                 char path[MAX_PATH];
                 if (maps_path(path, sizeof(path), name)) {
@@ -1678,6 +1682,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.rain_rings = g_rain_rings;
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
     f_frame.relief = g_relief;
+    f_frame.ground_detail = g_ground_detail;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -1925,6 +1930,8 @@ static void tick(void)
         }
         {
             char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.ground", game_dir());
+            if (DeleteFileA(file)) { static float kept; float t = g_ground_detail; g_ground_detail = kept; kept = t; log_printf("vkr: ground detail %s (modern mode only)", g_ground_detail > 0.0f ? "on" : "off"); }
             snprintf(file, sizeof(file), "%smm2fix.relief", game_dir());
             if (DeleteFileA(file)) { static float kept = 0.2f; float t = g_relief; g_relief = kept; kept = t; log_printf("vkr: relief %s (modern mode only)", g_relief > 0.0f ? "on" : "off"); }
             snprintf(file, sizeof(file), "%smm2fix.detail", game_dir());
@@ -2024,6 +2031,7 @@ static void init(void)
     g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
     g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
     g_make_maps = cfg_int("vkr", "MakeMaps", 1);
+    g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 100) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
     g_relief = (float)cfg_int("vkr", "Relief", 0) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */

@@ -46,6 +46,7 @@ case "$CMD" in
   kinds) : > "$RUN/game/mm2fix.kinds" ;;   # module vkr: tint the picture by what each draw belongs to
   modern) : > "$RUN/game/mm2fix.modern" ;;   # module vkr: switch between the original look and the modern mode
   warp) printf '%s %s %s %s\n' "$1" "$2" "$3" "${4:-0}" > "$RUN/game/mm2fix.warp" ;;   # module warp (test aid): put the player's car at x y z
+  ground) : > "$RUN/game/mm2fix.ground" ;;   # module vkr, modern mode: the grain on roads, pavements and grass on or off
   relief) : > "$RUN/game/mm2fix.relief" ;;   # module vkr, modern mode: the windows' depth in the wall on or off
   detail) : > "$RUN/game/mm2fix.detail" ;;   # module vkr, modern mode: surface detail (the textures' maps) on or off
   lights) : > "$RUN/game/mm2fix.lights" ;;   # module vkr, modern mode: night lights on or off

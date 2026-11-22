@@ -1326,6 +1326,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         ubo.local[0] = i == shadow_pass ? (float)nlocal : 0.0f; ubo.local[1] = f->local_strength;
         ubo.local[2] = i == shadow_pass && f->wetness > 0.0f ? f->rain_rings : 0.0f;
         ubo.relief[0] = i == shadow_pass && modern && f->detail > 0.0f ? f->relief : 0.0f;
+        ubo.relief[1] = i == shadow_pass && modern ? f->ground_detail : 0.0f;
         ubo.local[3] = i == shadow_pass && modern ? f->detail : 0.0f; /* another view (the map): no lamps */
         ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
         if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */
@@ -1613,7 +1614,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = f->show_kinds ? (float)(d->kind + 1) : 0.0f; push.depth[3] = (float)d->kind;
         push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) |
                                          ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_BLEND_ADD) ? 64 : 0) | (g_dual_blend ? 128 : 0) |
-                                         (d->material == VKR_MAT_WATER ? 256 : 0) | (d->material == VKR_MAT_LACQUER ? 512 : 0) | (d->material == VKR_MAT_GLASS ? 1024 : 0));
+                                         (d->material == VKR_MAT_WATER ? 256 : 0) | (d->material == VKR_MAT_LACQUER ? 512 : 0) | (d->material == VKR_MAT_GLASS ? 1024 : 0) | (d->material == VKR_MAT_GROUND ? 2048 : 0));
         vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
     }
