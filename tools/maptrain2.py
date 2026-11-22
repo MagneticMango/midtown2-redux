@@ -23,7 +23,7 @@ import tex  # noqa: E402
 from maptrain import box, family  # noqa: E402
 
 
-def features(name, day, night, rule):
+def features(name, day, night, rule, use_night=True):
     h, w = day.shape[:2]
     s = max(1, round(max(h, w) / 64))
     c = day[:, :, :3].astype(np.float32) / 255.0
@@ -50,15 +50,18 @@ def features(name, day, night, rule):
     ex = nl - l * ratio
     f += [n[:, :, 0], n[:, :, 1], n[:, :, 2], ex, box(ex, 2 * s), box(ex, 6 * s), n.max(2) - n.min(2), np.full_like(l, float(np.percentile(ex, 95))),
           rule, box(rule, 2 * s), box(rule, 6 * s), np.full_like(l, float(rule.mean()))]
-    return np.stack(f, 2).reshape(h * w, -1).astype(np.float32)
+    out = np.stack(f, 2).reshape(h * w, -1).astype(np.float32)
+    if not use_night:
+        out[:, -12:] = 0.0   # the night twin's part and the rules' mask: a texture without a twin has neither
+    return out
 
 
-def fit(data, names, rng):
+def fit(data, names, rng, use_night=True):
     from sklearn.ensemble import HistGradientBoostingClassifier
     xs, ys = [], []
     for n in names:
         day, night, rule, truth = data[n]
-        x = features(n, day, night, rule)
+        x = features(n, day, night, rule, use_night)
         t = (truth.reshape(-1) > 0.5)
         keep = rng.choice(len(x), min(len(x), 1500), replace=False)
         xs.append(x[keep]); ys.append(t[keep])
@@ -67,8 +70,8 @@ def fit(data, names, rng):
     return m
 
 
-def predict(model, name, day, night, rule):
-    m = model.predict_proba(features(name, day, night, rule))[:, 1].reshape(day.shape[:2]).astype(np.float32)
+def predict(model, name, day, night, rule, use_night=True):
+    m = model.predict_proba(features(name, day, night, rule, use_night))[:, 1].reshape(day.shape[:2]).astype(np.float32)
     return np.clip(detailmaps.blur(m) * 1.5 - 0.25, 0.0, 1.0)
 
 
@@ -122,6 +125,12 @@ def main():
             masks[n] = predict(model, n, *data[n][:3])
     report("rules alone, all", rules, data)
     report("trees, all (not having seen them)", masks, data)
+    day_masks = {}
+    for held in folds:
+        model = fit(data, [n for n in data if n not in held], rng, False)
+        for n in held:
+            day_masks[n] = predict(model, n, *data[n][:3], False)
+    report("trees, day picture only", day_masks, data)
     report("rules alone, boxed ones", rules, data, boxed)
     report("trees, boxed ones", masks, data, boxed)
     if args.sheet:
@@ -149,6 +158,29 @@ def main():
             np.save(auto / f"{n}.npy", predict(model, n, day, night, rule))
             made += 1
         print(f"masks kept for {made} textures nobody corrected ({auto}); run tools/detailmaps.py to write the maps")
+        # Textures without a night twin: the day-only model's guess at which have windows.
+        # Only a list for the review page (and a mask to start from): nothing gets a map
+        # until somebody has looked at it.
+        import json
+        model = fit(data, list(data), rng, False)
+        cand = {}
+        for n in sorted(files):
+            if n.endswith("_ni") or n + "_ni" in files or n in corr:
+                continue
+            try:
+                day = tex.decode(files[n])
+            except ValueError:
+                continue
+            if min(day.shape[:2]) < 32:
+                continue
+            zero = np.zeros(day.shape[:2], np.float32)
+            m = predict(model, n, day, day, zero, False)
+            share = float((m > 0.5).mean())
+            if share >= 0.03:
+                cand[n] = round(share, 3)
+                np.save(auto / f"{n}.npy", m)
+        (out / "candidates.json").write_text(json.dumps(cand, indent=0, sort_keys=True))
+        print(f"textures without a night twin that may have windows: {len(cand)} (candidates.json; the review page lists them)")
     return 0
 
 

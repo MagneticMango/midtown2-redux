@@ -305,7 +305,7 @@ void main()
             c.a = 0.10;
             own = vec3(0.26, 0.31, 0.32);
         }
-        float gamount = (0.08 + 0.45 * pow(1.0 - gfacing, 4.0)) * min(fr.misc.y, 1.0);
+        float gamount = (0.02 + 0.5 * pow(1.0 - gfacing, 5.0)) * min(fr.misc.y, 1.0); // straight on glass lets nearly everything through; it mirrors from the side
         // The probe is taken at the camera, not at the pane: what it shows in a given
         // direction is only roughly what the pane would mirror. Sharp, that reads as a
         // wrong picture sliding over the glass; so a wide cone: the light and colour of

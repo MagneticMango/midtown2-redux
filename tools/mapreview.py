@@ -8,7 +8,9 @@ Open http://127.0.0.1:<port>/ (default 8765). Per texture: the day picture, the 
 picture, and the day picture with what counts as glass tinted. Drag a box on the day
 picture: everything inside is glass (shift-drag: nothing inside is). Click on it:
 that colour is glass everywhere in this texture. Shift-click: that colour is not glass.
-"none": no glass in this texture. "reset": forget its corrections. They are kept in
+"ok as shown": the mask shown is right (needed for a texture without a night twin: it
+only gets a map once somebody has said so or corrected it). "none": no glass in this
+texture. "reset": forget its corrections. They are kept in
 <mapsdir>/corrections.json; "write maps" writes all maps. With a classifier
 (<mapsdir>/model.npz, tools/maptrain.py) the textures not yet corrected show its mask,
 and "to check" lists them, those first where it differs most from the rules."""
@@ -36,7 +38,7 @@ input,button,select{font:inherit;background:#2c2f34;color:#ddd;border:1px solid 
 .c{color:#8fd}
 </style>
 <p><b>Glass masks</b> &nbsp; name contains <input id=f size=14> &nbsp;
-<select id=w><option value=check>to check: classifier and rules differ most</option><option value=twin>with a night twin</option><option value=all>all textures</option><option value=fixed>corrected by hand</option></select>
+<select id=w><option value=cand>no night twin, may have windows</option><option value=check>to check: classifier and rules differ most</option><option value=twin>with a night twin</option><option value=all>all textures</option><option value=fixed>corrected by hand</option></select>
 <button onclick="go(0)">show</button> <button onclick="go(page-1)">&lt;</button> <span id=pg></span> <button onclick="go(page+1)">&gt;</button>
 &nbsp; <button onclick="writeMaps()">write maps</button> <span id=st></span></p>
 <p><b>Drag a box</b> on the left picture: everything inside is glass, whatever its colour. <b>Shift-drag</b>: nothing inside is glass. Click: that colour is glass everywhere in this texture; shift-click: it is not. Boxes win over colours. Right picture: glass tinted.</p>
@@ -46,7 +48,7 @@ let page=0;
 async function go(p){page=Math.max(0,p);const r=await fetch(`/list?f=${encodeURIComponent(f.value)}&w=${w.value}&p=${page}`);const d=await r.json();
  pg.textContent=`${d.from+1}-${d.from+d.names.length} of ${d.total}`;list.innerHTML='';
  for(const n of d.names){const e=document.createElement('div');e.className='t';e.id='t_'+n;
-  e.innerHTML=`<div class=n>${n} <span class=c id="c_${n}"></span></div><img draggable=false src="/img?n=${n}&k=day" onmousedown="down(event,'${n}')"><img src="/img?n=${n}&k=night"><img id="o_${n}" src="/img?n=${n}&k=over&t=${Date.now()}"><div><button onclick="setNone('${n}')">none</button> <button onclick="reset('${n}')">reset</button></div>`;
+  e.innerHTML=`<div class=n>${n} <span class=c id="c_${n}"></span></div><img draggable=false src="/img?n=${n}&k=day" onmousedown="down(event,'${n}')"><img src="/img?n=${n}&k=night"><img id="o_${n}" src="/img?n=${n}&k=over&t=${Date.now()}"><div><button onclick="setOk('${n}')">ok as shown</button> <button onclick="setNone('${n}')">none</button> <button onclick="reset('${n}')">reset</button></div>`;
   list.appendChild(e);}}
 async function post(u,b){const r=await fetch(u,{method:'POST',body:JSON.stringify(b)});return r.json();}
 function fresh(n,d){document.getElementById('o_'+n).src=`/img?n=${n}&k=over&t=${Date.now()}`;document.getElementById('c_'+n).textContent=d.note||'';}
@@ -60,6 +62,7 @@ window.addEventListener('mouseup',async ev=>{if(!drag)return;const g=drag;drag=n
  if(Math.abs(x-g.x)<4&&Math.abs(y-g.y)<4)fresh(g.n,await post('/click',{name:g.n,x:fx(g.x),y:fy(g.y),not:g.not}));
  else fresh(g.n,await post('/rect',{name:g.n,x0:fx(g.x),y0:fy(g.y),x1:fx(x),y1:fy(y),not:g.not}));});
 async function setNone(n){fresh(n,await post('/none',{name:n}));}
+async function setOk(n){fresh(n,await post('/ok',{name:n}));}
 async function reset(n){fresh(n,await post('/reset',{name:n}));}
 async function writeMaps(){st.textContent='writing...';const d=await post('/write',{});st.textContent=`${d.made} maps written`;}
 go(0);
@@ -106,7 +109,7 @@ class State:
         c = self.corr.get(name)
         if not c:
             return ""
-        return "none" if c.get("none") else f"+{len(c.get('glass', []))} -{len(c.get('not', []))} boxes {len(c.get('rects', []))}"
+        return "none" if c.get("none") else "ok as shown" if c.get("ok") and len(c) == 1 else f"+{len(c.get('glass', []))} -{len(c.get('not', []))} boxes {len(c.get('rects', []))}"
 
 
 def png(rgb):
@@ -139,7 +142,13 @@ def make_handler(st):
                 return self.send(PAGE.encode(), "text/html; charset=utf-8")
             if u.path == "/list":
                 f, which, p = q.get("f", "").lower(), q.get("w", "twin"), int(q.get("p", 0))
-                if which == "check":
+                if which == "cand":
+                    cp = st.dir / "candidates.json"
+                    cand = json.loads(cp.read_text()) if cp.exists() else {}
+                    # building fronts only: the name families that have night twins at all (not roads, cars, plants)
+                    fam = {n.split("_")[0] for n in st.names if n + "_ni" in st.files} - {"s", "r", "t"}
+                    names = [n for n in sorted(cand, key=lambda n: -cand[n]) if f in n and n in st.files and n not in st.corr and n.split("_")[0] in fam]
+                elif which == "check":
                     names = [n for n in st.doubtful() if f in n]
                 else:
                     names = [n for n in st.names if f in n and (which == "all" or (which == "twin" and n + "_ni" in st.files) or (which == "fixed" and n in st.corr))]
@@ -201,6 +210,9 @@ def make_handler(st):
                 c = st.corr.setdefault(name, {})
                 c.pop("none", None)
                 c.setdefault("not" if body.get("not") else "glass", []).append([int(v) for v in day[y, x, :3]])
+            elif self.path == "/ok":
+                st.corr.setdefault(name, {})["ok"] = True
+                st.corr[name].pop("none", None)
             elif self.path == "/none":
                 st.corr[name] = {"none": True}
             elif self.path == "/reset":

@@ -1411,6 +1411,15 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       `work/maps/auto`; the generator and the review page use them, hand corrections
       go on top; the corrected textures' files are byte for byte unchanged). Players
       still get the rules alone.
+    - Textures without a night twin (reported by the owner: shop fronts and walls
+      with windows among them). The same trees trained without the night twin's part
+      are weak: overlap 36.2 %, 42.3 % of the glass found, 71.7 % of what is marked
+      is glass, and 42 of the 48 without glass would get a map. So nothing is applied
+      from them: `maptrain2.py --apply` writes a list (`candidates.json`: 822
+      textures with 3 % or more predicted glass, 313 of them in the name families of
+      building fronts) and a first mask each. The review page lists the 313 ("no
+      night twin, may have windows"); a texture gets a map only once somebody has
+      corrected it or pressed "ok as shown".
 
 54. **See-through panes of buildings get a glass material** (reproduced under Wine 11
     in gamescope, 2026-11-22; `work/report/detail/garage-glass-without-with.png`).
