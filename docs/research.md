@@ -1192,10 +1192,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      `IsBadReadPtr`-style check is left in the source.
      Checked: the whole test level (19 static, 8 smoke, 23 race tests) passed on
      the build with the guarded texture walk and room tables. On the build with
-     the audit's changes: static passed; the drives are still owed (the first of
-     them, `FreeRoam`, failed its frame-rate check with 45.5 fps median while
-     another program of the owner's kept the GPU 72 to 98 % busy; the game's own
-     scene time rose from 0.7 to 27 ms per frame during that drive).
+     the audit's changes, with the GPU free: the whole level again (19 static, 8
+     smoke, 23 race tests), no exception record and no "biffed" in any of the five
+     drives; `GameMemoryReads`: 10,425 walks, 46 million objects read, 0 refused.
+     (A run before that failed `FreeRoam`'s frame-rate check with 45.5 fps median
+     while another program of the owner's kept the GPU 72 to 98 % busy: not ours.)
      Limits: the handler covers the copy loop only. Calling the game's room draw
      for a room out of sight (the survey) runs the game's code on the game's data;
      the room's object is checked to be the one in the game's table and readable
