@@ -972,7 +972,7 @@ addr	size	name	provenance	note
 004451e0	47			
 00445210	103			
 00445310	46			
-00445340	158			
+00445340	158	lvlLevel visibility helper	manual	called from the routine that lists the rooms to draw (around 0x445620), which walks from room to room through a queue of 512 and tests each room's sphere with 0x4B19D0. Not read further. Name is ours
 00445400	934			
 004457b0	107	lvlLevel::SetRoomAmbient	manual	sets the ambient light from a room's colour (room +0x1C) through 0x4436A0. Name is ours
 00445820	2891	cityLevel::DrawRooms	manual	draws a frame of the city for a list of rooms: ground and buildings, standing objects, effects, shadows, moving objects, late see-through objects, glows, particles. Common caller of nearly every draw (scripts/sites.sh), decompiled. Cross-checked: the reference project mm2hook lists this address as cityLevel::DrawRooms; the name follows it
@@ -8715,6 +8715,8 @@ addr	size	name	provenance	note
 005af190	11	Unwind@005af190	ghidra-fid	
 005c28fc		g_build_string	manual	data: \"Angel: 3393 / Nov  3 2000 14:34:22\"
 006276f8		dgStatePack::Instance	manual	global: pointer to the session's state (what was chosen on the Races page). Read at the start of cityLevel::Load (0x443F30); the field at +0x58 is the weather (0 clear, 1 cloudy, 2 foggy, 3 raining: the rain is created when it is 3), logged in all four. Cross-checked: mm2hook has this address under this name; the name follows it
+0062997c		sdlPage16 table	manual	global: pointer to the table of the rooms' geometry objects, indexed by room number (0x4459C9: the object handed to 0x448330). Name is ours
+00655d9c		lvlLevel::Singleton	manual	global: pointer to the city's level object; +0x08 the table of room records (bounding sphere at +0x0C..+0x18, ambient colour at +0x1C), +0x0C the number of rooms (1172 in San Francisco, read at run time). From 0x443625 and the room loop of 0x445820. Name is ours, after the reference project's class name
 00682fa4		lpdsZ	manual	data: Z-buffer surface, output pointer of its CreateSurface call
 006830a8		lpDD	manual	data: IDirectDraw7*, loaded before the CreateSurface calls
 006830b0		lpdsFront	manual	data: front surface, target of the present Blt/Flip

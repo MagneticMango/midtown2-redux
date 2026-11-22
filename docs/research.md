@@ -1141,9 +1141,24 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      (`[vkr] KeepCasters=0` turns that off). In a drive round a block: 7161 pieces
      (43,612 vertices) kept, about 1,420 of them drawn per frame in place of what
      the game left out; render cost 3.6 ms per frame there (each piece is its own
-     draw: could be merged). Limits (from the design): a block never seen casts
-     nothing until it has been drawn once; a piece the game draws at another level
-     of detail is kept in both forms and both cast.
+     draw: could be merged). Limit (from the design): a piece the game draws at
+     another level of detail is kept in both forms and both cast.
+   - A building's shadow appeared only when its front came into sight (reported by
+     the owner at the first left turn by the mall; the cause measured, the place not
+     looked at). The game draws 25 to 32 of the city's blocks ("rooms") per frame:
+     its list is made by walking from room to room and keeping those whose bounding
+     sphere passes the view test (routine around 0x445620, disassembled). A block
+     out of sight was never handed over, so there was nothing to keep. Module scene
+     now has blocks within 300 m of the camera that the game leaves out drawn once,
+     at full detail, two per frame, right after the game's own (`[scene] Survey=0`
+     turns that off; the room table, its spheres and the count are in `game.h`).
+     In the test drives 160 blocks were drawn that way; with them the store held
+     13,746 pieces (88,599 vertices) and drew about 1,700 per frame; render cost up
+     to 4.7 ms per frame in `SunShadows` (2.6 ms in `OwnRenderer`, rain, no
+     shadows), 60 fps held, no exception record. The store is emptied when another
+     city is loaded. Not looked at: the mall corner itself, London, and whether the
+     blocks drawn out of sight ever show on screen (by design they cannot: they are
+     outside the view).
    - Module `warp` (test aid): puts the player's car at given coordinates. The car's
      object (model + 0x1C) holds its position four times (+0x90, +0x1F8, +0xED8,
      +0xF74, found by search at run time, logged); all are replaced. Used for the

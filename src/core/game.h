@@ -152,6 +152,23 @@
  * Cross-checked with mm2hook, which has the same address as cityLevel::DrawRooms; so do
  * the functions below it was compared for (sky, room terrain, quad batch, the classes'
  * draw functions). It starts "push ebp; mov ebp, esp; sub esp, 0x748". */
+/* The city's rooms (blocks). From the routine that makes the list of rooms to draw (around
+ * 0x445620, disassembled: it walks from room to room and keeps a room when the sphere at
+ * +0x0C..+0x18 of its record passes the view test 0x4B19D0) and from the room loop of
+ * 0x445820 (0x4459A9..0x4459D2: record = level[+8][room], ambient colour at record +0x1C
+ * stored to 0x661974, 3 - detail stored to 0x684D35, the room's geometry object taken
+ * from the table at [0x62997C]). The level object is at [0x655D9C] (0x443625); its room
+ * count at +0x0C was read at run time (0x494 = 1172 in San Francisco, the table ending
+ * there). */
+#define GAME_LEVEL_PTR 0x655D9C
+#define GAME_LEVEL_ROOMS 0x08
+#define GAME_LEVEL_ROOM_COUNT 0x0C
+#define GAME_LEVEL_MAX_ROOMS 8192
+#define GAME_PAGE_TABLE_PTR 0x62997C
+#define GAME_ROOM_SPHERE 0x0C
+#define GAME_ROOM_AMBIENT 0x1C
+#define GAME_ROOM_AMBIENT_NOW 0x661974
+#define GAME_ROOM_DETAIL_NOW 0x684D35
 #define GAME_LEVEL_DRAW_FN 0x445820
 #define GAME_LEVEL_DRAW_PROLOGUE 9
 /* Direct calls inside it, in the order they run, and what they call (each target's

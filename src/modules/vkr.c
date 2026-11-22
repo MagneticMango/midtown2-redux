@@ -1195,7 +1195,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.show_kinds = g_show_kinds;
     f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
-    f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters;
+    f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters; f_frame.city = scene_level_stamp();
     f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     {   /* The sun: the brightest light travelling downward in the first light set that has
@@ -1325,7 +1325,9 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 {
                     int pieces, verts, drawn;
                     vkr_keep_info(&pieces, &verts, &drawn);
-                    log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out", pieces, verts, drawn);
+                    int blocks, blocks_ever;
+                    scene_pages_info(&blocks, &blocks_ever);
+                    log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out; the game drew %d blocks of the city in the last frame, %d different ones so far, %d more drawn once out of sight", pieces, verts, drawn, blocks, blocks_ever, scene_survey_count());
                 }
             }
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "

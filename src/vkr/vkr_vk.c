@@ -1080,13 +1080,15 @@ int vkr_env_drawn(void) { return g_env_drawn; }
  * texture and where it stands. */
 #define KEEP_VERTS 1500000u
 #define KEEP_INDICES 6000000u
-#define KEEP_SLOTS 32768u /* power of two */
-typedef struct { uint64_t key; uint32_t first_index, index_count, texture, flags; float world[16], centre[3], radius, alpha_ref; unsigned long seen; } kept;
+#define KEEP_SLOTS 262144u /* power of two */
+typedef struct { uint64_t key; uint32_t first_index, index_count, texture, flags; float world[16], centre[3], radius, alpha_ref; unsigned long seen; int plain; /* no cut-out texture, stands where its vertices say: drawn without settings of its own */ } kept;
 static kept *g_kept;
+static uint32_t *g_keep_list; /* the slots in use, in the order they were filled: what a frame walks through */
 static buffer g_keep_vb, g_keep_ib;
 static uint32_t g_keep_v, g_keep_i, g_keep_n;
 static unsigned long g_keep_frame;
 static int g_keep_off, g_keep_drawn;
+static uint32_t g_keep_city;
 
 void vkr_keep_info(int *pieces, int *verts, int *drawn) { *pieces = (int)g_keep_n; *verts = (int)g_keep_v; *drawn = g_keep_drawn; }
 
@@ -1102,15 +1104,21 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
     if (g_keep_off) return;
     if (!g_kept) {
         g_kept = calloc(KEEP_SLOTS, sizeof(kept));
-        if (!g_kept || !make_buffer(&g_keep_vb, (VkDeviceSize)KEEP_VERTS * sizeof(vkr_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ||
+        g_keep_list = calloc(KEEP_SLOTS / 2, sizeof(uint32_t));
+        if (!g_kept || !g_keep_list || !make_buffer(&g_keep_vb, (VkDeviceSize)KEEP_VERTS * sizeof(vkr_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ||
             !make_buffer(&g_keep_ib, (VkDeviceSize)KEEP_INDICES * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) { g_keep_off = 1; return; }
+    }
+    if (f->city != g_keep_city) { /* another city: nothing of the old one casts here */
+        g_keep_city = f->city;
+        memset(g_kept, 0, KEEP_SLOTS * sizeof(kept));
+        g_keep_v = g_keep_i = g_keep_n = 0;
     }
     g_keep_frame++;
     for (i = 0; i < f->ndraws; i++) {
         const vkr_draw *d = &f->draws[i];
         const vkr_vertex *a, *b;
         uint64_t key = 1469598103934665603ull;
-        uint32_t words[12], s, lo = 0xFFFFFFFFu, hi = 0, nv;
+        uint32_t words[12], s, lo = 0xFFFFFFFFu, hi = 0, nv, slot_of_e = 0;
         kept *e = NULL;
         if (d->pass != pass || !casts(d) || (d->kind != VKR_KIND_WORLD && d->kind != VKR_KIND_STATIC)) continue;
         if (d->first_index + d->index_count > f->nindices) continue;
@@ -1124,6 +1132,7 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
             if (!g_kept[s].key) { e = &g_kept[s]; break; }
         }
         if (!e) continue;
+        slot_of_e = s;
         for (k = 0; k < d->index_count; k++) { uint32_t x = f->indices[d->first_index + k]; if (x < lo) lo = x; if (x > hi) hi = x; }
         nv = hi - lo + 1;
         if (hi >= f->nverts || g_keep_n >= KEEP_SLOTS / 2 || g_keep_v + nv > KEEP_VERTS || g_keep_i + d->index_count > KEEP_INDICES) continue; /* full: what is kept stays */
@@ -1141,7 +1150,12 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
             e->radius = 0.5f * sqrtf((mx[0] - mn[0]) * (mx[0] - mn[0]) + (mx[1] - mn[1]) * (mx[1] - mn[1]) + (mx[2] - mn[2]) * (mx[2] - mn[2]));
             e->key = key; e->first_index = g_keep_i; e->index_count = d->index_count; e->texture = d->texture; e->flags = d->flags; e->alpha_ref = d->alpha_ref;
             memcpy(e->world, d->world, 64);
+            {
+                static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+                e->plain = !(d->flags & VKR_ALPHATEST) && !memcmp(d->world, ident, 64);
+            }
             e->seen = g_keep_frame;
+            g_keep_list[g_keep_n] = slot_of_e;
             g_keep_v += nv; g_keep_i += d->index_count; g_keep_n++;
         }
     }
@@ -1426,26 +1440,31 @@ int vkr_render(const vkr_frame *f, int width, int height)
             if (f->keep_casters && g_kept && !g_keep_off && g_keep_n) {
                 float reach = f->shadow_distance + 150.0f;
                 uint32_t s;
+                int plain, plain_unset = 1;
                 vkCmdBindVertexBuffers(cmd, 0, 1, &g_keep_vb.buf, &zero);
                 vkCmdBindIndexBuffer(cmd, g_keep_ib.buf, 0, VK_INDEX_TYPE_UINT32);
-                for (s = 0; s < KEEP_SLOTS; s++) {
-                    const kept *e = &g_kept[s];
+                for (plain = 1; plain >= 0; plain--) /* first all plain pieces under one setting, then the others each with its own */
+                for (s = 0; s < g_keep_n; s++) {
+                    const kept *e = &g_kept[g_keep_list[s]];
                     const texture *t;
                     VkDescriptorSet set;
                     draw_push push;
                     float dx, dy, dz, within;
-                    if (!e->key || e->seen == g_keep_frame) continue;
+                    if (!e->key || e->seen == g_keep_frame || e->plain != plain) continue;
                     dx = e->centre[0] - main_ubo.cam[0]; dy = e->centre[1] - main_ubo.cam[1]; dz = e->centre[2] - main_ubo.cam[2]; within = reach + e->radius;
                     if (dx * dx + dy * dy + dz * dz > within * within) continue;
-                    t = &g_tex[(e->texture < MAX_TEXTURES && g_tex[e->texture].used) ? e->texture : 0];
-                    set = t->set[((e->flags & VKR_CLAMP_U) ? 1 : 0) | ((e->flags & VKR_CLAMP_V) ? 2 : 0)];
-                    if (set != bound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL); bound = set; }
-                    memset(&push, 0, sizeof(push));
-                    memcpy(push.world, e->world, 64);
-                    push.ambient_ref[3] = e->alpha_ref;
-                    push.diffuse[3] = 1.0f;
-                    push.emissive_flags[3] = (float)(((e->flags & VKR_TEXTURED) ? 2 : 0) | ((e->flags & VKR_ALPHATEST) ? 4 : 0) | ((e->flags & VKR_BLEND_ALPHA) ? 32 : 0));
-                    vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+                    if (!plain || !g_keep_drawn || plain_unset) {
+                        t = &g_tex[(!plain && e->texture < MAX_TEXTURES && g_tex[e->texture].used) ? e->texture : 0];
+                        set = t->set[plain ? 0 : ((e->flags & VKR_CLAMP_U) ? 1 : 0) | ((e->flags & VKR_CLAMP_V) ? 2 : 0)];
+                        if (set != bound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL); bound = set; }
+                        memset(&push, 0, sizeof(push));
+                        memcpy(push.world, e->world, 64);
+                        push.ambient_ref[3] = e->alpha_ref;
+                        push.diffuse[3] = 1.0f;
+                        push.emissive_flags[3] = plain ? 0.0f : (float)(((e->flags & VKR_TEXTURED) ? 2 : 0) | ((e->flags & VKR_ALPHATEST) ? 4 : 0) | ((e->flags & VKR_BLEND_ALPHA) ? 32 : 0));
+                        vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+                        plain_unset = 0;
+                    }
                     vkCmdDrawIndexed(cmd, e->index_count, 1, e->first_index, 0, 0);
                     g_keep_drawn++;
                 }

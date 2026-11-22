@@ -115,11 +115,71 @@ typedef void (__cdecl *plain_fn)(void);
 typedef void (__thiscall *effects_fn)(void *self, DWORD which);
 typedef void (__thiscall *this_fn)(void *self);
 
-static void __thiscall w_terrain(void *self, DWORD a, DWORD b) { ENTER(VKR_KIND_WORLD, NULL); ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)(self, a, b); LEAVE(); }
-static void __cdecl w_terrain_flush(void) { ENTER(VKR_KIND_WORLD, NULL); ((plain_fn)GAME_QUAD_FLUSH_FN)(); LEAVE(); }
+/* How many of the city's blocks the game draws in a frame, and how many different ones it has drawn so far. */
+static void *g_pages_now[512], *g_pages_ever[4096];
+static int g_npages_now, g_npages_last, g_npages_ever;
+void scene_pages_info(int *last_frame, int *ever) { *last_frame = g_npages_last; *ever = g_npages_ever; }
+static void note_page(void *page)
+{
+    int i;
+    for (i = 0; i < g_npages_now; i++) if (g_pages_now[i] == page) return;
+    if (g_npages_now < 512) g_pages_now[g_npages_now++] = page;
+    for (i = 0; i < g_npages_ever; i++) if (g_pages_ever[i] == page) return;
+    if (g_npages_ever < 4096) g_pages_ever[g_npages_ever++] = page;
+}
+static void __thiscall w_terrain(void *self, DWORD a, DWORD b) { ENTER(VKR_KIND_WORLD, NULL); note_page(self); ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)(self, a, b); LEAVE(); }
+/* The survey: blocks near the camera that the game does not draw (out of sight) are drawn
+ * here once, at full detail, a few per frame, right after the game's own blocks. On screen
+ * they change nothing (they are out of sight); module vkr keeps what it is handed, so their
+ * buildings cast shadows into the picture from then on. */
+static int g_survey = 1;
+static BYTE g_surveyed[GAME_LEVEL_MAX_ROOMS / 8];
+static DWORD g_survey_level, g_survey_next;
+static LONG g_survey_count;
+int scene_survey_count(void) { return (int)g_survey_count; }
+unsigned int scene_level_stamp(void) { return (unsigned int)g_survey_level; }
+static void survey(void)
+{
+    DWORD *level, *info, *pages, n, tried;
+    float cam[3], fwd[2];
+    int budget = 2, k;
+    g_readable_lo = g_readable_hi = 0;
+    if (!readable((const void *)GAME_LEVEL_PTR, 4) || !readable((const void *)GAME_PAGE_TABLE_PTR, 4)) return;
+    level = *(DWORD **)GAME_LEVEL_PTR; pages = *(DWORD **)GAME_PAGE_TABLE_PTR;
+    if (!level || !pages || !readable(level, 0x10)) return;
+    n = level[GAME_LEVEL_ROOM_COUNT / 4]; info = (DWORD *)level[GAME_LEVEL_ROOMS / 4];
+    if (n < 2 || n > GAME_LEVEL_MAX_ROOMS || !info || !readable(info, n * 4) || !readable(pages, n * 4)) return;
+    if ((DWORD)(ULONG_PTR)pages != g_survey_level) { g_survey_level = (DWORD)(ULONG_PTR)pages; memset(g_surveyed, 0, sizeof(g_surveyed)); g_survey_next = 1; } /* another city loaded */
+    if (!g_survey) return;
+    telemetry_camera(cam, fwd);
+    for (tried = 0; tried < n && budget > 0; tried++) {
+        DWORD r = g_survey_next, ambient;
+        const float *c;
+        float dx, dz, within;
+        g_survey_next = r + 1 < n ? r + 1 : 1;
+        if ((g_surveyed[r / 8] >> (r % 8)) & 1 || !pages[r] || !info[r] || !readable((const void *)info[r], 0x20)) continue;
+        c = (const float *)(info[r] + GAME_ROOM_SPHERE);
+        dx = c[0] - cam[0]; dz = c[2] - cam[2]; within = 300.0f + c[3];
+        if (dx * dx + dz * dz > within * within) continue;
+        g_surveyed[r / 8] |= (BYTE)(1 << (r % 8));
+        for (k = 0; k < g_npages_now; k++) if (g_pages_now[k] == (void *)pages[r]) break;
+        if (k < g_npages_now) continue; /* the game drew it itself in this frame */
+        if (!readable((const void *)pages[r], 0x20)) continue;
+        {
+            DWORD was_ambient = *(DWORD *)GAME_ROOM_AMBIENT_NOW; BYTE was_detail = *(BYTE *)GAME_ROOM_DETAIL_NOW;
+            ambient = *(DWORD *)(info[r] + GAME_ROOM_AMBIENT);
+            *(DWORD *)GAME_ROOM_AMBIENT_NOW = ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = 0; /* as the game's loop sets them: 3 - detail */
+            ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)((void *)pages[r], 3, ambient);
+            *(DWORD *)GAME_ROOM_AMBIENT_NOW = was_ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = was_detail;
+        }
+        g_survey_count++;
+        budget--;
+    }
+}
+static void __cdecl w_terrain_flush(void) { ENTER(VKR_KIND_WORLD, NULL); survey(); ((plain_fn)GAME_QUAD_FLUSH_FN)(); LEAVE(); }
 static void __thiscall w_effects(void *self, DWORD which) { ENTER(VKR_KIND_EFFECT, NULL); ((effects_fn)GAME_EFFECTS_DRAW_FN)(self, which); LEAVE(); }
 static void __thiscall w_late_objects(void *self) { ENTER(VKR_KIND_PROP, NULL); ((this_fn)GAME_LATE_OBJECTS_DRAW_FN)(self); LEAVE(); }
-static void __thiscall w_sky(void *self) { ENTER(VKR_KIND_SKY, NULL); ((this_fn)GAME_SKY_DRAW_FN)(self); LEAVE(); }
+static void __thiscall w_sky(void *self) { g_npages_last = g_npages_now; g_npages_now = 0; ENTER(VKR_KIND_SKY, NULL); ((this_fn)GAME_SKY_DRAW_FN)(self); LEAVE(); }
 
 /* ---- the objects' class tables ----
  * What a class is, is told by the function in its draw slot (each read in the decompiler;
@@ -274,6 +334,7 @@ static int all_as_expected(const DWORD *sites, const BYTE (*expects)[5], int n)
 
 static void init(void)
 {
+    g_survey = cfg_int("scene", "Survey", 1);
     /* push ebp; mov ebp, esp; sub esp, 0x748 */
     static const BYTE prologue_expect[GAME_LEVEL_DRAW_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x48, 0x07, 0x00, 0x00 }; /* GAME_LEVEL_DRAW_FN */
 

@@ -58,6 +58,9 @@ LONG display_take_limiter_us(void);
 int scene_weather(void);
 const char *scene_texture_name(const void *surface, const void *source, unsigned long stamp);
 void scene_current(unsigned int *kind, unsigned int *object);
+void scene_pages_info(int *last_frame, int *ever);
+int scene_survey_count(void);          /* blocks out of sight that module scene had drawn once */
+unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */
 void warp_player_car(void *model); /* module warp: called while the player's car is drawn */
 

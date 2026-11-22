@@ -115,6 +115,7 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     int refl_show;                     /* test view: the reflections alone */
+    uint32_t city;                     /* changes when another city is loaded: what was kept of the old one is dropped */
     int keep_casters;                  /* still draw into the shadow map what the game drew earlier and leaves out now */
     float time;                        /* seconds, running on: for what moves by itself (water) */
     int hide_shine;                    /* leave out the game's own shine on vehicles (a fixed picture added over the

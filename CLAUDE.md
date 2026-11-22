@@ -159,6 +159,10 @@ Things that will trip you:
   absent in rain). `scripts/vkr-shadows.sh <name> [seconds ...]` shows them beside the
   game's flat ones at several stops. `vkr-compare.sh` turns them off for its
   like-for-like modern picture (`VKR_SHADOWS=1` keeps them).
+- Shadows of what is out of sight (research 49): `[vkr] KeepCasters=0` stops the
+  renderer keeping the city's pieces for the shadow map, `[scene] Survey=0` stops module
+  scene having nearby out-of-sight blocks drawn once. The line "shadow casters kept" in
+  `mm2fix.log` has the numbers.
 - The modern mode also has ambient occlusion (research 48; `[vkr] AmbientOcclusion=0`, F4
   or `scripts/ctl.sh <run> ao`; `[vkr] AoShow=1` shows it alone).
   `VKR_TOGGLE=ao scripts/vkr-shadows.sh <name> [seconds ...]` takes with/without pictures;
