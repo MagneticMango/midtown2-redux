@@ -9,5 +9,6 @@ EXE=$(find "$GAME" -maxdepth 1 -iname midtown2.exe | head -1)
 have=$(sha256sum "$EXE" | cut -d' ' -f1)
 [ "$have" = "$EXE_SHA" ] || { echo "midtown2.exe is not the supported build 3393 (RIP version). Nothing installed." >&2; exit 1; }
 cp "$HERE/mm2fix.dll" "$HERE/mm2launch.exe" "$GAME/"
+[ -f "$HERE/mm2fix-masks.bin" ] && cp "$HERE/mm2fix-masks.bin" "$GAME/"
 [ -f "$GAME/mm2fix.ini" ] || cp "$HERE/mm2fix.ini" "$GAME/"
 echo "installed. Start the game with: wine mm2launch.exe   (in $GAME)"

@@ -345,10 +345,43 @@ static float nearest(const float *q, float centres[][3], int n)
     return sqrtf(best);
 }
 
-/* The map (w*h*4 bytes: facing x, facing y, height, glass) or NULL: 0 = no glass found, -1 = no memory. */
-static uint8_t *make_map(const picture *day, const picture *night, int *why)
+/* detail_map: from the glass mask and the day picture's brightness the map (w*h*4 bytes:
+ * facing x, facing y, height, glass): height (windows set back, a little of the picture's
+ * fine detail), its slope, the glass. NULL without memory. */
+static uint8_t *finish_map(const picture *day, const float *mask)
 {
     int w = day->w, h = day->h, x, y;
+    size_t n = (size_t)w * h, i;
+    float *d = malloc(n * sizeof(float)), *work = malloc(n * sizeof(float)), *soft = malloc(n * sizeof(float)), *tmp = malloc(n * sizeof(float));
+    uint8_t *out = NULL;
+    if (!d || !work || !soft || !tmp) goto done;
+    luminance(day, d);
+    memcpy(work, d, n * sizeof(float));
+    blur(work, tmp, w, h, 3);
+    memcpy(soft, mask, n * sizeof(float));
+    blur(soft, tmp, w, h, 1);
+    for (i = 0; i < n; i++) work[i] = clampf(1.0f - 0.55f * soft[i] + clampf((d[i] - work[i]) * 0.6f, -0.08f, 0.08f), 0.0f, 1.0f); /* height */
+    out = malloc(n * 4);
+    if (!out) goto done;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            size_t at = (size_t)y * w + x;
+            float gx = (work[(size_t)y * w + (x + 1) % w] - work[(size_t)y * w + (x + w - 1) % w]) * 0.5f;
+            float gy = (work[(size_t)((y + 1) % h) * w + x] - work[(size_t)((y + h - 1) % h) * w + x]) * 0.5f;
+            out[at * 4] = (uint8_t)clampf(-gx * 3.0f * 127.0f + 128.0f, 0.0f, 255.0f);
+            out[at * 4 + 1] = (uint8_t)clampf(-gy * 3.0f * 127.0f + 128.0f, 0.0f, 255.0f);
+            out[at * 4 + 2] = (uint8_t)clampf(work[at] * 255.0f, 0.0f, 255.0f);
+            out[at * 4 + 3] = (uint8_t)clampf(mask[at] * 255.0f, 0.0f, 255.0f);
+        }
+done:
+    free(d); free(work); free(soft); free(tmp);
+    return out;
+}
+
+/* The map by the rules, or NULL: *why 0 = no glass found, -1 = no memory. */
+static uint8_t *make_map(const picture *day, const picture *night, int *why)
+{
+    int w = day->w, h = day->h;
     size_t n = (size_t)w * h, i, nok = 0;
     float *d = malloc(n * sizeof(float)), *nl = malloc(n * sizeof(float)), *mask = malloc(n * sizeof(float)), *tmp = malloc(n * sizeof(float)),
           *work = malloc(n * sizeof(float)), *sorted = malloc(n * sizeof(float));
@@ -406,27 +439,77 @@ static uint8_t *make_map(const picture *day, const picture *night, int *why)
         share = (float)(total / (double)n);
     }
     if (share < 0.004f) goto done;
-    /* detail_map: height (windows set back, a little of the picture's fine detail), its slope, the glass */
-    memcpy(work, d, n * sizeof(float));
-    blur(work, tmp, w, h, 3);
-    memcpy(nl, mask, n * sizeof(float)); /* nl is free now: the blurred mask */
-    blur(nl, tmp, w, h, 1);
-    for (i = 0; i < n; i++) work[i] = clampf(1.0f - 0.55f * nl[i] + clampf((d[i] - work[i]) * 0.6f, -0.08f, 0.08f), 0.0f, 1.0f); /* height */
-    out = malloc(n * 4);
-    if (!out) { *why = -1; goto done; }
-    for (y = 0; y < h; y++)
-        for (x = 0; x < w; x++) {
-            size_t at = (size_t)y * w + x;
-            float gx = (work[(size_t)y * w + (x + 1) % w] - work[(size_t)y * w + (x + w - 1) % w]) * 0.5f;
-            float gy = (work[(size_t)((y + 1) % h) * w + x] - work[(size_t)((y + h - 1) % h) * w + x]) * 0.5f;
-            out[at * 4] = (uint8_t)clampf(-gx * 3.0f * 127.0f + 128.0f, 0.0f, 255.0f);
-            out[at * 4 + 1] = (uint8_t)clampf(-gy * 3.0f * 127.0f + 128.0f, 0.0f, 255.0f);
-            out[at * 4 + 2] = (uint8_t)clampf(work[at] * 255.0f, 0.0f, 255.0f);
-            out[at * 4 + 3] = (uint8_t)clampf(mask[at] * 255.0f, 0.0f, 255.0f);
-        }
+    out = finish_map(day, mask);
+    if (!out) *why = -1;
 done:
     free(d); free(nl); free(mask); free(tmp); free(work); free(sorted); free(pick); free(order);
     return out;
+}
+
+/* ---------- masks that came with the kit (tools/maskpack.py) ----------
+ * Where the glass is, texture by texture, as corrected by hand: one value per pixel, no
+ * colour of the game's in it. File: "MM2MASK1", number of entries (32 bits), then per
+ * entry: length of the name (1 byte), the name, kind (0 = no glass in this texture, 1 = a
+ * mask), width, height (16 bits each), length of the packed mask (32 bits), the mask as
+ * pairs (how many pixels, value 0..255), rows as in the texture file. */
+typedef struct { char name[80]; int kind, w, h; const uint8_t *data; uint32_t len; } mask_entry;
+typedef struct { uint8_t *buf; mask_entry *e; int n; } mask_set;
+
+static void masks_free(mask_set *m) { free(m->buf); free(m->e); memset(m, 0, sizeof(*m)); }
+
+static int plain_name(const char *s);
+
+static void masks_load(mask_set *m, const char *path)
+{
+    long len = path ? file_length(path) : -1;
+    FILE *f;
+    size_t at = 12;
+    uint32_t count, i;
+    memset(m, 0, sizeof(*m));
+    if (len < 12 || len > (64L << 20)) return;
+    f = fopen(path, "rb");
+    if (!f) return;
+    m->buf = malloc((size_t)len);
+    if (!m->buf || fread(m->buf, 1, (size_t)len, f) != (size_t)len || memcmp(m->buf, "MM2MASK1", 8)) { fclose(f); masks_free(m); return; }
+    fclose(f);
+    count = rd32(m->buf + 8);
+    if (count > 20000) { masks_free(m); return; }
+    m->e = calloc(count ? count : 1, sizeof(mask_entry));
+    if (!m->e) { masks_free(m); return; }
+    for (i = 0; i < count; i++) {
+        mask_entry *e = &m->e[m->n];
+        unsigned nl;
+        if (at + 1 > (size_t)len) break;
+        nl = m->buf[at++];
+        if (nl == 0 || nl >= sizeof(e->name) || at + nl + 9 > (size_t)len) break;
+        memcpy(e->name, m->buf + at, nl); e->name[nl] = 0; at += nl;
+        e->kind = m->buf[at]; e->w = (int)rd16(m->buf + at + 1); e->h = (int)rd16(m->buf + at + 3); e->len = rd32(m->buf + at + 5); at += 9;
+        if (e->len > (size_t)len - at) break;
+        e->data = m->buf + at; at += e->len;
+        if (plain_name(e->name) && (e->kind == 0 || (e->kind == 1 && e->w >= 4 && e->h >= 4 && e->w <= 1024 && e->h <= 1024))) m->n++; /* else: left out */
+    }
+}
+
+static const mask_entry *masks_find(const mask_set *m, const char *name)
+{
+    int i;
+    for (i = 0; i < m->n; i++) if (!strcmp(m->e[i].name, name)) return &m->e[i];
+    return NULL;
+}
+
+/* The packed mask as 0..1 per pixel; 0 if it does not hold exactly w*h pixels. */
+static int mask_unpack(const mask_entry *e, float *out)
+{
+    size_t n = (size_t)e->w * e->h, at = 0;
+    uint32_t i;
+    if (e->len & 1) return 0;
+    for (i = 0; i < e->len; i += 2) {
+        unsigned run = e->data[i], k;
+        float v = (float)e->data[i + 1] / 255.0f;
+        if (run == 0 || run > n - at) return 0;
+        for (k = 0; k < run; k++) out[at++] = v;
+    }
+    return at == n;
 }
 
 /* ---------- files ---------- */
@@ -438,10 +521,10 @@ static void lower_copy(char *dst, size_t n, const char *src, size_t len)
     dst[len] = 0;
 }
 
-static int plain_name(const char *s) /* letters, digits, _ and - only: it becomes a file name */
+static int plain_name(const char *s) /* letters, digits, _, - and blanks only (six of the game's names end in a blank): it becomes a file name */
 {
-    if (!*s) return 0;
-    for (; *s; s++) if (!((*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9') || *s == '_' || *s == '-')) return 0;
+    if (!*s || *s == ' ') return 0;
+    for (; *s; s++) if (!((*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9') || *s == '_' || *s == '-' || *s == ' ')) return 0;
     return 1;
 }
 
@@ -463,30 +546,35 @@ static int write_pam(const char *dir, char sep, const char *name, const uint8_t 
 
 static void note_path(char *path, size_t n, const char *dir, char sep) { snprintf(path, n, "%s%cmade.txt", dir, sep); }
 
-int mapgen_fresh(const char *archive_path, const char *out_dir, char sep)
+static long masks_length(const char *masks_path) { long n = masks_path ? file_length(masks_path) : -1; return n < 0 ? 0 : n; }
+
+int mapgen_fresh(const char *archive_path, const char *out_dir, char sep, const char *masks_path)
 {
     char path[600];
     FILE *f;
     int version = 0;
-    long size = 0, now = file_length(archive_path);
+    long size = 0, msize = -1, now = file_length(archive_path);
     note_path(path, sizeof(path), out_dir, sep);
     f = fopen(path, "r");
     if (!f) return 0;
-    if (fscanf(f, "mapgen %d %ld", &version, &size) != 2) version = 0;
+    if (fscanf(f, "mapgen %d %ld %ld", &version, &size, &msize) != 3) version = 0;
     fclose(f);
-    return version == MAPGEN_VERSION && now > 0 && size == now;
+    return version == MAPGEN_VERSION && now > 0 && size == now && msize == masks_length(masks_path);
 }
 
-int mapgen_run(const char *archive_path, const char *out_dir, char sep, mapgen_log_fn log, mapgen_result *res)
+int mapgen_run(const char *archive_path, const char *out_dir, char sep, const char *masks_path, mapgen_log_fn log, mapgen_result *res)
 {
     archive a;
+    mask_set masks;
     uint32_t i, j;
-    char path[600], line[200];
+    int k;
+    char path[600], line[300];
     FILE *f;
     memset(res, 0, sizeof(*res));
+    masks_load(&masks, masks_path);
     note_path(path, sizeof(path), out_dir, sep);
     remove(path); /* until this run is through, what is there is not complete */
-    if (!ar_open(&a, archive_path)) { if (log) log("mapgen: the texture archive could not be read"); return 0; }
+    if (!ar_open(&a, archive_path)) { if (log) log("mapgen: the texture archive could not be read"); masks_free(&masks); return 0; }
     for (i = 0; i < a.count; i++) {
         const char *ni = ar_name(&a, i);
         size_t len = strlen(ni);
@@ -511,6 +599,7 @@ int mapgen_run(const char *archive_path, const char *out_dir, char sep, mapgen_l
         res->pairs++;
         lower_copy(name, sizeof(name), ni + 8, len - 8 - 7); /* the texture's name as the game reports it */
         if (!plain_name(name)) { res->skipped++; continue; }
+        if (masks_find(&masks, name)) continue; /* corrected by hand: its mask came with the kit, below */
         dd = ar_read(&a, j, &dlen); nd = ar_read(&a, i, &nlen);
         if (dd && nd && tex_decode(dd, dlen, &day) && tex_decode(nd, nlen, &night) && day.w == night.w && day.h == night.h) {
             map = make_map(&day, &night, &why);
@@ -521,29 +610,57 @@ int mapgen_run(const char *archive_path, const char *out_dir, char sep, mapgen_l
         if (!map) { snprintf(path, sizeof(path), "%s%c%s.pam", out_dir, sep, name); remove(path); } /* one left from an earlier version */
         free(map); free(day.rgb); free(night.rgb); free(dd); free(nd);
     }
+    /* the textures whose glass somebody marked by hand: with or without a night twin */
+    for (k = 0; k < masks.n; k++) {
+        const mask_entry *e = &masks.e[k];
+        char want[100], other[100];
+        uint8_t *dd = NULL, *map = NULL;
+        uint32_t dlen = 0;
+        picture day = { 0, 0, NULL };
+        float *mask = NULL;
+        int found = 0;
+        if (e->kind == 0) { snprintf(path, sizeof(path), "%s%c%s.pam", out_dir, sep, e->name); remove(path); res->marked_none++; continue; }
+        snprintf(want, sizeof(want), "texture/%s.tex", e->name);
+        for (j = 0; j < a.count && !found; j++) {
+            const char *q = ar_name(&a, j);
+            size_t ql = strlen(q);
+            if (ql != strlen(want)) continue;
+            lower_copy(other, sizeof(other), q, ql);
+            found = !strcmp(other, want);
+        }
+        if (found) dd = ar_read(&a, j - 1, &dlen);
+        if (dd && tex_decode(dd, dlen, &day) && day.w == e->w && day.h == e->h && (mask = malloc((size_t)e->w * e->h * sizeof(float))) != NULL && mask_unpack(e, mask))
+            map = finish_map(&day, mask);
+        if (map && write_pam(out_dir, sep, e->name, map, day.w, day.h)) res->from_masks++;
+        else { res->masks_unused++; snprintf(path, sizeof(path), "%s%c%s.pam", out_dir, sep, e->name); remove(path); }
+        free(map); free(mask); free(day.rgb); free(dd);
+    }
     {
         long size = a.length;
         ar_close(&a);
         note_path(path, sizeof(path), out_dir, sep);
         f = fopen(path, "w");
-        if (f) { fprintf(f, "mapgen %d %ld\n", MAPGEN_VERSION, size); fclose(f); }
+        if (f) { fprintf(f, "mapgen %d %ld %ld\n", MAPGEN_VERSION, size, masks_length(masks_path)); fclose(f); }
     }
-    snprintf(line, sizeof(line), "mapgen: %d textures with a night twin, %d maps made, %d without glass, %d skipped", res->pairs, res->made, res->no_glass, res->skipped);
+    masks_free(&masks);
+    snprintf(line, sizeof(line), "mapgen: %d textures with a night twin, %d maps made, %d without glass, %d skipped; by hand-made masks: %d maps, %d textures without glass, %d not usable",
+             res->pairs, res->made, res->no_glass, res->skipped, res->from_masks, res->marked_none, res->masks_unused);
     if (log) log(line);
     return 1;
 }
 
 #ifdef MAPGEN_HOST
 /* Test tool for the host (tests/test_static.py, tools/mapcheck.py):
- *   mapgen maps <archive> <outdir>     make the maps
+ *   mapgen maps <archive> <outdir> [masks]   make the maps
  *   mapgen sums <archive>              every entry's name, size and a checksum of its content */
 static void say(const char *t) { puts(t); }
 int main(int argc, char **argv)
 {
-    if (argc == 4 && !strcmp(argv[1], "maps")) {
+    if ((argc == 4 || argc == 5) && !strcmp(argv[1], "maps")) {
         mapgen_result r;
-        int ok = mapgen_run(argv[2], argv[3], '/', say, &r);
-        printf("fresh afterwards: %d\n", mapgen_fresh(argv[2], argv[3], '/'));
+        const char *masks = argc == 5 ? argv[4] : NULL;
+        int ok = mapgen_run(argv[2], argv[3], '/', masks, say, &r);
+        printf("fresh afterwards: %d\n", mapgen_fresh(argv[2], argv[3], '/', masks));
         return ok ? 0 : 3;
     }
     if (argc == 3 && !strcmp(argv[1], "sums")) {

@@ -20,6 +20,7 @@ if /i not "%HAVE%"=="%WANT%" (
 )
 copy /y "%HERE%mm2fix.dll" "%GAME%\" >nul
 copy /y "%HERE%mm2launch.exe" "%GAME%\" >nul
+if exist "%HERE%mm2fix-masks.bin" copy /y "%HERE%mm2fix-masks.bin" "%GAME%\" >nul
 if not exist "%GAME%\mm2fix.ini" copy "%HERE%mm2fix.ini" "%GAME%\" >nul
 echo Installed. Start the game with mm2launch.exe in "%GAME%".
 pause

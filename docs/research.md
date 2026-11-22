@@ -1466,6 +1466,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       The owner's corrections are not shipped: whether they may be (boxes are
       coordinates; colour clicks are colour values taken from game pixels) is the
       owner's decision. Not run on Windows.
+    - **The owner's corrections ship** (decided by the owner, 2026-11-23). Not as
+      clicks: many were made on top of a learned mask, which a player's machine
+      cannot make. `tools/maskpack.py` writes the finished glass mask of every
+      corrected texture (one value per pixel, run-length packed, or "no glass") to
+      `mm2fix-masks.bin`: 430 textures, 92 of them without glass, 717 kB. The file
+      holds no colour of the game's; relief and height are still computed on the
+      player's machine from the player's textures. The generator (version 2) gives a
+      texture named in the file its map from that mask, also one without a night
+      twin, and reads the file with the same distrust as the archive (static test on
+      damaged files). Run as a player has it (`MM2_MASKS=1 MM2_MAPS=off`): 480 ms,
+      105 textures drawn with a map at the boulevard (rules alone: 85), and all 430
+      corrected textures come out as on the owner's machine (largest mean difference
+      0.07 of 255). The 133 textures nobody corrected go by the rules on a player's
+      machine and by the learned masks on the owner's. `scripts/package.sh` puts the
+      file into the kit when this machine has the corrections. It is not in the
+      repository: whether it may be committed there is still the owner's to say.
 
 56. **A lane whose chain of cars is shorter than its count ends the game** (the fault
     was seen once in an ordinary drive, 2026-11-22; the code path is reproduced with a

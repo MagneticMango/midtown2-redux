@@ -29,7 +29,7 @@ Modern graphics (experimental)
   Tested under Wine on Linux only; nothing of it has run on Windows yet.
 
 Remove
-  Delete mm2fix.dll, mm2launch.exe, mm2fix.ini and mm2fix.log from the game folder.
+  Delete mm2fix.dll, mm2launch.exe, mm2fix.ini, mm2fix-masks.bin, mm2fix.log and the folder mm2fix-cache from the game folder.
 
 Game pad
   Plug it in before starting; nothing to configure. Right trigger accelerates, left

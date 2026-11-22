@@ -63,8 +63,9 @@ gamescope session. **Nothing has been run on Windows yet.**
   to the next and catch the sun. [54, 57]
 - **Windows mirror their surroundings** in the renderer's modern mode, from a map per
   texture that marks the glass. The maps are made from your own game files at the first
-  start (under a second) and kept in `mm2fix-cache`. `[vkr] Detail=0` turns it off,
-  `MakeMaps=0` the making. [53, 55]
+  start (under a second) and kept in `mm2fix-cache`. For 430 textures the kit says where
+  the glass is (`mm2fix-masks.bin`, gone through by hand); the rest is found by rule.
+  `[vkr] Detail=0` turns it off, `MakeMaps=0` the making. [53, 55]
 - **Rain rings** on puddles and on water in the renderer's modern mode (`[vkr]
   RainRings=0` turns them off). [52]
 - **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]

@@ -11,6 +11,14 @@ rm -rf "$OUT" "$OUT.zip"
 mkdir -p "$OUT"
 cp "$ROOT/build/mm2fix.dll" "$ROOT/build/mm2launch.exe" "$OUT/"
 cp "$ROOT/packaging/mm2fix.ini" "$ROOT/packaging/README.txt" "$ROOT/packaging/install.sh" "$ROOT/packaging/install.bat" "$OUT/"
+# The glass masks corrected by hand (where the windows are, texture by texture; no colour
+# of the game's in them: tools/maskpack.py). Made here when this machine has the
+# corrections; a clone without them builds a kit without the file, and the DLL then goes
+# by its rules alone.
+if [ -f "$ROOT/work/maps/corrections.json" ] && [ -f "$ROOT/work/game/mm2tex.ar" ]; then
+  uv run --no-project --with numpy "$ROOT/tools/maskpack.py" "$ROOT/work/game/mm2tex.ar" "$ROOT/work/maps" "$ROOT/build/mm2fix-masks.bin" >/dev/null
+  cp "$ROOT/build/mm2fix-masks.bin" "$OUT/"
+fi
 # The same settings with the modern graphics switched on: borderless window, enlarged
 # HUD, our renderer in its modern mode. To try it, copy it over mm2fix.ini.
 awk '/^\[/ { sec = $0 }

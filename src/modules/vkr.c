@@ -334,7 +334,7 @@ static void mapgen_say(const char *text) { log_printf("%s", text); }
 /* Once, before the renderer starts and so before any texture is asked for its map. */
 static void make_maps(void)
 {
-    char ar[MAX_PATH], dir[MAX_PATH];
+    char ar[MAX_PATH], dir[MAX_PATH], masks[MAX_PATH];
     mapgen_result r;
     DWORD t0 = GetTickCount();
     if (!g_detail || !g_make_maps) return;
@@ -343,8 +343,9 @@ static void make_maps(void)
     CreateDirectoryA(dir, NULL);
     snprintf(dir, sizeof(dir), "%smm2fix-cache\\maps", game_dir());
     CreateDirectoryA(dir, NULL);
-    if (mapgen_fresh(ar, dir, '\\')) { log_printf("vkr: surface-detail maps: those made earlier are kept (mm2fix-cache\\maps)"); return; }
-    if (mapgen_run(ar, dir, '\\', mapgen_say, &r)) log_printf("vkr: surface-detail maps made from the game's textures in %lu ms", GetTickCount() - t0);
+    snprintf(masks, sizeof(masks), "%smm2fix-masks.bin", game_dir());
+    if (mapgen_fresh(ar, dir, '\\', masks)) { log_printf("vkr: surface-detail maps: those made earlier are kept (mm2fix-cache\\maps)"); return; }
+    if (mapgen_run(ar, dir, '\\', masks, mapgen_say, &r)) log_printf("vkr: surface-detail maps made from the game's textures in %lu ms", GetTickCount() - t0);
 }
 
 static uint32_t load_maps(const char *name)

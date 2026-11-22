@@ -287,5 +287,34 @@ class MapGenerator(unittest.TestCase):
                 finally:
                     path.unlink()
 
+    def test_damaged_masks_do_no_harm(self):
+        """The file of hand-made masks the kit carries is read with the same distrust."""
+        need_game()
+        import struct
+        rng = random.Random(11)
+        entry = lambda name, kind, w, h, data: bytes((len(name),)) + name + struct.pack("<BHHI", kind, w, h, len(data)) + data
+        good = b"MM2MASK1" + struct.pack("<I", 3) + entry(b"el_hyattwin_f", 1, 64, 64, bytes((255, 0)) * 16 + bytes((16, 200))) \
+            + entry(b"ef_office04_win_6_f", 0, 64, 64, b"") + entry(b"no_such_texture", 1, 64, 64, bytes((255, 255)) * 16 + bytes((16, 255)))
+        cases = {"good": good, "cut": good[:40], "empty": b"", "wrong-size": good.replace(struct.pack("<BHHI", 1, 64, 64, 34), struct.pack("<BHHI", 1, 128, 64, 34), 1),
+                 "long-run": good.replace(bytes((16, 200)), bytes((99, 200))), "huge-count": b"MM2MASK1" + struct.pack("<I", 0xFFFFFFFF) + good[12:]}
+        for k in range(4):
+            b = bytearray(good)
+            for _ in range(6):
+                b[rng.randrange(8, len(b))] = rng.randrange(256)
+            cases[f"garbled-{k}"] = bytes(b)
+        for name, content in cases.items():
+            with self.subTest(name):
+                path = self.dir / "masks-test.bin"
+                path.write_bytes(content)
+                out = self.dir / "masks-out"
+                out.mkdir(exist_ok=True)
+                r = subprocess.run([str(self.tool), "maps", str(GAME_EXE.parent / "mm2tex.ar"), str(out), str(path)], capture_output=True, text=True, timeout=120)
+                self.assertNotIn("Sanitizer", r.stderr, r.stderr[-2000:])
+                self.assertNotIn("runtime error", r.stderr, r.stderr[-2000:])
+                self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+                if name == "good":
+                    self.assertIn("by hand-made masks: 1 maps, 1 textures without glass, 1 not usable", r.stdout)
+                    self.assertFalse((out / "ef_office04_win_6_f.pam").exists())
+
 if __name__ == "__main__":
     unittest.main()
