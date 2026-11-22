@@ -172,7 +172,8 @@ Things that will trip you:
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car
   somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (world metres as in
   `mm2fix.status`; stand still first), or `VKR_WARP="x y z [degrees]"` for
-  `scripts/vkr-shadows.sh`. A jump into water ends with the game putting the car back at
+  `scripts/vkr-shadows.sh` (`VKR_KEYS`, `VKR_KEY_EACH=Tab`: keys once, or before every
+  picture; Tab steps the map: small, large, off). A jump into water ends with the game putting the car back at
   the start. Places (San Francisco, cruise start at 40 0 153 facing -z):
   - **Water view** (the owner's spot, 2026-11-21): on the quay looking over the bay to
     the bridge. Camera there 62.7 2.5 80.5 looking along x 0.643, z 0.745; the car about

@@ -37,9 +37,11 @@ static void *g_object;
 static int g_installed;
 
 /* Readable memory? Asked from the system (no faults raised), remembered for the last region. */
+static uintptr_t g_readable_lo, g_readable_hi; /* forgotten at the start of every lookup: the game frees memory between them */
 static int readable(const void *p, size_t n)
 {
-    static uintptr_t lo, hi;
+    #define lo g_readable_lo
+    #define hi g_readable_hi
     uintptr_t a = (uintptr_t)p;
     MEMORY_BASIC_INFORMATION mbi;
     if (a < 0x10000 || a + n < a) return 0; /* NULL, small numbers, -1 (seen as the lower-detail pointer) */
@@ -49,6 +51,8 @@ static int readable(const void *p, size_t n)
     if (a + n > (uintptr_t)mbi.BaseAddress + mbi.RegionSize) return 0;
     lo = (uintptr_t)mbi.BaseAddress; hi = lo + mbi.RegionSize;
     return 1;
+    #undef lo
+    #undef hi
 }
 
 /* The game's name for a texture, from one of its Direct3D surfaces (the one drawn with, or
@@ -61,6 +65,7 @@ const char *scene_texture_name(const void *surface, const void *source, unsigned
     static unsigned long read_at = ~0ul;
     int i;
     if (!g_installed) return NULL;
+    g_readable_lo = g_readable_hi = 0;
     if (read_at != stamp) {
         const BYTE *t;
         int n = 0;

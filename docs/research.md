@@ -178,6 +178,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    SSH session rides out). One earlier drop coincided with killing the game and
    gamescope together; ending only the game (`pkill -x midtown2.exe`) and letting
    gamescope exit by itself did not drop the stream (seen once).
+   2026-11-22: the owner found the cause in a setting of their stream client (reported);
+   the tunnel hypothesis is withdrawn.
 
 13. **Display module works on gamescope** (`display`, off by default). The game runs in a
    borderless window; menus render at 640x480 and are scaled to the screen; races render
@@ -1103,6 +1105,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        probe is drawn only in the modern mode with reflections on. Not checked: the
        validation layer (the probe is bound for reading while it is drawn into; our
        shaders do not read it then, but the layer may object), London.
+   - Second play test by the owner (2026-11-22), four reports:
+     - *The game ended with "FindHeap" on driving into a fountain* (reproduced from
+       the session's log: EXCEPTION in `scene_texture_name`, a read in memory the
+       game had freed). The check for readable memory remembered the last region
+       across lookups; it now forgets it at the start of each. Cause established
+       from the record; the fountain itself was not driven into again.
+     - *The fountain's water was not replaced*: fountains and ponds use the family
+       `s_pond`, which was not in the list. The texture archive holds four families
+       of 30 numbered `s_` pictures (`s_ocean`, `s_water`, `s_pond`, `s_thames`);
+       all four now count as water. Not looked at on screen (the place is not known
+       here).
+     - *The maps look broken in rain* (reproduced, `refl3-small-map-rain.png`
+       after): the map's own view got wet ground and reflections, and the road view
+       was chosen as the view with the most draws, which the large map can be. Now
+       only the road view is wet and mirrors, and a camera looking straight down is
+       never taken for it.
+     - *With the large map the speed display is drawn over its old state*
+       (reproduced: "20" over "0"; `refl3-large-map-rain.png` after). The surface
+       that carries the game's 2D layer was cleared through Direct3D, which clears
+       the current viewport only: with the large map the upper half. Now the whole
+       surface. Seen besides: the reflection and occlusion passes took the road
+       view to fill the picture; they now use its rectangle.
+     - Checked after these changes: static (19), smoke (8), `OwnRenderer` (6) and
+       `SunShadows` (5), no exception record in either drive.
    - Module `warp` (test aid): puts the player's car at given coordinates. The car's
      object (model + 0x1C) holds its position four times (+0x90, +0x1F8, +0xED8,
      +0xF74, found by search at run time, logged); all are replaced. Used for the

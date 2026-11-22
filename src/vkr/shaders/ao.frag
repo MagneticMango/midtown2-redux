@@ -14,7 +14,16 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 proj;         // of the road view's projection: x scale, y scale, the two depth terms
     vec4 ao;           // radius in the scene's units, strength (0 = off), how far it reaches, 1 = the frame has fog
     vec4 rect;         // a part of the picture that belongs to another view (the map): x, y, w, h in 0..1; w = 0: none
+    vec4 misc;
+    vec4 viewrot[3];
+    vec4 vp;           // where on the picture the road view is: x, y, width, height as fractions
 } fr;
+
+// The road view need not fill the picture (the large map takes half of it): from a place on
+// the picture to a place in the view (0..1) and back.
+vec2 inview(vec2 uv) { return (uv - fr.vp.xy) / fr.vp.zw; }
+vec2 onpicture(vec2 v) { return v * fr.vp.zw + fr.vp.xy; }
+
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
 #else
@@ -35,7 +44,7 @@ float viewz(ivec2 at)
 vec3 where(ivec2 at)
 {
     float z = viewz(at);
-    vec2 ndc = (vec2(at) + 0.5) / vec2(size) * 2.0 - 1.0;
+    vec2 ndc = inview((vec2(at) + 0.5) / vec2(size)) * 2.0 - 1.0;
     return vec3(ndc.x * z / fr.proj.x, -ndc.y * z / fr.proj.y, z);
 }
 
@@ -71,7 +80,7 @@ void main()
         if (s.z < 0.05) continue;
         vec2 ndc = vec2(s.x * fr.proj.x, -s.y * fr.proj.y) / s.z;
         if (abs(ndc.x) >= 1.0 || abs(ndc.y) >= 1.0) continue;
-        float z = viewz(ivec2((ndc * 0.5 + 0.5) * vec2(size)));
+        float z = viewz(ivec2(onpicture(ndc * 0.5 + 0.5) * vec2(size)));
         // something lies in front of the sample point, and near enough to be what shuts it in
         if (z < s.z - 0.02 - 0.002 * p.z) closed += smoothstep(0.0, 1.0, radius / max(abs(p.z - z), 1.0e-4));
     }

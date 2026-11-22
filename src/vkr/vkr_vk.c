@@ -58,7 +58,7 @@ VK_FUNCS(X)
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
-typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12]; } frame_ubo;
+typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 #define UBO_STRIDE 512u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
 _Static_assert(sizeof(frame_ubo) <= UBO_STRIDE, "frame_ubo must fit in UBO_STRIDE: a larger one runs into the next view's block");
@@ -1105,7 +1105,9 @@ int vkr_render(const vkr_frame *f, int width, int height)
     if (modern && npasses > 0) { /* the road view: the camera that most of the frame is drawn with */
         uint32_t count[VKR_MAX_PASSES] = { 0 }, best = 0, ground = 0;
         for (i = 0; i < f->ndraws; i++) if (f->draws[i].pass < npasses) count[f->draws[i].pass]++;
-        for (i = 0; i < npasses; i++) if (count[i] > best) { best = count[i]; shadow_pass = i; }
+        /* (not the map: a camera looking straight down, which with the large map can have more draws than the road view) */
+        for (i = 0; i < npasses; i++) if (count[i] > best && fabsf(f->passes[i].view[6]) < 0.95f) { best = count[i]; shadow_pass = i; }
+        if (!best) for (i = 0; i < npasses; i++) if (count[i] > best) { best = count[i]; shadow_pass = i; }
         for (i = 0; i < f->ndraws; i++) {
             const vkr_draw *d = &f->draws[i];
             if (d->pass != shadow_pass) continue;
@@ -1166,7 +1168,9 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 ubo.viewrot[k * 4] = p->view[k * 4]; ubo.viewrot[k * 4 + 1] = p->view[k * 4 + 1]; ubo.viewrot[k * 4 + 2] = p->view[k * 4 + 2]; ubo.viewrot[k * 4 + 3] = 0.0f;
             }
         }
-        ubo.misc[1] = modern && g_refl_fb && f->reflections > 0.0f ? (f->refl_show == 2 ? 3.0f : f->refl_show ? 2.0f : f->reflections < 1.0f ? f->reflections : 1.0f) : 0.0f;
+        ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
+        if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */
+        ubo.misc[1] = i == shadow_pass && modern && g_refl_fb && f->reflections > 0.0f ? (f->refl_show == 2 ? 3.0f : f->refl_show ? 2.0f : f->reflections < 1.0f ? f->reflections : 1.0f) : 0.0f;
         if (shadows && i == shadow_pass) { /* other views (the map) get no sun shadows */
             sun_view(p->view, f->sun_dir, f->shadow_distance, ubo.light, ubo.cam);
             memcpy(ubo.sun, f->sun_dir, 12);

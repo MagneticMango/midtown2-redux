@@ -16,6 +16,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 rect;         // a part of the picture that belongs to another view (the map)
     vec4 misc;         // x = how wet the ground is, y = strength of reflections (0 = off), w = 1: the sky map is there
     vec4 viewrot[3];   // the camera's turn: a direction seen from the camera -> in the world
+    vec4 vp;           // where on the picture the road view is: x, y, width, height as fractions
 } fr;
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
@@ -49,17 +50,22 @@ float viewz(ivec2 at)
     return d >= 0.99999 ? FAR : fr.proj.w / (d - fr.proj.z);
 }
 
+// The road view need not fill the picture (the large map takes half of it): from a place on
+// the picture to a place in the view (0..1) and back.
+vec2 inview(vec2 uv) { return (uv - fr.vp.xy) / fr.vp.zw; }
+vec2 onpicture(vec2 v) { return v * fr.vp.zw + fr.vp.xy; }
+
 vec3 where(ivec2 at)
 {
     float z = viewz(at);
-    vec2 ndc = (vec2(at) + 0.5) / vec2(size) * 2.0 - 1.0;
+    vec2 ndc = inview((vec2(at) + 0.5) / vec2(size)) * 2.0 - 1.0;
     return vec3(ndc.x * z / fr.proj.x, -ndc.y * z / fr.proj.y, z);
 }
 
 // Where a point in front of the camera lands in the picture, 0..1.
-vec2 screen(vec3 q) { return vec2(q.x * fr.proj.x, -q.y * fr.proj.y) / q.z * 0.5 + 0.5; }
+vec2 screen(vec3 q) { return onpicture(vec2(q.x * fr.proj.x, -q.y * fr.proj.y) / q.z * 0.5 + 0.5); }
 
-float edge(vec2 uv) { return smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))); }
+float edge(vec2 at) { vec2 uv = inview(at); return smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))); }
 
 void main()
 {
@@ -99,7 +105,7 @@ void main()
         vec3 q = from + dir * t;
         if (q.z < 0.05) break;                       // towards the camera: nothing on screen to show
         uv = screen(q);
-        if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) break;
+        { vec2 v = inview(uv); if (v.x <= 0.0 || v.x >= 1.0 || v.y <= 0.0 || v.y >= 1.0) break; }
         float z = viewz(ivec2(uv * vec2(size)));
         if (z < q.z && q.z - z < dt * 1.5 + 0.4) {   // the ray went behind a surface no thicker than a step: met
             float lo = before, hi = t;

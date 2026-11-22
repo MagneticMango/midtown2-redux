@@ -342,13 +342,13 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
     if (!e) return 0;
     if (!e->named && e->name_tries < 6 && e->name_frame != (unsigned long)g_frame_no) {
         /* Ask for the game's name, once a frame for a few frames (it may not be listed yet).
-         * Water is told by it: s_ocean..., s_water (San Francisco), s_thames... (London),
-         * the names in the cities' geometry files. */
+         * Water is told by it: s_ocean..., s_water, s_pond... (fountains and ponds), s_thames...
+         * (London): the four families of 30 numbered pictures named s_ in the texture archive. */
         const char *name = scene_texture_name(s, e->last_src, (unsigned long)g_frame_no);
         e->name_frame = (unsigned long)g_frame_no;
         e->name_tries++;
         if (name) {
-            int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8);
+            int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8) || !_strnicmp(name, "s_pond", 6);
             e->named = 1;
             if (!e->name) st_tex_named++;
             else if (e->name != name) {
@@ -1269,7 +1269,15 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
         if (g_state_dev != d) read_state(d);
         f_new_scene = 1; /* keep the last frame until this scene brings draws: a paused game draws none */
         /* our picture replaces the 3D one: the render surface only carries the 2D layer, on the key colour */
-        real_Clear(d, 0, NULL, D3DCLEAR_TARGET, KEY_ARGB, 1.0f, 0);
+        {   /* Direct3D clears the current viewport only, and with the large map that is the
+             * upper half at this point: the lower half kept the last frames' 2D layer (the
+             * speed digits piled up). So: the whole surface, then the game's viewport again. */
+            D3DVIEWPORT7 was, whole = { 0, 0, pw, ph, 0.0f, 1.0f };
+            int got = SUCCEEDED(IDirect3DDevice7_GetViewport(d, &was));
+            if (got) real_SetViewport(d, &whole);
+            real_Clear(d, 0, NULL, D3DCLEAR_TARGET, KEY_ARGB, 1.0f, 0);
+            if (got) real_SetViewport(d, &was);
+        }
     } else {
         show_child(0);
     }

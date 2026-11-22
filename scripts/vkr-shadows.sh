@@ -20,10 +20,12 @@ MM2_DISPLAY=gamescope MM2_GS_SIZE=1280x960 MM2_DESKTOP=off MM2_RUN_FOR=$((TOTAL 
 sleep 5
 MM2_SCALE=2 MM2_XOFF=0 scripts/enter-race.sh vkr || exit 1
 sleep 4   # the race's first seconds: the loading picture may still be up
+if [ -n "${VKR_KEYS:-}" ]; then scripts/ctl.sh vkr key $VKR_KEYS; sleep 1; fi   # VKR_KEYS="Tab ...": keys pressed once in the race, before the pictures
 if [ -n "${VKR_WARP:-}" ]; then scripts/ctl.sh vkr warp $VKR_WARP; sleep 3; fi   # VKR_WARP="x y z": start from there
 n=0
 for s in "$@"; do
   n=$((n + 1))
+  if [ -n "${VKR_KEY_EACH:-}" ]; then scripts/ctl.sh vkr key $VKR_KEY_EACH; sleep 1; fi   # VKR_KEY_EACH=Tab: pressed before every stop (Tab steps the map: small, large, off)
   if [ "$s" -gt 0 ]; then scripts/ctl.sh vkr down Up ${VKR_TURN:-}; sleep "$s"; scripts/ctl.sh vkr up Up ${VKR_TURN:-}; scripts/ctl.sh vkr down space; sleep 3; scripts/ctl.sh vkr up space; fi
   scripts/ctl.sh vkr shot "$NAME-$n-sun"
   scripts/ctl.sh vkr "${VKR_TOGGLE:-shadows}"; sleep 1; scripts/ctl.sh vkr shot "$NAME-$n-flat"; scripts/ctl.sh vkr "${VKR_TOGGLE:-shadows}"; sleep 1
