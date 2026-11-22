@@ -194,6 +194,9 @@ Things that will trip you:
   glass masks by hand (http://127.0.0.1:8765/, this machine only; boxes and colours).
   `tools/maptrain.py work/game/mm2tex.ar work/maps` trains and measures the experimental
   classifier on them (`detailmaps.py --model` uses it; not the default).
+  `tools/maptrain2.py ... --apply` (needs `--with scikit-learn`) is the one in use: it
+  keeps masks for the uncorrected textures in `work/maps/auto`, which `detailmaps.py`
+  then uses; rerun both after a round of corrections.
   `tools/tex.py` reads the `.tex` files; `[vkr] DumpTextures=1` writes every texture the
   renderer gets to `mm2fix-tex/` in the run folder. All of it is game-derived: under
   `work/`, never published or sent anywhere. `[vkr] RainRings=0`: no rain rings.

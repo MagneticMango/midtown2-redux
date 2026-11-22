@@ -135,6 +135,14 @@ def mask_for(files, name, corrections, model=None, basedir=None):
             mask = spread_by_colour(day, mask)
         else:
             night = None
+    if basedir is not None:
+        # a mask the shape-aware classifier made for this texture (tools/maptrain2.py --apply)
+        # takes the place of the rules'; hand corrections are made on top of it
+        learned = Path(basedir).parent / "auto" / f"{name}.npy"
+        if learned.exists():
+            kept = np.load(learned)
+            if kept.shape == mask.shape:
+                mask = kept
     corr = corrections.get(name)
     if corr:
         if basedir is not None and base_path(basedir, name).exists():

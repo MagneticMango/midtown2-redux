@@ -1395,6 +1395,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       uses it only to list first the textures where it and the rules differ most
       ("to check"). Next step if wanted: labels made with boxes, then a model that
       looks at shape and not only colour. `model.npz` is game-derived: `work/` only.
+    - A second classifier that looks at what is around a pixel (`tools/maptrain2.py`:
+      gradient-boosted trees from scikit-learn, a tool-time library; brightness and
+      contrast at five sizes, whole rows and columns, the night twin, the rules'
+      mask), trained once the owner had corrected 237 textures with a night twin, 69
+      of them with boxes (measured 2026-11-22, five folds by name family). On the 190
+      with glass: overlap 53.4 % for the rules, 60.0 % for the trees; of the glass
+      found 59.0 % against 66.8 %; of what is marked 84.8 % against 85.5 % is glass.
+      On the 69 boxed ones alone the rules are ahead (overlap 80.3 % against 74.4 %):
+      the owner mostly boxed small repairs on masks that were already close. Of the
+      47 marked as without glass 41 (rules) and 38 (trees) would still get a map:
+      neither can tell a lit sign from a lit window. Side by side the trees' masks
+      are less speckled and fill shop fronts better. They now stand in for the
+      rules' masks on the 156 textures nobody corrected (`--apply` keeps them in
+      `work/maps/auto`; the generator and the review page use them, hand corrections
+      go on top; the corrected textures' files are byte for byte unchanged). Players
+      still get the rules alone.
 
 54. **See-through panes of buildings get a glass material** (reproduced under Wine 11
     in gamescope, 2026-11-22; `work/report/detail/garage-glass-without-with.png`).
