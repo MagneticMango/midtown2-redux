@@ -179,7 +179,7 @@ def main():
         for i, (name, day, night, m) in enumerate(rows):
             pics = [day[:, :, :3], night[:, :, :3], np.repeat(m[:, :, 3:4], 3, 2), np.repeat(m[:, :, 2:3], 3, 2)]
             for j, p in enumerate(pics):
-                sheet.paste(Image.fromarray(np.ascontiguousarray(p), "RGB").resize((cell, cell), Image.NEAREST), (j * (cell + 5), i * (cell + 5)))
+                sheet.paste(Image.fromarray(np.ascontiguousarray(p[::-1]), "RGB").resize((cell, cell), Image.NEAREST), (j * (cell + 5), i * (cell + 5)))
         sheet.save(out / "sheet.png")
     return 0
 

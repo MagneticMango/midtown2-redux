@@ -75,8 +75,10 @@ class State:
 
 
 def png(rgb):
+    """(The files hold the rows bottom first, and the game hands them on like that, as
+    compared with what the renderer gets: 116 of 120 the same. Shown the right way up.)"""
     b = io.BytesIO()
-    Image.fromarray(np.ascontiguousarray(rgb), "RGB").save(b, "PNG")
+    Image.fromarray(np.ascontiguousarray(rgb[::-1]), "RGB").save(b, "PNG")
     return b.getvalue()
 
 
@@ -144,7 +146,7 @@ def make_handler(st):
             if self.path == "/click":
                 day = tex.decode(st.files[name])
                 h, w = day.shape[:2]
-                x, y = min(int(body["x"] * w), w - 1), min(int(body["y"] * h), h - 1)
+                x, y = min(int(body["x"] * w), w - 1), min(int((1.0 - body["y"]) * h), h - 1)  # the page shows the rows the other way round
                 c = st.corr.setdefault(name, {})
                 c.pop("none", None)
                 c.setdefault("not" if body.get("not") else "glass", []).append([int(v) for v in day[y, x, :3]])
