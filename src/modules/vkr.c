@@ -437,6 +437,8 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
         e->name_tries++;
         if (name) {
             int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8) || !_strnicmp(name, "s_pond", 6);
+            /* the buildings' see-through panes (the game's textures s_glass, s_glass_light, glass_light: mostly half transparent) */
+            int glass = !_strnicmp(name, "s_glass", 7) || !_stricmp(name, "glass_light");
             e->named = 1;
             uint32_t id = 2166136261u; const char *q;
             for (q = name; *q; q++) id = (id ^ (unsigned char)*q) * 16777619u;
@@ -449,7 +451,8 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             }
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
-            e->material = water ? VKR_MAT_WATER : VKR_MAT_NONE;
+            if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
+            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : VKR_MAT_NONE;
             if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
                 char path[MAX_PATH];
                 maps_path(path, sizeof(path), name);

@@ -287,6 +287,19 @@ void main()
             c.rgb *= mix(1.0, grass ? 0.9 : mix(0.82, 0.55, puddle), wet);
         }
     }
+    // A see-through pane of a building (told by the game's name for the texture): the
+    // game only tints what is behind it. Glass also mirrors: little head-on, much at a
+    // flat angle, and where it mirrors it lets less through.
+    if ((flags & 1024) != 0 && fr.misc.y > 0.0 && (flags & 64) == 0) {
+        vec3 gn = normalize(cross(dFdx(vworld), dFdy(vworld)));
+        vec3 gview = normalize(vworld - fr.cam.xyz);
+        if (dot(gn, gview) > 0.0) gn = -gn;
+        float gfacing = clamp(dot(-gview, gn), 0.0, 1.0);
+        float gamount = (0.10 + 0.75 * pow(1.0 - gfacing, 4.0)) * min(fr.misc.y, 1.0);
+        mirrored += env(reflect(gview, gn)) * gamount * clamp(vfog, 0.0, 1.0);
+        c.a = mix(c.a, 1.0, 0.7 * gamount);
+        c.rgb *= 1.0 - 0.5 * gamount;
+    }
     // Surface detail (the city's walls and objects that stand still): where the texture's
     // map says glass, the surface mirrors the surroundings like a window; where it says
     // the surface turns away from flat, it takes more or less of the sun.

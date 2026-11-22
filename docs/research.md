@@ -1396,6 +1396,17 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       ("to check"). Next step if wanted: labels made with boxes, then a model that
       looks at shape and not only colour. `model.npz` is game-derived: `work/` only.
 
+54. **See-through panes of buildings get a glass material** (reproduced under Wine 11
+    in gamescope, 2026-11-22; `work/report/detail/garage-glass-without-with.png`).
+    Reported by the owner: the parking garage near 7 14 323 (San Francisco) and "the
+    huge white tower" have transparent glass that does not look like glass. The game
+    draws such panes with the half-transparent texture `s_glass` (the archive also has
+    `s_glass_light` and `glass_light`), which only tints what is behind. Module vkr
+    marks draws with those names `VKR_MAT_GLASS`; the modern shader adds the mirrored
+    surroundings (10 % head-on, more at flat angles) and lets less through there.
+    Follows `[vkr] Reflections`. Seen at the garage: the panes mirror the sky. The
+    tower was not visited: that it uses the same texture is a hypothesis.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
