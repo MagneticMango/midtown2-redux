@@ -117,6 +117,13 @@ class OwnRenderer(unittest.TestCase):
         self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+", "a Vulkan call failed")
         self.assertLess(max(cost(after)), 8.0, f"modern mode: render cost per frame {cost(after)} (original look {cost(before)})")
 
+    def test_lamps_light_the_night(self):
+        # research 50: after the switch to the modern mode the street lamps seen so far are lights
+        lit = [(int(a), int(b)) for a, b in re.findall(r"night lights on: (\d+) lamps known, (\d+) lit in the last frame", self.log)]
+        self.assertTrue(lit, "no line about the night lights")
+        self.assertGreater(max(n for n, _ in lit), 20, f"lamps known: {lit}")
+        self.assertGreater(max(n for _, n in lit), 10, f"lamps lit: {lit}")
+
     def test_draws_are_told_apart(self):
         self.assertIn("scene: the game's drawing is followed", self.log)
         self.assertNotIn("NOT IN THE TABLE", self.log, "a class of moving objects the scene module does not know: a vehicle?")
@@ -158,6 +165,12 @@ class SunShadows(unittest.TestCase):
     def test_reflections_were_drawn(self):
         self.assertGreaterEqual(self.log.count("reflections drawn"), 4)
         self.assertNotIn("reflections not drawn", self.log)
+
+    def test_no_lamp_is_lit_by_day(self):
+        # research 50: by day the game shows no lamp glows; a signal's amber (the lamps' texture) must not count
+        lit = [int(n) for n in re.findall(r"night lights on: \d+ lamps known, (\d+) lit in the last frame", self.log)]
+        self.assertTrue(lit, "no line about the night lights")
+        self.assertEqual(max(lit), 0, f"lamps lit at noon: {lit}")
 
     def test_no_fault(self):
         self.assertNotIn("EXCEPTION #", self.log)

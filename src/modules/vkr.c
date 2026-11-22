@@ -59,6 +59,12 @@ static int g_show_kinds;
 static int g_modern; static float g_exposure = 1.0f, g_glow_gain = 1.5f;
 static int g_shadows = 1; static float g_shadow_strength = 1.0f, g_shadow_distance = 120.0f;
 static int g_keep_casters = 1, g_test_rename;
+static int g_lights = 1; static float g_light_strength = 1.0f; /* [vkr] Lights, LightStrength: the modern mode's lamps */
+/* Which light a glow texture of the game's belongs to (by the game's name for it). */
+enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signals */, GLOW_SIGNAL /* s_red_glow..., s_grn_glow... */, GLOW_HEAD /* lt_glow */, GLOW_TAIL /* fxltglowred */ };
+#define MAX_FRAME_GLOWS 1024
+static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
+static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
 static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 1.0f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 0.8f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
@@ -113,7 +119,7 @@ typedef struct {
     BYTE *raw; DWORD raw_w, raw_h, raw_pitch, raw_cap; DDPIXELFORMAT raw_pf; int have_raw;
     void *last_src;
     /* what the game calls it, asked from module scene: decides the material */
-    int named, name_tries; unsigned long name_frame; uint32_t material; uint32_t name; /* (a number made of the name, only to tell a change by; 0 = none) */
+    int named, name_tries; unsigned long name_frame; uint32_t material; int glow; /* GLOW_: which light its glow belongs to */ uint32_t name; /* (a number made of the name, only to tell a change by; 0 = none) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
 #define NCACHE 16384 /* power of two */
@@ -364,7 +370,9 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             e->material = water ? VKR_MAT_WATER : VKR_MAT_NONE;
-        } else if (e->name_tries == 6) { if (!e->name) st_tex_unnamed++; e->material = VKR_MAT_NONE; e->name = 0; }
+            e->glow = !_stricmp(name, "s_yel_glow") ? GLOW_LAMP : !_strnicmp(name, "s_red_glow", 10) || !_strnicmp(name, "s_grn_glow", 10) ? GLOW_SIGNAL :
+                      !_stricmp(name, "lt_glow") ? GLOW_HEAD : !_strnicmp(name, "fxltglowred", 11) ? GLOW_TAIL : GLOW_NONE;
+        } else if (e->name_tries == 6) { if (!e->name) st_tex_unnamed++; e->material = VKR_MAT_NONE; e->glow = GLOW_NONE; e->name = 0; }
     }
     if (!e->stale) return e->texture;
     t_tex = now_us();
@@ -762,7 +770,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         if (k < 64) { if (k == g_nreport) { memcpy(g_report[k].v, v, sizeof(v)); g_report[k].n = 0; g_nreport++; } g_report[k].n++; }
     }
     if (f_new_scene) { /* first draw of a scene: drop the previous frame */
-        f_nverts = f_nidx = f_ndraws = 0; f_npasses = 0; f_nsets = 0; s_lights_changed = 1; f_new_scene = 0;
+        f_nverts = f_nidx = f_ndraws = 0; f_nglows = 0; f_npasses = 0; f_nsets = 0; s_lights_changed = 1; f_new_scene = 0;
         g_nplanes = 0; g_nboxes = 0; memset(g_plane_head, 0, sizeof(g_plane_head));
         g_piece_stamp++;
         base = first = 0;
@@ -864,6 +872,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     {
         tex_entry *te = s_tex0 && dr->texture ? tex_find(s_tex0, 0) : NULL;
         dr->material = te && te->material ? te->material : scene_detailed_car() ? VKR_MAT_LACQUER : VKR_MAT_NONE;
+        if (dr->kind == VKR_KIND_GLOW && te && te->glow && f_nglows < MAX_FRAME_GLOWS) { f_glows[f_nglows].draw = (uint32_t)(dr - f_draws); f_glows[f_nglows].cls = te->glow; f_nglows++; }
     }
     if (dr->kind < VKR_KIND_COUNT) st_kind[dr->kind]++;
     if (s_rs[D3DRENDERSTATE_LIGHTING]) {
@@ -1178,6 +1187,127 @@ static void read_overlay(IDirectDrawSurface7 *rend)
 }
 
 /* Called when the game presents. Returns 1 if our picture was shown in its place. */
+/* ---- night lights: the street lamps ----
+ * The game draws a glow at every lit lamp in view and lights nothing with it. The glows
+ * tell where the lamps are. The game leaves out those behind the camera (seen: none of 43
+ * to 45 lamp glows per frame lay behind it), and a lamp behind the car still lights the
+ * road in front of it, so each lamp is kept once seen: until another city is loaded or
+ * the picture has stopped for a while (a race being loaded: it may be day next time).
+ * A signal's amber uses the lamps' texture: an object that also shows red or green is a
+ * signal, and its entries are left out. */
+#define LAMP_SLOTS 4096 /* power of two */
+#define SIGNAL_SLOTS 1024
+static struct { float pos[3]; uint32_t object; int used; } g_lamps[LAMP_SLOTS];
+static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
+static uint32_t g_signals[SIGNAL_SLOTS];
+static vkr_local_light g_local[VKR_MAX_LOCAL_LIGHTS];
+static uint32_t g_nlocal;
+static unsigned int g_lamp_city;
+static LONGLONG g_lamp_seen_us;
+
+static int is_signal(uint32_t object)
+{
+    uint32_t h = (object * 2654435761u) >> 22, n;
+    for (n = 0; n < SIGNAL_SLOTS && g_signals[(h + n) & (SIGNAL_SLOTS - 1)]; n++)
+        if (g_signals[(h + n) & (SIGNAL_SLOTS - 1)] == object) return 1;
+    return 0;
+}
+
+static void note_signal(uint32_t object)
+{
+    uint32_t h = (object * 2654435761u) >> 22, n;
+    if (!object) return;
+    for (n = 0; n < SIGNAL_SLOTS - 1; n++) {
+        uint32_t *e = &g_signals[(h + n) & (SIGNAL_SLOTS - 1)];
+        if (*e == object) return;
+        if (!*e) { *e = object; return; }
+    }
+}
+
+static void note_lamp(const float *pos, uint32_t object)
+{
+    /* the same lamp is found again by its place, to a quarter of a metre */
+    int q[3] = { (int)floorf(pos[0] * 4.0f + 0.5f), (int)floorf(pos[1] * 4.0f + 0.5f), (int)floorf(pos[2] * 4.0f + 0.5f) };
+    uint32_t h = ((uint32_t)q[0] * 73856093u) ^ ((uint32_t)q[1] * 19349663u) ^ ((uint32_t)q[2] * 83492791u), n;
+    if (g_nlamps >= LAMP_SLOTS / 2) return;
+    for (n = 0; n < LAMP_SLOTS; n++) {
+        uint32_t at = (h + n) & (LAMP_SLOTS - 1);
+        if (!g_lamps[at].used) {
+            g_lamps[at].used = 1; g_lamps[at].object = object; memcpy(g_lamps[at].pos, pos, 12);
+            g_lamp_list[g_nlamps++] = at;
+            return;
+        }
+        if (fabsf(g_lamps[at].pos[0] - pos[0]) < 0.3f && fabsf(g_lamps[at].pos[1] - pos[1]) < 0.3f && fabsf(g_lamps[at].pos[2] - pos[2]) < 0.3f) return;
+    }
+}
+
+static void collect_lights(void)
+{
+    uint32_t i, k, main_pass = 0, ncand = 0;
+    float cam[3], cut = 1e30f;
+    struct { float d; uint32_t at; } near_[VKR_MAX_LOCAL_LIGHTS + 1];
+    LONGLONG now = now_us();
+    unsigned int city = scene_level_stamp();
+    g_nlocal = 0;
+    if (city != g_lamp_city || now - g_lamp_seen_us > 1500000) {
+        if (g_nlamps) log_printf("vkr: night lights: %lu lamps forgotten (%s)", (unsigned long)g_nlamps, city != g_lamp_city ? "another city" : "the picture had stopped");
+        memset(g_lamps, 0, sizeof(g_lamps)); memset(g_signals, 0, sizeof(g_signals)); g_nlamps = 0;
+        g_lamp_city = city;
+    }
+    g_lamp_seen_us = now;
+    if (!g_modern || !g_lights) return;
+    for (i = 0; i < f_nglows; i++) /* the signals first, so that one showing amber and red in the same frame is known */
+        if (f_glows[i].cls == GLOW_SIGNAL && f_glows[i].draw < f_ndraws && f_draws[f_glows[i].draw].kind == VKR_KIND_GLOW) note_signal(f_draws[f_glows[i].draw].object);
+    for (i = 0; i < f_nglows; i++) {
+        const vkr_draw *d;
+        if (f_glows[i].draw >= f_ndraws) continue;
+        d = &f_draws[f_glows[i].draw];
+        if (d->kind != VKR_KIND_GLOW) continue;
+        if (f_glows[i].cls != GLOW_LAMP || is_signal(d->object)) continue;
+        for (k = 0; k + 6 <= d->index_count; k += 6) { /* one square per lamp; a draw may hold several */
+            float c[3] = { 0, 0, 0 };
+            const float *m = d->world;
+            uint32_t j;
+            for (j = 0; j < 6; j++) {
+                const vkr_vertex *v = &f_verts[f_idx[d->first_index + k + j]];
+                c[0] += v->pos[0] * m[0] + v->pos[1] * m[4] + v->pos[2] * m[8] + m[12];
+                c[1] += v->pos[0] * m[1] + v->pos[1] * m[5] + v->pos[2] * m[9] + m[13];
+                c[2] += v->pos[0] * m[2] + v->pos[1] * m[6] + v->pos[2] * m[10] + m[14];
+            }
+            c[0] /= 6.0f; c[1] /= 6.0f; c[2] /= 6.0f;
+            note_lamp(c, d->object);
+        }
+    }
+    if (!g_nlamps) return;
+    for (i = 0; i < f_ndraws; i++) if (f_draws[i].kind == VKR_KIND_WORLD) { main_pass = f_draws[i].pass; break; }
+    {
+        const float *m = f_passes[main_pass < f_npasses ? main_pass : 0].view;
+        for (k = 0; k < 3; k++) cam[k] = -(m[12] * m[k * 4] + m[13] * m[k * 4 + 1] + m[14] * m[k * 4 + 2]);
+    }
+    /* the nearest ones; those about to drop out of the list fade first, so that none goes out at once */
+    for (i = 0; i < g_nlamps; i++) {
+        uint32_t at = g_lamp_list[i], j;
+        float dx = g_lamps[at].pos[0] - cam[0], dy = g_lamps[at].pos[1] - cam[1], dz = g_lamps[at].pos[2] - cam[2], dist = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (is_signal(g_lamps[at].object)) continue;
+        if (ncand == VKR_MAX_LOCAL_LIGHTS + 1 && dist >= near_[ncand - 1].d) continue;
+        j = ncand < VKR_MAX_LOCAL_LIGHTS + 1 ? ncand++ : ncand - 1;
+        for (; j > 0 && near_[j - 1].d > dist; j--) near_[j] = near_[j - 1];
+        near_[j].d = dist; near_[j].at = at;
+    }
+    if (ncand == VKR_MAX_LOCAL_LIGHTS + 1) { cut = near_[VKR_MAX_LOCAL_LIGHTS].d; ncand = VKR_MAX_LOCAL_LIGHTS; }
+    for (i = 0; i < ncand; i++) {
+        vkr_local_light *l = &g_local[g_nlocal++];
+        float fade = cut < 1e29f ? (cut - near_[i].d) / (0.2f * cut) : 1.0f;
+        if (fade > 1.0f) fade = 1.0f;
+        if (fade < 0.0f) fade = 0.0f;
+        memcpy(l->pos, g_lamps[near_[i].at].pos, 12);
+        l->pos[1] -= 0.4f; /* just under the lamp's head */
+        l->range = 45.0f; l->size = 10.0f;
+        l->color[0] = 17.0f * fade; l->color[1] = 12.0f * fade; l->color[2] = 6.2f * fade; /* sodium light, as the game's glow shows it */
+        l->dir[0] = 0.0f; l->dir[1] = -1.0f; l->dir[2] = 0.0f; l->cone = -0.05f; /* downwards and to the sides, nothing upwards */
+    }
+}
+
 static int present_frame(IDirectDrawSurface7 *rend)
 {
     HWND hwnd = *(HWND *)GAME_HWND_ADDR;
@@ -1196,6 +1326,8 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.draws = f_draws; f_frame.ndraws = f_ndraws;
     f_frame.passes = f_passes; f_frame.npasses = f_npasses;
     f_frame.lightsets = f_sets; f_frame.nlightsets = f_nsets;
+    collect_lights();
+    f_frame.local_lights = g_local; f_frame.nlocal_lights = g_nlocal; f_frame.local_strength = g_lights ? g_light_strength : 0.0f;
     f_frame.show_kinds = g_show_kinds;
     f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
@@ -1339,6 +1471,66 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                     log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out; the game drew %d blocks of the city in the last frame, %d different ones so far, %d more drawn once out of sight", pieces, verts, drawn, blocks, blocks_ever, scene_survey_count());
                 }
             }
+            if (g_report_glows > 0) {
+                /* diagnostic for the night lights: every glow the game drew in this frame */
+                uint32_t i, shown = 0, total = 0;
+                g_report_glows--;
+                for (i = 0; i < f_ndraws; i++) {
+                    const vkr_draw *d = &f_draws[i];
+                    float c[3] = { 0, 0, 0 }, col[4] = { 0, 0, 0, 0 }, ext = 0, nrm[3] = { 0, 0, 0 };
+                    uint32_t k, n = 0, t;
+                    const char *name = NULL;
+                    if (d->kind != VKR_KIND_GLOW || !d->index_count) continue;
+                    total++;
+                    if (shown >= 400) continue;
+                    for (k = 0; k < d->index_count; k++) {
+                        const vkr_vertex *v = &f_verts[f_idx[d->first_index + k]];
+                        const float *m = d->world;
+                        c[0] += v->pos[0] * m[0] + v->pos[1] * m[4] + v->pos[2] * m[8] + m[12];
+                        c[1] += v->pos[0] * m[1] + v->pos[1] * m[5] + v->pos[2] * m[9] + m[13];
+                        c[2] += v->pos[0] * m[2] + v->pos[1] * m[6] + v->pos[2] * m[10] + m[14];
+                        col[0] += v->bgra[2]; col[1] += v->bgra[1]; col[2] += v->bgra[0]; col[3] += v->bgra[3];
+                        n++;
+                    }
+                    c[0] /= n; c[1] /= n; c[2] /= n;
+                    for (k = 0; k < d->index_count; k++) {
+                        const vkr_vertex *v = &f_verts[f_idx[d->first_index + k]];
+                        const float *m = d->world;
+                        float x = v->pos[0] * m[0] + v->pos[1] * m[4] + v->pos[2] * m[8] + m[12] - c[0], y = v->pos[0] * m[1] + v->pos[1] * m[5] + v->pos[2] * m[9] + m[13] - c[1],
+                              z = v->pos[0] * m[2] + v->pos[1] * m[6] + v->pos[2] * m[10] + m[14] - c[2], r = sqrtf(x * x + y * y + z * z);
+                        if (r > ext) ext = r;
+                    }
+                    if (d->index_count >= 3) { /* the first triangle's facing */
+                        const vkr_vertex *a = &f_verts[f_idx[d->first_index]], *b = &f_verts[f_idx[d->first_index + 1]], *e = &f_verts[f_idx[d->first_index + 2]];
+                        float u[3] = { b->pos[0] - a->pos[0], b->pos[1] - a->pos[1], b->pos[2] - a->pos[2] }, w[3] = { e->pos[0] - a->pos[0], e->pos[1] - a->pos[1], e->pos[2] - a->pos[2] };
+                        float l;
+                        nrm[0] = u[1] * w[2] - u[2] * w[1]; nrm[1] = u[2] * w[0] - u[0] * w[2]; nrm[2] = u[0] * w[1] - u[1] * w[0];
+                        l = sqrtf(nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]);
+                        if (l > 0) { nrm[0] /= l; nrm[1] /= l; nrm[2] /= l; }
+                    }
+                    for (t = 0; t < NCACHE && !name; t++)
+                        if (g_texs[t].key && g_texs[t].texture == d->texture && d->texture) name = scene_texture_name(g_texs[t].key, g_texs[t].last_src, (unsigned long)g_frame_no);
+                    {
+                        /* a vehicle's body drawn under the same object number: its heading */
+                        uint32_t j; int body = 0; float hx = 0, hz = 0, bx = 0, bz = 0;
+                        for (j = 0; j < f_ndraws && !body; j++)
+                            if (f_draws[j].object == d->object && d->object && f_draws[j].kind == VKR_KIND_VEHICLE) { body = 1; hx = f_draws[j].world[8]; hz = f_draws[j].world[10]; bx = f_draws[j].world[12]; bz = f_draws[j].world[14]; }
+                        if (body) log_printf("vkr:   glow %lu's object has a vehicle body at %.1f %.1f, its z axis %.2f %.2f", (unsigned long)i, (double)bx, (double)bz, (double)hx, (double)hz);
+                    }
+                    log_printf("vkr: glow %lu: object %lu, %lu indices, at %.1f %.1f %.1f, reach %.2f, facing %.2f %.2f %.2f, colour %.0f %.0f %.0f alpha %.0f, texture %s, flags %lx, pass %lu",
+                               (unsigned long)i, (unsigned long)d->object, (unsigned long)d->index_count, (double)c[0], (double)c[1], (double)c[2], (double)ext,
+                               (double)nrm[0], (double)nrm[1], (double)nrm[2], (double)(col[0] / n), (double)(col[1] / n), (double)(col[2] / n), (double)(col[3] / n),
+                               name ? name : "(no name)", (unsigned long)d->flags, (unsigned long)d->pass);
+                    shown++;
+                }
+                {
+                    const float *m = f_passes[0].view;
+                    log_printf("vkr: glows in this frame: %lu (%lu listed); camera at %.1f %.1f %.1f looking along %.2f %.2f %.2f", (unsigned long)total, (unsigned long)shown,
+                               (double)-(m[12] * m[0] + m[13] * m[1] + m[14] * m[2]), (double)-(m[12] * m[4] + m[13] * m[5] + m[14] * m[6]), (double)-(m[12] * m[8] + m[13] * m[9] + m[14] * m[10]),
+                               (double)m[2], (double)m[6], (double)m[10]);
+                }
+            }
+            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn());
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
                        st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
@@ -1384,6 +1576,14 @@ static void tick(void)
             snprintf(file, sizeof(file), "%smm2fix.modern", game_dir());
             if ((f6 && !f6_was) || DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
             f6_was = f6;
+        }
+        {
+            static int f2_was;
+            int f2 = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
+            char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.lights", game_dir());
+            if ((f2 && !f2_was) || DeleteFileA(file)) { g_lights = !g_lights; log_printf("vkr: night lights %s (modern mode only)", g_lights ? "on" : "off"); }
+            f2_was = f2;
         }
         {
             static int f3_was;
@@ -1463,10 +1663,13 @@ static void init(void)
     g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
     g_show_kinds = cfg_int("vkr", "ShowKinds", 0);
     g_modern = cfg_int("vkr", "Modern", 0);
+    g_lights = cfg_int("vkr", "Lights", 1);                          /* in the modern mode: lamps light what is near them */
+    g_light_strength = (float)cfg_int("vkr", "LightStrength", 100) / 100.0f; /* percent */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
     g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 100) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
+    g_report_glows = cfg_int("vkr", "ReportGlows", 0);
     g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */

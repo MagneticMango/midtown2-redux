@@ -67,6 +67,14 @@ enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the playe
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 
+/* A light at a place in the scene: a street lamp, a headlight. Modern mode only. */
+#define VKR_MAX_LOCAL_LIGHTS 64
+typedef struct {
+    float pos[3], range;   /* nothing of it beyond this distance */
+    float color[3], size;  /* linear light, 1 = shows a white surface as white; size: the distance at which it is down to half */
+    float dir[3], cone;    /* the way it shines; cone = cosine of half its opening angle, -1 = all round */
+} vkr_local_light;
+
 /* The lights one draw is lit by. The game changes them within a frame: sunlight for most
  * things, only ambient light of some strength for others. */
 #define VKR_MAX_LIGHTSETS 64
@@ -118,6 +126,10 @@ typedef struct {
     uint32_t city;                     /* changes when another city is loaded: what was kept of the old one is dropped */
     int keep_casters;                  /* still draw into the shadow map what the game drew earlier and leaves out now */
     float time;                        /* seconds, running on: for what moves by itself (water) */
+    /* Modern mode: lights at places (lamps). They light what is near them, on top of the
+     * game's own lighting; no shadows of their own. */
+    const vkr_local_light *local_lights; uint32_t nlocal_lights; /* at most VKR_MAX_LOCAL_LIGHTS are used */
+    float local_strength;              /* 0 = none, 1 = as given */
     int hide_shine;                    /* leave out the game's own shine on vehicles (a fixed picture added over the
                                           body: additive draws of kind VKR_KIND_VEHICLE that write depth) */
     int overlay_nruns;
@@ -132,6 +144,8 @@ typedef struct {
 } vkr_options;
 
 /* Start rendering into a window (Win32: HINSTANCE and HWND). Returns 0 on failure. */
+int vkr_local_drawn(void); /* how many lights at places the last frame was drawn with */
+
 int vkr_start(void *instance_handle, void *window_handle, const vkr_options *options, vkr_log_fn log);
 void vkr_stop(void);
 /* Create (handle 0) or replace a texture from 8-bit r, g, b, a pixels. Returns its handle, 0 on failure. */

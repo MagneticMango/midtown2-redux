@@ -24,7 +24,16 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 ao;
     vec4 rect;
     vec4 misc;         // x = how wet the ground is (rain), y = strength of reflections (0 = off, 2 = show them alone), z = time in seconds, w = 1: the sky map is there
+    vec4 viewrot[3];
+    vec4 vp;
+    vec4 local;        // x = number of lights at places for this view, y = their strength
 } fr;
+layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps
+    vec4 count;
+    vec4 pos[64];      // w = how far it reaches
+    vec4 col[64];      // linear light; w = the distance at which it is down to half
+    vec4 dir[64];      // the way it shines; w = cosine of half the opening angle, -1 = all round
+} lc;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
     vec4 ldir[4];
@@ -115,7 +124,9 @@ void main()
         // shows them (seen: a lit floor in London, the car's bonnet).
         c = vec4(min(l, vec3(1.0)), diffuse.a);
     }
-    if ((flags & 2) != 0) c *= texture(tex, vuv);
+    // The surface's own colour without the game's lighting: what a lamp near by lights.
+    vec3 own = (flags & 1) != 0 ? ((flags & 16) != 0 ? vcol.rgb : dr.diffuse.rgb) : ((flags & 2) != 0 ? vec3(1.0) : vcol.rgb);
+    if ((flags & 2) != 0) { vec4 texel = texture(tex, vuv); c *= texel; own *= texel.rgb; }
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
     if (shadowed && !lit_here) {
         // What the game lit beforehand (the city's vertex colours), or lights without the
@@ -251,6 +262,30 @@ void main()
             c.rgb *= mix(1.0, grass ? 0.9 : mix(0.82, 0.55, puddle), wet);
         }
     }
+    // Lamps near by: their light on the surface's own colour, added in linear light. The
+    // city has no normals: each flat face's direction is taken from its position.
+    vec3 lamps = vec3(0.0);
+    if (fr.local.x > 0.0 && fr.local.y > 0.0 && solid_kind && (flags & 64) == 0 && !water) {
+        vec3 n = normalize(cross(dFdx(vworld), dFdy(vworld)));
+        if (dot(n, fr.cam.xyz - vworld) < 0.0) n = -n;
+        if (kind == 4 && dot(vnrm, vnrm) > 0.0) n = normalize(vnrm);
+        bool card = (flags & 6) == 6 && (flags & 36) != 0; // a cut-out (a leaf): lit from either side
+        vec3 sum = vec3(0.0);
+        int count = int(fr.local.x);
+        for (int i = 0; i < count; i++) {
+            vec3 to = lc.pos[i].xyz - vworld;
+            float d2 = dot(to, to), r2 = lc.pos[i].w * lc.pos[i].w;
+            if (d2 >= r2) continue;
+            vec3 l = to * inversesqrt(max(d2, 1e-4));
+            float facing = dot(n, l);
+            facing = card ? abs(facing) : max(facing, 0.0);
+            float edge = 1.0 - d2 / r2; // fades to nothing at its reach
+            float fall = edge * edge / (1.0 + d2 / (lc.col[i].w * lc.col[i].w));
+            float cone = lc.dir[i].w > -1.0 ? smoothstep(lc.dir[i].w, mix(lc.dir[i].w, 1.0, 0.4), dot(-l, lc.dir[i].xyz)) : 1.0;
+            sum += lc.col[i].rgb * (facing * fall * cone);
+        }
+        lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * fr.local.y * clamp(vfog, 0.0, 1.0);
+    }
     mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);
     if (dr.depth.z > 0.5) { // debugging: tint by what the draw belongs to (kind + 1)
@@ -274,7 +309,7 @@ void main()
         vec3 keep = clamp((f2 - f1) / (pow(d2, 2.2) - pow(d1, 2.2)), 0.0, 1.0); // share of what is behind that stays
         vec3 add = max(f1 - keep * pow(d1, 2.2), vec3(0.0));
         if ((flags & 128) != 0) { // the device can blend per channel: result = add + behind * keep
-            add += mirrored;
+            add += mirrored + lamps * a;
             outc = vec4(add, mirror);                       // alpha: how mirror-like, laid over what is behind by the layer's own amount
             outk = vec4(1.0 - keep, solid_kind ? a : 0.0);  // the game's shadows and effects leave that of the ground as it is
             return;
@@ -285,6 +320,6 @@ void main()
         lin = add / max(a, 1e-4);
     }
     if ((flags & 64) != 0) lin *= fr.fogrange.z; // added light (glows): adding in linear light is weaker than adding display values
-    lin += mirrored;
+    lin += mirrored + lamps;
     outc = vec4(lin, (flags & 96) == 0 ? mirror : a); // not blended: alpha is free to carry how mirror-like the pixel is
 }

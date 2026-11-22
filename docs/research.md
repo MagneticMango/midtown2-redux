@@ -1206,6 +1206,42 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      +0xF74, found by search at run time, logged); all are replaced. Used for the
      pictures above.
 
+50. **Night lights in the modern mode, first part: street lamps** (reproduced under
+    Wine 11 in gamescope, 2026-11-22; pictures in `work/report/lights/`).
+    - What the game does (reproduced, `[vkr] ReportGlows=n` lists a frame's glows): at
+      night it draws a glow at every light, between 87 and 194 per frame at the San
+      Francisco start, and lights nothing with them. By the game's texture names:
+      `s_yel_glow` street lamps (one square each, 7.5 m up, about 29 m apart on the
+      boulevard) and the amber of signals; `s_red_glow...`, `s_grn_glow...` signals and
+      walk signs; `lt_glow` headlights (two per car, the square shrinks to nothing seen
+      from behind but is still drawn); `fxltglowred` tail lights; `fxltglowamber`.
+      London uses the same names. By day: no lamp or headlight glows, the signals and
+      tail lights only.
+    - None of the glows lies behind the camera (0 of 43 to 45 lamp glows in three
+      frames): the game leaves out what is not in view, as with the buildings and their
+      shadows. A lamp behind the car still lights the road ahead, so each lamp is kept
+      once seen (by place), until another city is loaded or the picture has stopped for
+      1.5 s (a race being loaded). Limit: a lamp never seen is not lit; at a start the
+      lamps behind the car are dark until the view has turned that way once.
+    - A signal's amber uses the lamps' texture: an object that also shows red or green
+      is a signal and is left out (by day 17 such entries known, 0 lit).
+    - The light: the nearest 64 lamps go to the renderer as lights at places (seam:
+      `vkr_local_light`, no game types), those about to drop out of the list fade
+      first. The shader adds their light to the surface's own colour (the texture
+      without the game's night-darkened vertex colours) in linear light; the city has
+      no normals, so each flat face's direction comes from its position. They shine
+      down and sideways, not up, reach 45 m and cast no shadows of their own (a lamp
+      lights through a wall within its reach: not seen to matter so far).
+    - Brightness is set by eye from pictures: the first values (taken from "a white
+      surface under the lamp shows as white") lit nothing visible; eight times that
+      shows lit pavements and a warm road with the night kept. `[vkr] LightStrength`
+      in percent, `[vkr] Lights=0`, F2 or `scripts/ctl.sh <run> lights` turns them off.
+    - Cost: none measurable (2.7 to 3.0 ms per frame with and without at 1280x960).
+    - Not done yet: headlights (direction from the car's body, drawn under the same
+      object number for 36 of 52 headlight glows; the player's own from the car's
+      placement), signals and tail lights as small coloured lights, lamps of blocks
+      never seen.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

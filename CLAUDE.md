@@ -173,6 +173,12 @@ Things that will trip you:
   surroundings, `[vkr] ReflShow=2` shows its six views); the game's painted-on car shine is
   left out with them (`[vkr] GameShine=1` keeps it). `VKR_TOGGLE=reflections
   scripts/vkr-shadows.sh` for with/without; off in `vkr-compare.sh` like the others.
+- The modern mode's night lights (research 50; `[vkr] Lights=0`, F2 or
+  `scripts/ctl.sh <run> lights`; `LightStrength` in percent): street lamps so far, found
+  through the game's glow draws and kept once seen. `[vkr] ReportGlows=n` lists every
+  glow of n frames (place, size, texture name) in `mm2fix.log`.
+  `MM2_TIME=2 VKR_TOGGLE=lights scripts/vkr-shadows.sh <name> [seconds ...]` for
+  with/without; off in `vkr-compare.sh` like the others.
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car
   somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (world metres as in
   `mm2fix.status`; stand still first), or `VKR_WARP="x y z [degrees]"` for

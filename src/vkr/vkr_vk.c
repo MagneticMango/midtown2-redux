@@ -58,9 +58,13 @@ VK_FUNCS(X)
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
-typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4]; } frame_ubo;
+typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
+typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
 #define UBO_STRIDE 512u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
+#define LOCAL_OFFSET (UBO_STRIDE * (VKR_MAX_PASSES + VKR_MAX_LIGHTSETS + 6))
+static int g_local_drawn;
+int vkr_local_drawn(void) { return g_local_drawn; }
 _Static_assert(sizeof(frame_ubo) <= UBO_STRIDE, "frame_ubo must fit in UBO_STRIDE: a larger one runs into the next view's block");
 typedef struct { float world[16], diffuse[4], ambient_ref[4], emissive_flags[4], depth[4]; } draw_push;
 
@@ -895,23 +899,25 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         }
     }
     {
-        VkDescriptorSetLayoutBinding b0[7] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+        VkDescriptorSetLayoutBinding b0[8] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
                                                { 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
                                                { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the shadow map */
                                                { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the scene's depth */
                                                { 4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the ambient occlusion */
                                                { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the reflections */
-                                               { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } }; /* the sky map */
+                                               { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the sky map */
+                                               { 7, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };          /* the lights at places */
         VkDescriptorSetLayoutBinding b1 = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
-        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 7, .pBindings = b0 };
+        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 8, .pBindings = b0 };
         VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b1 };
         VkDescriptorSetLayout sets[2];
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 + 4 + SLOTS * 5 } };
+        VkDescriptorPoolSize sizes[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 + 4 + SLOTS * 5 },
+                                          { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SLOTS } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-            .maxSets = SLOTS + MAX_TEXTURES * 4 + 4, .poolSizeCount = 2, .pPoolSizes = sizes };
+            .maxSets = SLOTS + MAX_TEXTURES * 4 + 4, .poolSizeCount = 3, .pPoolSizes = sizes };
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
         VkShaderModuleCreateInfo fs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_frag), .pCode = orig_frag };
         CHECK(vkCreateDescriptorSetLayout(g_dev, &l0, NULL, &g_set0_layout));
@@ -984,9 +990,16 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
                 .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, .pBufferInfo = &bl } };
             CHECK(vkCreateFence(g_dev, &fc, NULL, &g_fence[i]));
             CHECK(vkCreateSemaphore(g_dev, &sc, NULL, &g_acquired[i]));
-            if (!make_buffer(&g_ub[i], UBO_STRIDE * (VKR_MAX_PASSES + VKR_MAX_LIGHTSETS + 6), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return 0;
+            if (!make_buffer(&g_ub[i], LOCAL_OFFSET + sizeof(local_ubo), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) return 0;
             bi.buffer = bl.buffer = g_ub[i].buf;
             vkUpdateDescriptorSets(g_dev, 2, wr, 0, NULL);
+            {
+                VkDescriptorBufferInfo lo = { g_ub[i].buf, LOCAL_OFFSET, sizeof(local_ubo) };
+                VkWriteDescriptorSet wl = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 7, .descriptorCount = 1,
+                    .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &lo };
+                memset((uint8_t *)g_ub[i].map + LOCAL_OFFSET, 0, sizeof(local_ubo));
+                vkUpdateDescriptorSets(g_dev, 1, &wl, 0, NULL);
+            }
             {
                 VkDescriptorImageInfo si = { g_shadow_sampler, g_shadow_view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL };
                 VkWriteDescriptorSet ws = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 2, .descriptorCount = 1,
@@ -1180,6 +1193,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
     uint32_t image, i, offs[2] = { 0, VKR_MAX_PASSES * UBO_STRIDE }, nsets = f->nlightsets < VKR_MAX_LIGHTSETS ? f->nlightsets : VKR_MAX_LIGHTSETS, cur_set = 0xFFFFFFFFu;
     int slot, last_pipe = -1, overlay_runs = 0, modern, shadows, fogged = 0, env_on = 0;
     frame_ubo main_ubo;
+    uint32_t nlocal;
     uint32_t shadow_pass = 0;
     float other_rect[4] = { 0, 0, 0, 0 };
     VkPipeline *pipes;
@@ -1240,6 +1254,18 @@ int vkr_render(const vkr_frame *f, int width, int height)
         memcpy((uint8_t *)g_ub[slot].map + (VKR_MAX_PASSES + i) * UBO_STRIDE, &lu, sizeof(lu));
     }
     if (!nsets) memset((uint8_t *)g_ub[slot].map + VKR_MAX_PASSES * UBO_STRIDE, 0, sizeof(light_ubo));
+    nlocal = modern && f->local_strength > 0.0f && f->local_lights ? (f->nlocal_lights < VKR_MAX_LOCAL_LIGHTS ? f->nlocal_lights : VKR_MAX_LOCAL_LIGHTS) : 0;
+    {
+        local_ubo *lo = (local_ubo *)((uint8_t *)g_ub[slot].map + LOCAL_OFFSET);
+        lo->count[0] = (float)nlocal;
+        for (i = 0; i < nlocal; i++) {
+            const vkr_local_light *l = &f->local_lights[i];
+            memcpy(lo->pos[i], l->pos, 12); lo->pos[i][3] = l->range > 0.01f ? l->range : 0.01f;
+            memcpy(lo->col[i], l->color, 12); lo->col[i][3] = l->size > 0.01f ? l->size : 0.01f;
+            memcpy(lo->dir[i], l->dir, 12); lo->dir[i][3] = l->cone;
+        }
+    }
+    g_local_drawn = (int)nlocal;
     for (i = 0; i < npasses; i++) {
         const vkr_pass *p = &f->passes[i];
         mul4(p->view, p->proj, ubo.viewproj);
@@ -1258,6 +1284,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 ubo.viewrot[k * 4] = p->view[k * 4]; ubo.viewrot[k * 4 + 1] = p->view[k * 4 + 1]; ubo.viewrot[k * 4 + 2] = p->view[k * 4 + 2]; ubo.viewrot[k * 4 + 3] = 0.0f;
             }
         }
+        ubo.local[0] = i == shadow_pass ? (float)nlocal : 0.0f; ubo.local[1] = f->local_strength; /* another view (the map): no lamps */
         ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
         if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */
         ubo.misc[1] = i == shadow_pass && modern && g_refl_fb && f->reflections > 0.0f ? (f->refl_show == 2 ? 3.0f : f->refl_show ? 2.0f : f->reflections < 1.0f ? f->reflections : 1.0f) : 0.0f;
