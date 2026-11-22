@@ -60,7 +60,7 @@ Read both before starting work.
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
 | `scripts/` | Unpack, build, run, control, soak and analysis helpers; `test.sh` runs the test suite |
 | `tests/` | The test suite: `test_static.py`, `test_smoke.py`, `test_race.py`, `test_soak.py`, helpers in `common.py` |
-| `tools/` | `dave.py` (archive reader), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
+| `tools/` | `dave.py` (archive reader), `tex.py` (texture reader), `detailmaps.py` (surface-detail maps), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
 | `map/` | Our map of the exe (`functions.tsv`, generated) and hand-established names (`manual.tsv`) |
 | `work/ghidra/` | Ghidra project and raw exports |
 | `docs/research.md` | Findings, evidence, hashes, open questions |
@@ -181,6 +181,13 @@ Things that will trip you:
   glow of n frames (place, size, texture name) in `mm2fix.log`.
   `MM2_TIME=2 VKR_TOGGLE=lights scripts/vkr-shadows.sh <name> [seconds ...]` for
   with/without; off in `vkr-compare.sh` like the others.
+- Surface detail (research 52, 53; `[vkr] Detail=0`, `scripts/ctl.sh <run> detail`):
+  `uv run --no-project --with numpy --with pillow tools/detailmaps.py work/game/mm2tex.ar
+  work/maps [--sheet N]` makes a map per texture with a night twin (glass, height);
+  `run-wine.sh` copies `work/maps` into the run as `mm2fix-maps` (`MM2_MAPS=off`: none).
+  `tools/tex.py` reads the `.tex` files; `[vkr] DumpTextures=1` writes every texture the
+  renderer gets to `mm2fix-tex/` in the run folder. All of it is game-derived: under
+  `work/`, never published or sent anywhere. `[vkr] RainRings=0`: no rain rings.
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car
   somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (world metres as in
   `mm2fix.status`; stand still first), or `VKR_WARP="x y z [degrees]"` for

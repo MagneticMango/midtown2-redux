@@ -127,7 +127,8 @@ typedef struct {
     BYTE *raw; DWORD raw_w, raw_h, raw_pitch, raw_cap; DDPIXELFORMAT raw_pf; int have_raw;
     void *last_src;
     /* what the game calls it, asked from module scene: decides the material */
-    int named, name_tries; unsigned long name_frame; uint32_t material; int glow; /* GLOW_: which light its glow belongs to */ int glow_told; uint32_t name; /* (a number made of the name, only to tell a change by; 0 = none) */
+    int named, name_tries; unsigned long name_frame; uint32_t material; int glow; /* GLOW_: which light its glow belongs to */ int glow_told; uint32_t name;
+    uint32_t maps; int maps_state; /* the surface-detail map: its texture; 0 = not looked for, 1 = none, 2 = loaded, 3 = there, to be loaded */ /* (a number made of the name, only to tell a change by; 0 = none) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
 #define NCACHE 16384 /* power of two */
@@ -307,6 +308,41 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 #undef HOOK
 }
 
+/* ---- surface detail: a map per texture, made beforehand (tools/detailmaps.py) ----
+ * mm2fix-maps/<the game's name>.pam in the game folder: r, g = which way the surface
+ * faces, b = height, a = glass. Looked for when the texture gets its name. */
+static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
+static long st_maps_loaded, st_maps_missing;
+static void maps_path(char *path, size_t n, const char *name) { snprintf(path, n, "%smm2fix-maps\\%.60s.pam", game_dir(), name); }
+
+static uint32_t load_maps(const char *name)
+{
+    char path[MAX_PATH], head[128];
+    HANDLE f;
+    DWORD got = 0, w = 0, h = 0, depth = 0, at = 0;
+    uint8_t *px;
+    uint32_t t = 0;
+    char *end;
+    maps_path(path, sizeof(path), name);
+    f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    if (ReadFile(f, head, sizeof(head) - 1, &got, NULL) && got > 20) {
+        head[got] = 0;
+        end = strstr(head, "ENDHDR\n");
+        if (end && sscanf(head, "P7\nWIDTH %lu\nHEIGHT %lu\nDEPTH %lu", &w, &h, &depth) == 3 && depth == 4 && w >= 1 && h >= 1 && w <= 2048 && h <= 2048) {
+            at = (DWORD)(end + 7 - head);
+            px = malloc((size_t)w * h * 4);
+            if (px) {
+                SetFilePointer(f, (LONG)at, NULL, FILE_BEGIN);
+                if (ReadFile(f, px, w * h * 4, &got, NULL) && got == w * h * 4) t = vkr_texture_set(0, (int)w, (int)h, px);
+                free(px);
+            }
+        }
+    }
+    CloseHandle(f);
+    return t;
+}
+
 /* Diagnostic ([vkr] DumpTextures=1): every texture the renderer gets is also written to
  * mm2fix-tex/<the game's name>-<number made of its pixels>.pam in the game folder (r, g, b,
  * a; a format ImageMagick reads). For looking at what the surface-detail maps are to be
@@ -363,6 +399,14 @@ static void upload_pixels(tex_entry *e, const BYTE *pixels, DWORD pitch, DWORD w
         }
         if (g_dump_textures) dump_texture(e, rgba, w, h);
         e->texture = vkr_texture_set(e->texture, (int)w, (int)h, rgba);
+        if (e->texture && e->maps_state == 3) { /* its map: loaded once, tied to the texture while that is new */
+            const char *name = scene_texture_name(e->key, e->last_src, (unsigned long)g_frame_no);
+            if (!e->maps && name) e->maps = load_maps(name);
+            if (e->maps && vkr_texture_maps(e->texture, e->maps)) { e->maps_state = 2; st_maps_loaded++; }
+            else if (!e->maps) e->maps_state = 1;
+            /* else: the texture was not new (its pixels were replaced in place): made again at its next use, below */
+            else { vkr_texture_free(e->texture); e->texture = 0; }
+        }
         st_tex_uploads++;
         e->stale = e->texture == 0; /* failed: try again at the next use */
     } else {
@@ -406,6 +450,15 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             e->material = water ? VKR_MAT_WATER : VKR_MAT_NONE;
+            if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
+                char path[MAX_PATH];
+                maps_path(path, sizeof(path), name);
+                if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) {
+                    e->maps_state = 3;
+                    if (e->texture) { vkr_texture_free(e->texture); e->texture = 0; } /* made again with its map */
+                    e->stale = 1;
+                } else if (!e->maps_state) { e->maps_state = 1; st_maps_missing++; }
+            }
             e->glow = !_stricmp(name, "s_yel_glow") ? GLOW_LAMP : !_stricmp(name, "s_red_glow") ? GLOW_SIG_RED : !_stricmp(name, "s_grn_glow") ? GLOW_SIG_GRN :
                       !_strnicmp(name, "s_red_glow", 10) || !_strnicmp(name, "s_grn_glow", 10) ? GLOW_SIGNAL :
                       !_stricmp(name, "lt_glow") ? GLOW_HEAD : !_strnicmp(name, "fxltglowred", 11) ? GLOW_TAIL :
@@ -1586,6 +1639,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     f_frame.rain_rings = g_rain_rings;
+    f_frame.detail = g_detail ? g_detail_strength : 0.0f;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -1783,6 +1837,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (double)m[2], (double)m[6], (double)m[10]);
                 }
             }
+            if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing);
             if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small);
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
@@ -1829,6 +1884,11 @@ static void tick(void)
             snprintf(file, sizeof(file), "%smm2fix.modern", game_dir());
             if ((f6 && !f6_was) || DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
             f6_was = f6;
+        }
+        {
+            char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.detail", game_dir());
+            if (DeleteFileA(file)) { g_detail = !g_detail; log_printf("vkr: surface detail %s (modern mode only)", g_detail ? "on" : "off"); }
         }
         {
             static int f2_was;
@@ -1921,6 +1981,8 @@ static void init(void)
     g_head_strength = (float)cfg_int("vkr", "HeadlightStrength", 100) / 100.0f; /* percent */
     g_dusk_beams = (float)cfg_int("vkr", "DuskHeadlights", 35) / 100.0f;      /* percent of the night strength while the street lamps are not lit */
     g_rain_rings = (float)cfg_int("vkr", "RainRings", 100) / 100.0f; /* in rain: drops' rings on puddles and water; 0 = none */
+    g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
+    g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */

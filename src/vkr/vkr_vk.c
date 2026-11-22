@@ -57,7 +57,7 @@ VK_FUNCS(X)
 #define NPIPELINES 72    /* 3 blend modes x depth test x depth write x 3 cull modes x triangles or lines */
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
-typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
+typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; uint32_t born; } texture; /* mem is null when the image lives in a shared block */
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
@@ -159,6 +159,8 @@ static VkSemaphore g_acquired[SLOTS], g_rendered[8]; /* rendered: one per swapch
 static buffer g_vb[SLOTS], g_ib[SLOTS], g_ub[SLOTS], g_ov_stage[SLOTS];
 static VkDescriptorSet g_set0[SLOTS];
 static texture g_tex[MAX_TEXTURES]; /* slot 0 = the white texture for untextured draws */
+static uint32_t g_serial = 1; /* counts the frames rendered */
+static uint32_t g_neutral;    /* the detail map of a texture without one: faces straight out, level, no glass */
 static int g_slot, g_started;
 
 #define CHECK(call) do { VkResult r_ = (call); if (r_ != VK_SUCCESS) { LOG("vkr: %s failed: %d", #call, (int)r_); return 0; } } while (0)
@@ -690,8 +692,14 @@ uint32_t vkr_texture_set(uint32_t handle, int w, int h, const uint8_t *rgba)
             VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = t.set[i], .dstBinding = 0,
                 .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii };
             vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
+            if (g_neutral) { /* until told otherwise: no detail */
+                VkDescriptorImageInfo ni = { g_samplers[i], g_tex[g_neutral].view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+                VkWriteDescriptorSet wn = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = t.set[i], .dstBinding = 1,
+                    .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ni };
+                vkUpdateDescriptorSets(g_dev, 1, &wn, 0, NULL);
+            }
         }
-        t.used = 1; t.w = w; t.h = h;
+        t.used = 1; t.w = w; t.h = h; t.born = g_serial;
         if (slot->used) retire(WAITING, slot); /* other size: the old image may still be on its way to the screen */
         *slot = t;
         u->fresh = 1;
@@ -702,6 +710,27 @@ uint32_t vkr_texture_set(uint32_t handle, int w, int h, const uint8_t *rgba)
     u->mips = mips;
     g_nuploads++;
     return handle;
+}
+
+static void write_maps(texture *t, const texture *maps)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        VkDescriptorImageInfo ni = { g_samplers[i], maps->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet wn = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = t->set[i], .dstBinding = 1,
+            .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ni };
+        vkUpdateDescriptorSets(g_dev, 1, &wn, 0, NULL);
+    }
+}
+
+int vkr_texture_maps(uint32_t handle, uint32_t maps)
+{
+    if (!g_started || handle == 0 || handle >= MAX_TEXTURES || !g_tex[handle].used) return 0;
+    if (!maps) maps = g_neutral;
+    if (maps >= MAX_TEXTURES || !g_tex[maps].used) return 0;
+    if (g_tex[handle].born != g_serial) return 0; /* a frame on its way to the screen may be using its sets: they are left alone */
+    write_maps(&g_tex[handle], &g_tex[maps]);
+    return 1;
 }
 
 void vkr_texture_free(uint32_t handle)
@@ -907,14 +936,15 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
                                                { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the reflections */
                                                { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the sky map */
                                                { 7, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };          /* the lights at places */
-        VkDescriptorSetLayoutBinding b1 = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
+        VkDescriptorSetLayoutBinding b1[2] = { { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+                                               { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } }; /* the texture's detail map */
         VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 8, .pBindings = b0 };
-        VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &b1 };
+        VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b1 };
         VkDescriptorSetLayout sets[2];
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 4 + 4 + SLOTS * 5 },
+        VkDescriptorPoolSize sizes[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 2 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 8 + 64 + SLOTS * 5 },
                                           { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SLOTS } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
             .maxSets = SLOTS + MAX_TEXTURES * 4 + 4, .poolSizeCount = 3, .pPoolSizes = sizes };
@@ -1026,6 +1056,13 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         if (!h) { g_started = 0; return 0; }
         g_tex[0] = g_tex[h];
         memset(&g_tex[h], 0, sizeof(g_tex[h]));
+    }
+    {
+        static const uint8_t level[4] = { 128, 128, 255, 0 };
+        g_neutral = vkr_texture_set(0, 1, 1, level);
+        if (!g_neutral) { g_started = 0; return 0; }
+        write_maps(&g_tex[g_neutral], &g_tex[g_neutral]);
+        write_maps(&g_tex[0], &g_tex[g_neutral]);
     }
     LOG("vkr: Vulkan on %s, present mode %s, surface format %d, depth format %d, %dx anti-aliasing, %.0fx anisotropic filtering", props.deviceName,
         g_pmode == VK_PRESENT_MODE_MAILBOX_KHR ? "mailbox" : g_pmode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate" : "fifo (waits for the display)",
@@ -1200,6 +1237,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
     uint32_t last_layer = 0xFFFFFFFFu;
     uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
     VkDescriptorSet last_set = VK_NULL_HANDLE;
+    g_serial++;
     if (!g_started || width <= 0 || height <= 0) return 0;
     if (!g_swap || g_extent.width != (uint32_t)width || g_extent.height != (uint32_t)height)
         if (!make_swapchain((uint32_t)width, (uint32_t)height)) return 0;
@@ -1286,7 +1324,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
             }
         }
         ubo.local[0] = i == shadow_pass ? (float)nlocal : 0.0f; ubo.local[1] = f->local_strength;
-        ubo.local[2] = i == shadow_pass && f->wetness > 0.0f ? f->rain_rings : 0.0f; /* another view (the map): no lamps */
+        ubo.local[2] = i == shadow_pass && f->wetness > 0.0f ? f->rain_rings : 0.0f;
+        ubo.local[3] = i == shadow_pass && modern ? f->detail : 0.0f; /* another view (the map): no lamps */
         ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
         if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */
         ubo.misc[1] = i == shadow_pass && modern && g_refl_fb && f->reflections > 0.0f ? (f->refl_show == 2 ? 3.0f : f->refl_show ? 2.0f : f->reflections < 1.0f ? f->reflections : 1.0f) : 0.0f;

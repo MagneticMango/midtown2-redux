@@ -124,6 +124,7 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     float rain_rings;                  /* 0 = none, 1 = full: the rings of rain drops on puddles and water */
+    float detail;                      /* 0 = none, 1 = full: what the textures' surface-detail maps add (glass mirrors, relief takes light) */
     int refl_show;                     /* test view: the reflections alone */
     uint32_t city;                     /* changes when another city is loaded: what was kept of the old one is dropped */
     int keep_casters;                  /* still draw into the shadow map what the game drew earlier and leaves out now */
@@ -153,6 +154,12 @@ void vkr_stop(void);
 /* Create (handle 0) or replace a texture from 8-bit r, g, b, a pixels. Returns its handle, 0 on failure. */
 uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
 void vkr_texture_free(uint32_t handle);
+/* Surface detail for a texture (modern mode): another texture of the same picture whose
+ * red and green say which way the surface faces (128 = straight out), blue its height
+ * (255 = the face, lower = set back) and alpha where it is glass. 0 = none. Only right
+ * after vkr_texture_set made the texture (before the next vkr_render); returns 0 when it
+ * is too late for that: free the texture and make it again. */
+int vkr_texture_maps(uint32_t handle, uint32_t maps);
 /* Draw and present one frame at the window's current size. Returns 0 if nothing was presented. */
 /* The last frame's sun shadows, for the log: drawn or not, the view they were made for, the draws that cast. */
 void vkr_shadow_info(int *on, int *view, int *casters);

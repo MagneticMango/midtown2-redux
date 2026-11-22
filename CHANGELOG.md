@@ -53,6 +53,9 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
   turns it off): soft darkening where things meet, under cars, at the foot of walls,
   along kerbs, inside tree crowns. [48]
+- **Windows mirror their surroundings** in the renderer's modern mode, from a map per
+  texture that marks the glass (made from the game's own night pictures by
+  `tools/detailmaps.py`; not part of the kit yet). `[vkr] Detail=0` turns it off. [53]
 - **Rain rings** on puddles and on water in the renderer's modern mode (`[vkr]
   RainRings=0` turns them off). [52]
 - **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]

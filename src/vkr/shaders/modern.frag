@@ -26,7 +26,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 misc;         // x = how wet the ground is (rain), y = strength of reflections (0 = off, 2 = show them alone), z = time in seconds, w = 1: the sky map is there
     vec4 viewrot[3];
     vec4 vp;
-    vec4 local;        // x = number of lights at places for this view, y = their strength, z = rain rings on standing water (0 = none)
+    vec4 local;        // x = number of lights at places for this view, y = their strength, z = rain rings on standing water (0 = none), w = surface detail (0 = none)
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
@@ -42,6 +42,7 @@ layout(set = 0, binding = 1) uniform Lights {
 } lt;
 layout(set = 0, binding = 2) uniform sampler2DShadow shadowmap; // depth of the scene as the sun sees it
 layout(set = 1, binding = 0) uniform sampler2D tex;
+layout(set = 1, binding = 1) uniform sampler2D maps; // the texture's surface detail: rg = which way it faces, b = height, a = glass
 layout(location = 0) in vec4 vcol;
 layout(location = 1) in vec2 vuv;
 layout(location = 2) in float vfog;
@@ -286,6 +287,41 @@ void main()
             c.rgb *= mix(1.0, grass ? 0.9 : mix(0.82, 0.55, puddle), wet);
         }
     }
+    // Surface detail (the city's walls and objects that stand still): where the texture's
+    // map says glass, the surface mirrors the surroundings like a window; where it says
+    // the surface turns away from flat, it takes more or less of the sun.
+    vec3 detail_n = vec3(0.0); // the direction with the map's relief, where there is a map
+    if (fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & 64) == 0 && !water) {
+        vec4 mp = texture(maps, vuv);
+        vec2 tilt = (mp.rg - 128.0 / 255.0) * 2.0;
+        if (mp.a > 0.01 || dot(tilt, tilt) > 0.0004) {
+            vec3 n0 = normalize(cross(dFdx(vworld), dFdy(vworld)));
+            if (dot(n0, fr.cam.xyz - vworld) < 0.0) n0 = -n0;
+            // the texture's two directions in the world, from how position and texture place change across the screen
+            vec3 p1 = dFdx(vworld), p2 = dFdy(vworld);
+            vec2 u1 = dFdx(vuv), u2 = dFdy(vuv);
+            vec3 c2 = cross(p2, n0), c1 = cross(n0, p1);
+            vec3 tu = c2 * u1.x + c1 * u2.x, tv = c2 * u1.y + c1 * u2.y;
+            float scale = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-12));
+            detail_n = normalize(n0 + (tu * tilt.x + tv * tilt.y) * scale * fr.local.w);
+            vec3 view = normalize(vworld - fr.cam.xyz);
+            if (fr.sun.w > 0.0) { // relief: a slope turned to the sun is lighter, one turned away darker
+                float more = dot(detail_n, -fr.sun.xyz) - dot(n0, -fr.sun.xyz);
+                c.rgb *= clamp(1.0 + 0.9 * more * sun, 0.6, 1.5);
+            }
+            if (mp.a > 0.01 && fr.misc.y > 0.0) { // glass
+                // (a pane is flat: the wall's own direction, not the map's relief, which is noise at this size)
+                float facing = clamp(dot(-view, n0), 0.0, 1.0);
+                float amount = (0.07 + 0.6 * pow(1.0 - facing, 4.0)) * smoothstep(0.25, 0.75, mp.a) * min(fr.local.w, 1.0) * min(fr.misc.y, 1.0);
+                vec3 r = reflect(view, n0);
+                vec3 side = normalize(cross(r, abs(r.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), over = cross(r, side);
+                vec3 seen = env(r) * 0.4; // old glass is not a perfect mirror: the mean over a small cone
+                for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708; seen += env(normalize(r + (side * cos(a) + over * sin(a)) * 0.06)) * 0.15; }
+                mirrored += seen * amount * clamp(vfog, 0.0, 1.0);
+                c.rgb *= 1.0 - 0.5 * amount;
+            }
+        }
+    }
     // Lamps near by: their light on the surface's own colour, added in linear light. The
     // city has no normals: each flat face's direction is taken from its position.
     vec3 lamps = vec3(0.0);
@@ -293,6 +329,7 @@ void main()
         vec3 n = normalize(cross(dFdx(vworld), dFdy(vworld)));
         if (dot(n, fr.cam.xyz - vworld) < 0.0) n = -n;
         if (kind == 4 && dot(vnrm, vnrm) > 0.0) n = normalize(vnrm);
+        if (dot(detail_n, detail_n) > 0.0) n = detail_n;
         bool card = (flags & 6) == 6 && (flags & 36) != 0; // a cut-out (a leaf): lit from either side
         vec3 sum = vec3(0.0);
         int count = int(fr.local.x);

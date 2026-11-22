@@ -1334,6 +1334,43 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - `[vkr] RainRings` in percent, 0 = none. Only while it rains.
     - Not judged in motion yet: stills only.
 
+53. **Surface detail, second part: a map per texture; windows found from the night
+    pictures** (reproduced under Wine 11 in gamescope, 2026-11-22; pictures in
+    `work/report/detail/`).
+    - The texture files (`tools/tex.py`, layout worked out from file sizes: a 14-byte
+      header, a palette for the paletted kinds, the levels from large to small; it
+      explains the size of all 3665 `.tex` files): 1976 are 64x64, 636 128x128, 434
+      256x256. What the game draws with is that small: a derived map can carry little
+      relief.
+    - 401 textures have a night twin `<name>_ni`. The game reports the same name for
+      both (of 335 names in use at noon and at night at one place, 331 had other
+      pixels): the night picture is the day picture with the wall darkened and the
+      lit windows painted in. So the pair marks window glass without labelling:
+      pixels the night picture leaves brighter than the wall's darkening explains.
+      Windows that are dark at night are missed by that (the owner pointed it out);
+      a second step counts pixels as glass whose day colour is nearer to the glass
+      found than to the rest of the same texture. That recovers many, not windows
+      that are black by day and by night. `tools/detailmaps.py` writes 355 maps
+      (38 pairs showed no glass) to `work/maps`: red and green which way the surface
+      faces, blue height (windows set back), alpha glass.
+    - Renderer: each texture has a second picture bound next to it (a neutral one by
+      default); module vkr looks for `mm2fix-maps/<name>.pam` in the game folder when
+      a texture gets its name (`scripts/run-wine.sh` copies `work/maps` there;
+      `MM2_MAPS=off`). At the boulevard 85 of 313 textures were drawn with a map.
+    - What a map changes (walls and standing objects only): glass mirrors the
+      surroundings from the probe, weakly head-on and strongly at flat angles; a slope
+      in the relief takes more or less sun; lamps at night use the relief's direction.
+      First version reflected along the map's per-pixel direction: speckle in the
+      panes (the tilt of a 64-pixel map is noise). Now the pane's reflection uses the
+      wall's own direction over a small cone. Picture: the tower's windows mirror sky
+      above and the buildings opposite below.
+    - `[vkr] Detail=0` or `scripts/ctl.sh <run> detail`, `DetailStrength`; off in
+      `vkr-compare.sh`. Cost not measurable at that place (2.8 to 3.0 ms).
+    - Open: the maps are game-derived and not in the kit; a player has no way to make
+      them yet (the generator is a Python tool). Height is not used for parallax.
+      Textures without a night twin (roads, most walls: 3264) have no map. A page to
+      correct masks by hand, and a learned generator, are not built.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

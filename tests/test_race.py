@@ -137,6 +137,13 @@ class OwnRenderer(unittest.TestCase):
         small = [int(n) for n in re.findall(r"signals and tail lights (\d+)", self.log)]
         self.assertTrue(small and max(small) > 0, f"signals and tail lights as lights: {small}")
 
+    def test_surface_detail_maps(self):
+        # research 53: textures that have a map (made by tools/detailmaps.py into work/maps) are drawn with it
+        if not any((ROOT / "work/maps").glob("*.pam")):
+            self.skipTest("no maps in work/maps: run tools/detailmaps.py")
+        with_map = [int(n) for n in re.findall(r"surface detail on: (\d+) textures drawn with a map", self.log)]
+        self.assertTrue(with_map and max(with_map) > 20, f"textures drawn with a map: {with_map}")
+
     def test_draws_are_told_apart(self):
         self.assertIn("scene: the game's drawing is followed", self.log)
         self.assertNotIn("NOT IN THE TABLE", self.log, "a class of moving objects the scene module does not know: a vehicle?")

@@ -77,6 +77,9 @@ esac
 # over the run's game folder, e.g. "max" for maximum detail and draw distance.
 if [ -n "${MM2_PROFILE:-}" ]; then cp -r "$ROOT/work/profiles/$MM2_PROFILE/." "$GAME/"; fi
 [ -f "$ROOT/work/mm2fix.ini" ] && cp "$ROOT/work/mm2fix.ini" "$GAME/" || rm -f "$GAME/mm2fix.ini"
+# surface-detail maps made by tools/detailmaps.py (MM2_MAPS=off: none)
+rm -rf "$GAME/mm2fix-maps"
+if [ "${MM2_MAPS:-on}" != off ] && [ -d "$ROOT/work/maps" ]; then mkdir -p "$GAME/mm2fix-maps" && cp "$ROOT"/work/maps/*.pam "$GAME/mm2fix-maps/"; fi
 
 LOG="$RUN/wine.log"
 echo "${DISPLAY:-}" > "$RUN/display"   # lets scripts/ctl.sh talk to this run
