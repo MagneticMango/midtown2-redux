@@ -78,6 +78,7 @@ static void __cdecl my_SetRes(int w, int h, int cdepth, int zdepth, char parse_a
     void *ret = frame[1];
     if (ret == (void *)GAME_SETRES_RET_BEGINPHASE) {
         char is_menu = *((char *)frame[0] + 8);
+        vkr_forget_frame(); /* what module vkr last drew belongs to what is being left */
         if (!is_menu) {
             log_printf("display: race asked for %dx%d, rendering at %dx%d", w, h, g_native_w, g_native_h);
             w = g_native_w;

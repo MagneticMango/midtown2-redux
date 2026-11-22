@@ -76,6 +76,9 @@ gamescope session. **Nothing has been run on Windows yet.**
   Every such read now goes through a guarded copy that fails instead of faulting, and a
   drive test exercises it in every frame. [49]
 
+- **Bright pink start-up screen with our renderer on**: its see-through colour filled the
+  game's picture also while there was no frame of ours to show under it. [51]
+
 ### Tooling
 
 - **Test suite in levels** (`scripts/test.sh`): static checks in seconds after every

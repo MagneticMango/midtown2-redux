@@ -174,7 +174,8 @@ Things that will trip you:
   left out with them (`[vkr] GameShine=1` keeps it). `VKR_TOGGLE=reflections
   scripts/vkr-shadows.sh` for with/without; off in `vkr-compare.sh` like the others.
 - The modern mode's night lights (research 50; `[vkr] Lights=0`, F2 or
-  `scripts/ctl.sh <run> lights`; `LightStrength` in percent, `Headlights=0`): street lamps (found through the game's
+  `scripts/ctl.sh <run> lights`; `LightStrength` and `HeadlightStrength` in percent, `Headlights=0`, `DuskHeadlights`
+  for the beams while the street lamps are not lit): street lamps (found through the game's
   glow draws and kept once seen) and headlight beams (the `c` key switches to the
   bumper camera, where the player's beam comes from the car's placement). `[vkr] ReportGlows=n` lists every
   glow of n frames (place, size, texture name) in `mm2fix.log`.

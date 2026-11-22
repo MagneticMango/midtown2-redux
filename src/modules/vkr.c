@@ -73,6 +73,13 @@ static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened wit
 static int f_clear_depth, f_clear_color; static D3DCOLOR f_clear_argb; /* clears since the last draw */
 static int g_pic_w, g_pic_h;     /* size of the picture, for viewport rectangles */
 static int f_new_scene; /* the lists still hold the previous frame; cleared at the first draw of a scene */
+/* The game's picture is filled with the key colour only while we have a frame of our own to
+ * show under it. Without one (the loading picture before a race: a scene with 2D content
+ * and no draws) the game's picture is what is shown, and the key colour filled the screen
+ * around the loading picture (seen by the owner: bright pink). */
+static int f_keyed;
+static int g_test_key_always; /* [vkr] TestKeyAlways=1: as it was before (to show the fault) */
+void vkr_forget_frame(void) { f_nverts = f_nidx = f_ndraws = 0; f_nglows = 0; f_npasses = 0; f_nsets = 0; f_keyed = 0; }
 
 /* ---- the game's 2D layer, read back from its render surface ---- */
 #define KEY_ARGB 0xFFFF00FFu /* magenta: the render surface is filled with it where nothing 2D is drawn */
@@ -1122,7 +1129,7 @@ static HRESULT WINAPI my_Clear(IDirect3DDevice7 *d, DWORD count, D3DRECT *rects,
         /* remembered for the pass the next draw opens; applied to that pass's rectangle */
         if (flags & D3DCLEAR_ZBUFFER) f_clear_depth = 1;
         if (flags & D3DCLEAR_TARGET) { f_clear_color = 1; f_clear_argb = color; }
-        flags &= ~D3DCLEAR_TARGET;
+        if (f_keyed) flags &= ~D3DCLEAR_TARGET; /* (without a frame of ours the game's own picture is shown: its clear stays) */
         if (!flags) return D3D_OK;
     }
     return real_Clear(d, count, rects, flags, color, z, stencil);
@@ -1191,19 +1198,26 @@ static void read_overlay(IDirectDrawSurface7 *rend)
  * The game draws a glow at every lit lamp in view and lights nothing with it. The glows
  * tell where the lamps are. The game leaves out those behind the camera (seen: none of 43
  * to 45 lamp glows per frame lay behind it), and a lamp behind the car still lights the
- * road in front of it, so each lamp is kept once seen: until another city is loaded or
- * the picture has stopped for a while (a race being loaded: it may be day next time).
+ * road in front of it, so each lamp is kept once seen, until another city is loaded.
+ * After the picture has stopped for a while (a race being loaded: it may be day next
+ * time; a pause) they stay dark until the game draws a lamp's glow again.
  * A signal's amber uses the lamps' texture: an object that also shows red or green is a
  * signal, and its entries are left out. */
-#define LAMP_SLOTS 4096 /* power of two */
+#define LAMP_SLOTS 8192
 #define SIGNAL_SLOTS 1024
 static struct { float pos[3]; uint32_t object; int used; } g_lamps[LAMP_SLOTS];
 static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
 static uint32_t g_signals[SIGNAL_SLOTS];
 static vkr_local_light g_local[VKR_MAX_LOCAL_LIGHTS];
 static uint32_t g_nlocal, g_nheads, st_head_cars, st_head_nobody, st_head_single, st_head_unseen;
-static int g_night; /* headlight glows seen since the race was loaded */
-static int g_headlights = 1; /* [vkr] Headlights */
+/* The game lights its street lamps at night only; at dusk the cars drive with headlights
+ * under unlit lamps (measured: evening, any weather: 6 to 12 beams, 0 lamps). The scene is
+ * much brighter then, and beams of full strength washed walls out to white. */
+static int g_lamps_lit; /* several lamp glows drawn in one frame since the picture last stopped */
+static float g_dusk_beams = 0.35f; /* [vkr] DuskHeadlights: the beams' strength while the lamps are not lit */
+static int g_night; /* a lamp's or a headlight's glow has been drawn since the picture last stopped: it is night */
+static uint32_t st_night_asked;
+static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
 #define MAX_HEAD_CARS 96
 #define MAX_HEADLIGHTS 16
 #define HEADLIGHT_REACH 160.0f /* cars farther from the camera than this get no beam */
@@ -1231,34 +1245,36 @@ static void note_signal(uint32_t object)
 
 static void note_lamp(const float *pos, uint32_t object)
 {
-    /* the same lamp is found again by its place, to a quarter of a metre */
-    int q[3] = { (int)floorf(pos[0] * 4.0f + 0.5f), (int)floorf(pos[1] * 4.0f + 0.5f), (int)floorf(pos[2] * 4.0f + 0.5f) };
-    uint32_t h = ((uint32_t)q[0] * 73856093u) ^ ((uint32_t)q[1] * 19349663u) ^ ((uint32_t)q[2] * 83492791u), n;
-    if (g_nlamps >= LAMP_SLOTS / 2) return;
-    for (n = 0; n < LAMP_SLOTS; n++) {
-        uint32_t at = (h + n) & (LAMP_SLOTS - 1);
-        if (!g_lamps[at].used) {
-            g_lamps[at].used = 1; g_lamps[at].object = object; memcpy(g_lamps[at].pos, pos, 12);
-            g_lamp_list[g_nlamps++] = at;
-            return;
-        }
-        if (fabsf(g_lamps[at].pos[0] - pos[0]) < 0.3f && fabsf(g_lamps[at].pos[1] - pos[1]) < 0.3f && fabsf(g_lamps[at].pos[2] - pos[2]) < 0.3f) return;
+    /* the same lamp is found again by its place (half a metre); a new one is added */
+    uint32_t i;
+    for (i = 0; i < g_nlamps; i++)
+        if (fabsf(g_lamps[i].pos[0] - pos[0]) < 0.5f && fabsf(g_lamps[i].pos[2] - pos[2]) < 0.5f && fabsf(g_lamps[i].pos[1] - pos[1]) < 0.5f) return;
+    if (g_nlamps >= LAMP_SLOTS) {
+        static int said;
+        if (!said) { said = 1; log_printf("vkr: night lights: the list of lamps is full (%d): lamps met from now on stay dark", LAMP_SLOTS); }
+        return;
     }
+    memcpy(g_lamps[g_nlamps].pos, pos, 12); g_lamps[g_nlamps].object = object; g_lamps[g_nlamps].used = 1;
+    g_lamp_list[g_nlamps] = g_nlamps; g_nlamps++;
+    return;
 }
 
 static void collect_lights(void)
 {
-    uint32_t i, k, main_pass = 0, ncand = 0;
+    uint32_t i, k, main_pass = 0, ncand = 0, single_lamps = 0;
     float cam[3], cut = 1e30f;
     struct { float d; uint32_t at; } near_[VKR_MAX_LOCAL_LIGHTS + 1];
     LONGLONG now = now_us();
     unsigned int city = scene_level_stamp();
     g_nlocal = 0;
-    if (city != g_lamp_city || now - g_lamp_seen_us > 1500000) {
-        if (g_nlamps) log_printf("vkr: night lights: %lu lamps forgotten (%s)", (unsigned long)g_nlamps, city != g_lamp_city ? "another city" : "the picture had stopped");
+    if (city != g_lamp_city) {
+        if (g_nlamps) log_printf("vkr: night lights: %lu lamps forgotten (another city)", (unsigned long)g_nlamps);
         memset(g_lamps, 0, sizeof(g_lamps)); memset(g_signals, 0, sizeof(g_signals)); g_nlamps = 0;
-        g_night = 0; scene_forget_cars();
+        g_night = g_lamps_lit = 0; scene_forget_cars();
         g_lamp_city = city;
+    } else if (now - g_lamp_seen_us > 1500000 && g_night) {
+        g_night = g_lamps_lit = 0; /* it may be day now: dark until a lamp's or a headlight's glow is drawn again */
+        st_night_asked++;
     }
     g_lamp_seen_us = now;
     if (!g_modern || !g_lights) return;
@@ -1282,9 +1298,18 @@ static void collect_lights(void)
             }
             c[0] /= 6.0f; c[1] /= 6.0f; c[2] /= 6.0f;
             note_lamp(c, d->object);
+            if (d->index_count == 6) single_lamps++;
         }
     }
-    for (i = 0; i < f_ndraws; i++) if (f_draws[i].kind == VKR_KIND_WORLD) { main_pass = f_draws[i].pass; break; }
+    /* Night is told by the glows the game draws only then: headlights (below), or several
+     * lamps in one frame (a signal's amber, drawn by day as well, comes two to a draw). */
+    if (single_lamps >= 4) g_night = g_lamps_lit = 1;
+    {   /* the road view, as the renderer picks it: the one with the most draws that does not look straight down (the map does) */
+        uint32_t per[VKR_MAX_PASSES], most = 0;
+        memset(per, 0, sizeof(per));
+        for (i = 0; i < f_ndraws; i++) if (f_draws[i].pass < VKR_MAX_PASSES) per[f_draws[i].pass]++;
+        for (i = 0; i < f_npasses; i++) if (per[i] > most && fabsf(f_passes[i].view[6]) < 0.95f) { most = per[i]; main_pass = i; }
+    }
     {
         const float *m = f_passes[main_pass < f_npasses ? main_pass : 0].view;
         for (k = 0; k < 3; k++) cam[k] = -(m[12] * m[k * 4] + m[13] * m[k * 4 + 1] + m[14] * m[k * 4 + 2]);
@@ -1378,7 +1403,8 @@ static void collect_lights(void)
             l->dir[0] = best[i].dir[0] / n; l->dir[1] = best[i].dir[1] / n; l->dir[2] = best[i].dir[2] / n; l->cone = 0.72f;
             l->pos[0] = best[i].pos[0] + l->dir[0] * 0.3f; l->pos[1] = best[i].pos[1]; l->pos[2] = best[i].pos[2] + l->dir[2] * 0.3f;
             l->range = 80.0f; l->size = 20.0f; l->soft = 1.0f;
-            l->color[0] = 14.0f * fade; l->color[1] = 13.3f * fade; l->color[2] = 11.7f * fade; /* brightness set by eye (research 50) */
+            fade *= g_head_strength * (g_lamps_lit ? 1.0f : g_dusk_beams);
+            l->color[0] = 16.0f * fade; l->color[1] = 15.2f * fade; l->color[2] = 13.4f * fade; /* brightness set by eye (research 50) */
         }
         g_nheads = nbest;
     }
@@ -1395,6 +1421,7 @@ static void collect_lights(void)
             near_[j].d = dist; near_[j].at = at;
         }
         if (ncand == room + 1) { cut = near_[room].d; ncand = room; }
+        if (!g_lamps_lit) ncand = 0;
     }
     for (i = 0; i < ncand; i++) {
         vkr_local_light *l = &g_local[g_nlocal++];
@@ -1507,7 +1534,8 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
         if (g_state_dev != d) read_state(d);
         f_new_scene = 1; /* keep the last frame until this scene brings draws: a paused game draws none */
         /* our picture replaces the 3D one: the render surface only carries the 2D layer, on the key colour */
-        {   /* Direct3D clears the current viewport only, and with the large map that is the
+        f_keyed = f_ndraws > 0 || g_test_key_always; /* a frame of ours to show: the last one, kept while the game draws nothing (a pause) */
+        if (f_keyed) {   /* Direct3D clears the current viewport only, and with the large map that is the
              * upper half at this point: the lower half kept the last frames' 2D layer (the
              * speed digits piled up). So: the whole surface, then the game's viewport again. */
             D3DVIEWPORT7 was, whole = { 0, 0, pw, ph, 0.0f, 1.0f };
@@ -1631,7 +1659,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (double)m[2], (double)m[6], (double)m[10]);
                 }
             }
-            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu)", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen);
+            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit");
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
                        st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
@@ -1766,12 +1794,15 @@ static void init(void)
     g_modern = cfg_int("vkr", "Modern", 0);
     g_lights = cfg_int("vkr", "Lights", 1);                          /* in the modern mode: lamps light what is near them */
     g_light_strength = (float)cfg_int("vkr", "LightStrength", 100) / 100.0f; /* percent */
+    g_head_strength = (float)cfg_int("vkr", "HeadlightStrength", 100) / 100.0f; /* percent */
+    g_dusk_beams = (float)cfg_int("vkr", "DuskHeadlights", 35) / 100.0f;      /* percent of the night strength while the street lamps are not lit */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
     g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 100) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
+    g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */

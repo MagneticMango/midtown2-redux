@@ -1232,11 +1232,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       no normals, so each flat face's direction comes from its position. They shine
       down and sideways, not up, reach 45 m and cast no shadows of their own (a lamp
       lights through a wall within its reach: not seen to matter so far).
-    - Brightness is set by eye from pictures: the first values (taken from "a white
+    - Brightness of the lamps is set by eye from pictures: the first values (taken from "a white
       surface under the lamp shows as white") lit nothing visible; eight times that
       shows lit pavements and a warm road with the night kept. `[vkr] LightStrength`
       in percent, `[vkr] Lights=0`, F2 or `scripts/ctl.sh <run> lights` turns them off.
-    - Cost: none measurable (2.7 to 3.0 ms per frame with and without at 1280x960).
+    - Cost: small in the open (2.7 to 3.0 ms per frame with and without at 1280x960 at
+      the boulevard; 3.3 ms on the rainy night test drive, 1.0 to 1.6 ms there in the
+      original look).
     - **Headlights** (same day). One beam per car, from between its two lamp glows,
       across the line that joins them, away from the car's middle (the mean of where
       its parts are drawn; taking the first part drawn gave a beam off to the side: it
@@ -1260,12 +1262,42 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       little; the value in between was called right for a dipped beam. Besides, the
       light of all lamps on one spot now levels off instead of adding up without
       limit (shader: sum / (1 + brightness / 12)).
+    - One strength did not fit every scene (the owner, watching runs at night and in
+      evening rain: too bright, too dim, too bright again). Measured over nine
+      combinations of time and weather: the game lights its street lamps at night
+      only; in the evening cars drive with headlights (6 to 12 beams) under lamps
+      that are not lit, in a much brighter scene, where beams of night strength
+      washed walls out to white. So the beams have their full strength while lamps
+      are lit and 35 % of it otherwise (`[vkr] DuskHeadlights`); `HeadlightStrength`
+      scales them alone. Two measures of "how dark is it" were tried first and
+      dropped: the haze colour (dark in rain at any hour) and the city's vertex
+      colours (0.63 to 0.71 of full at every hour: the game does not darken the city
+      through them). Also: the lift for flat angles now applies to the ground only,
+      so a wall grazed by a beam stays dim.
+    - A pause does not stop the picture (frames keep coming): lamps and beams stay.
+      When it does stop for 1.5 s (a race being loaded) the lamps stay known but dark
+      until the game draws lamp glows again; night is told by glows drawn only then
+      (headlights, or four lamps in one frame). The list of lamps holds 8192 and says
+      so in the log when full. Checked at night: bumper camera, pause and back, the
+      large map (the road view is picked as the renderer picks it).
     - Limits: a traffic car behind the camera has no beam (the game does not draw it
       and we do not look it up); beams and lamps go through walls within their reach;
       near a wall that fills the picture the cost rose to 5.0 to 5.2 ms per frame in
       one run (every pixel within reach of many lights).
     - Not done yet: signals and tail lights as small coloured lights, lamps of blocks
       never seen.
+
+51. **Bright pink start-up screen with our renderer on** (reproduced and fixed,
+    2026-11-22; reported by the owner). Module vkr filled the game's picture with its
+    see-through key colour at every scene and took out the game's own clears, so that
+    only the 2D layer remained on it to lay over our frame. Before the first race
+    there is no frame of ours: the game's picture itself is shown, key colour and
+    all. Reproduced with the old behaviour switched back on (`[vkr] TestKeyAlways=1`):
+    the first screenshot after launch is 99.9 % key colour. Fix: the fill and the
+    swallowed clears only while we hold a frame to show (the last one, as in a
+    pause), and that frame is dropped when the game sets up a race or the menus
+    (module display sees that). With the fix: 0 % key colour in every screenshot
+    from launch through the loading of a race into the race.
 
 ### Reported, not yet reproduced
 

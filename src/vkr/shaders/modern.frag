@@ -280,7 +280,7 @@ void main()
             vec3 l = to * inversesqrt(max(d2, 1e-4));
             float facing = dot(n, l);
             facing = card ? abs(facing) : max(facing, 0.0);
-            facing = mix(facing, sqrt(facing), lc.ext[i].x); // rough ground throws a low lamp's light back
+            facing = mix(facing, sqrt(facing), lc.ext[i].x * clamp(n.y, 0.0, 1.0)); // rough ground throws a low lamp's light back (the ground only: a wall grazed by a beam stays dim)
             float edge = 1.0 - d2 / r2; // fades to nothing at its reach
             float fall = edge * edge / (1.0 + d2 / (lc.col[i].w * lc.col[i].w));
             float cone = lc.dir[i].w > -1.0 ? smoothstep(lc.dir[i].w, mix(lc.dir[i].w, 1.0, 0.4), dot(-l, lc.dir[i].xyz)) : 1.0;

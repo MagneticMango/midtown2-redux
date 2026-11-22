@@ -67,6 +67,7 @@ unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */
 int scene_car_placements(float (*out)[12], int max); /* where the cars of the player's class drawn so far are now: three axes, then the position */
 void scene_forget_cars(void);
+void vkr_forget_frame(void); /* a race or the menus are being set up: the renderer's last frame is no longer the picture */
 void warp_player_car(void *model); /* module warp: called while the player's car is drawn */
 
 extern const mm2_module mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_perf, mod_vkr, mod_where, mod_cpuspeed, mod_traffic, mod_hitch, mod_scene, mod_warp;

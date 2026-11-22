@@ -276,12 +276,19 @@ int scene_car_placements(float (*out)[12], int max)
         float p[12];
         int k, ok = 1;
         if (!g_car_models[i]) continue;
-        if (!mem_read(&car, (BYTE *)g_car_models[i] + GAME_CARMODEL_CAR, 4) || !car || !mem_read(p, car + GAME_CAR_PLACEMENT, sizeof(p))) { g_car_models[i] = NULL; continue; }
+        if (!mem_read(&car, (BYTE *)g_car_models[i] + GAME_CARMODEL_CAR, 4) || !car || !mem_read(p, car + GAME_CAR_PLACEMENT, sizeof(p))) {
+            log_printf("scene: a remembered car (model %p) can no longer be read: forgotten", g_car_models[i]);
+            g_car_models[i] = NULL; continue;
+        }
         for (k = 0; k < 3; k++) { /* a placement: three axes of length one, a position within the world */
             float l = p[k * 3] * p[k * 3] + p[k * 3 + 1] * p[k * 3 + 1] + p[k * 3 + 2] * p[k * 3 + 2];
             if (!(l > 0.96f && l < 1.04f) || !(fabsf(p[9 + k]) < 20000.0f)) ok = 0;
         }
-        if (!ok) { g_car_models[i] = NULL; continue; } /* no longer a car: forgotten */
+        if (!ok) { /* no longer a car: forgotten */
+            log_printf("scene: a remembered car (model %p) no longer has a placement (%.2f %.2f %.2f | %.2f %.2f %.2f | %.2f %.2f %.2f at %.1f %.1f %.1f): forgotten", g_car_models[i],
+                       (double)p[0], (double)p[1], (double)p[2], (double)p[3], (double)p[4], (double)p[5], (double)p[6], (double)p[7], (double)p[8], (double)p[9], (double)p[10], (double)p[11]);
+            g_car_models[i] = NULL; continue;
+        }
         memcpy(out[n++], p, sizeof(p));
     }
     return n;
@@ -295,7 +302,7 @@ static void __thiscall my_draw(void **self, int detail)
     if (detailed) {
         int k, free_at = -1;
         for (k = 0; k < MAX_KNOWN_CARS && g_car_models[k] != (void *)self; k++) if (!g_car_models[k] && free_at < 0) free_at = k;
-        if (k == MAX_KNOWN_CARS && free_at >= 0) g_car_models[free_at] = self;
+        if (k == MAX_KNOWN_CARS && free_at >= 0) { g_car_models[free_at] = self; log_printf("scene: a car of the player's class is remembered (model %p)", (void *)self); }
         warp_player_car(self);
     }
     g_detailed_car = detailed;
