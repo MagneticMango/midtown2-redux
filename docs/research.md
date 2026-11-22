@@ -1369,7 +1369,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Open: the maps are game-derived and not in the kit; a player has no way to make
       them yet (the generator is a Python tool). Height is not used for parallax.
       Textures without a night twin (roads, most walls: 3264) have no map. A page to
-      correct masks by hand, and a learned generator, are not built.
+      learned generator is not built.
+    - Correcting by hand: `tools/mapreview.py` serves a page on this machine only
+      (127.0.0.1; it shows the game's textures) with each texture by day, by night
+      and with its glass tinted. A click on the day picture makes that colour glass
+      everywhere in the texture, shift-click not glass; kept in
+      `work/maps/corrections.json` and applied by the generator, also to textures
+      without a night twin. Its endpoints were exercised; nobody has corrected a
+      set of textures with it yet.
 
 ### Reported, not yet reproduced
 

@@ -185,6 +185,8 @@ Things that will trip you:
   `uv run --no-project --with numpy --with pillow tools/detailmaps.py work/game/mm2tex.ar
   work/maps [--sheet N]` makes a map per texture with a night twin (glass, height);
   `run-wine.sh` copies `work/maps` into the run as `mm2fix-maps` (`MM2_MAPS=off`: none).
+  `tools/mapreview.py work/game/mm2tex.ar work/maps` serves the page for correcting the
+  glass masks by hand (http://127.0.0.1:8765/, this machine only).
   `tools/tex.py` reads the `.tex` files; `[vkr] DumpTextures=1` writes every texture the
   renderer gets to `mm2fix-tex/` in the run folder. All of it is game-derived: under
   `work/`, never published or sent anywhere. `[vkr] RainRings=0`: no rain rings.

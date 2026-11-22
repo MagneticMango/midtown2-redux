@@ -12,6 +12,8 @@ that mask and the picture a map of the texture's size is made:
     alpha        glass: 255 = glass, 0 = not
 
 written as <outdir>/<name>.pam (a format ImageMagick reads; the renderer reads it too).
+Corrections made by hand on the review page (tools/mapreview.py, kept in
+<outdir>/corrections.json) are applied, also to textures without a night twin.
 --sheet N also writes <outdir>/sheet.png with N textures: day, night, glass, height.
 The maps are derived from game data: they stay under work/ and are not shipped."""
 import argparse
@@ -80,6 +82,38 @@ def spread_by_colour(day, mask):
     return np.maximum(mask, 0.8 * like)
 
 
+def apply_corrections(day, mask, corr):
+    """Corrections made by hand on the review page (tools/mapreview.py): colours clicked
+    as glass or as not glass count for every pixel of that colour in the picture."""
+    if not corr:
+        return mask
+    if corr.get("none"):
+        return np.zeros_like(mask)
+    c = day[:, :, :3].astype(np.float32) / 255.0
+    mask = mask.copy()
+    for key, value in (("glass", 1.0), ("not", 0.0)):
+        for rgb in corr.get(key, []):
+            near = np.sqrt(((c - np.array(rgb, np.float32) / 255.0) ** 2).sum(2)) < corr.get("reach", 0.09)
+            mask[near] = value
+    return np.clip(blur(mask) * 1.5 - 0.25, 0.0, 1.0) if corr.get("glass") or corr.get("not") else mask
+
+
+def mask_for(files, name, corrections):
+    """The glass mask of a texture: from its night twin where it has one, then corrections."""
+    day = tex.decode(files[name])
+    mask = np.zeros(day.shape[:2], np.float32)
+    twin = files.get(name + "_ni")
+    night = None
+    if twin is not None:
+        night = tex.decode(twin)
+        if night.shape == day.shape:
+            mask, _ = glass_mask(day, night)
+            mask = spread_by_colour(day, mask)
+        else:
+            night = None
+    return day, night, apply_corrections(day, mask, corrections.get(name))
+
+
 def detail_map(day, mask):
     d = lum(day)
     relief = np.clip((d - blur(d, 3)) * 0.6, -0.08, 0.08)       # only the fine detail, weakly
@@ -94,6 +128,12 @@ def detail_map(day, mask):
     out[:, :, 2] = np.clip(height * 255.0, 0, 255)
     out[:, :, 3] = np.clip(mask * 255.0, 0, 255)
     return out
+
+
+def load_corrections(outdir):
+    import json
+    p = Path(outdir) / "corrections.json"
+    return json.loads(p.read_text()) if p.exists() else {}
 
 
 def write_pam(path, rgba):
@@ -113,17 +153,18 @@ def main():
     out = Path(args.outdir)
     out.mkdir(parents=True, exist_ok=True)
     files = tex.textures(args.archive)
-    pairs = sorted(n[:-3] for n in files if n.endswith("_ni") and n[:-3] in files and args.only in n)
+    corrections = load_corrections(out)
+    pairs = sorted(set(n[:-3] for n in files if n.endswith("_ni") and n[:-3] in files and args.only in n) |
+                   set(n for n in corrections if n in files and args.only in n))
     made, empty, rows = 0, 0, []
     for name in pairs:
-        day, night = tex.decode(files[name]), tex.decode(files[name + "_ni"])
-        if day.shape != night.shape:
-            continue
-        mask, ratio = glass_mask(day, night)
-        mask = spread_by_colour(day, mask)
+        day, night, mask = mask_for(files, name, corrections)
+        if night is None:
+            night = day
         share = float(mask.mean())
         if share < 0.004:
             empty += 1
+            (out / f"{name}.pam").unlink(missing_ok=True)
             continue
         m = detail_map(day, mask)
         write_pam(out / f"{name}.pam", m)
