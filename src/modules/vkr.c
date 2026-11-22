@@ -58,6 +58,7 @@ static LONG st_kind[VKR_KIND_COUNT]; /* draws by what they belong to (module sce
 static int g_show_kinds;
 static int g_modern; static float g_exposure = 1.0f, g_glow_gain = 1.5f;
 static int g_shadows = 1; static float g_shadow_strength = 1.0f, g_shadow_distance = 120.0f;
+static int g_keep_casters = 1;
 static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 1.0f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 0.8f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
@@ -1194,7 +1195,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.show_kinds = g_show_kinds;
     f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
-    f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine;
+    f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters;
     f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     {   /* The sun: the brightest light travelling downward in the first light set that has
@@ -1321,6 +1322,11 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 vkr_shadow_info(&on, &view, &casters);
                 log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s, sky map %s, %d draws of the game's shine left out; textures with the game's name %ld, without %ld, surfaces that changed texture %ld", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
                            (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn", vkr_env_drawn() ? "drawn" : "not drawn", vkr_shine_hidden(), st_tex_named, st_tex_unnamed, st_tex_renamed);
+                {
+                    int pieces, verts, drawn;
+                    vkr_keep_info(&pieces, &verts, &drawn);
+                    log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out", pieces, verts, drawn);
+                }
             }
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
@@ -1449,6 +1455,7 @@ static void init(void)
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
     g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 100) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
+    g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */
     g_ao = cfg_int("vkr", "AmbientOcclusion", 1);                    /* in the modern mode */

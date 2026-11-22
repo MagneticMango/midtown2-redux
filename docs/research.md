@@ -1129,6 +1129,21 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
        view to fill the picture; they now use its rectangle.
      - Checked after these changes: static (19), smoke (8), `OwnRenderer` (6) and
        `SunShadows` (5), no exception record in either drive.
+   - Shadows that vanished while driving (reported by the owner, 2026-11-22; cause
+     reproduced as a count, the vanishing itself not captured in a picture). The
+     game draws only the pieces of the city it takes to be in sight: at one downtown
+     spot the number of draws that cast went from 1950 to 2339 with the car's
+     heading alone. A building that drops out of the list lost its shadow although
+     the shadow's place was still on screen. Now every piece of ground and building
+     the game has drawn once is kept (vertices copied, known again by first and last
+     vertex, size, texture and place) and still drawn into the shadow map when the
+     game leaves it out and it is within the shadows' reach plus 150 m
+     (`[vkr] KeepCasters=0` turns that off). In a drive round a block: 7161 pieces
+     (43,612 vertices) kept, about 1,420 of them drawn per frame in place of what
+     the game left out; render cost 3.6 ms per frame there (each piece is its own
+     draw: could be merged). Limits (from the design): a block never seen casts
+     nothing until it has been drawn once; a piece the game draws at another level
+     of detail is kept in both forms and both cast.
    - Module `warp` (test aid): puts the player's car at given coordinates. The car's
      object (model + 0x1C) holds its position four times (+0x90, +0x1F8, +0xED8,
      +0xF74, found by search at run time, logged); all are replaced. Used for the

@@ -115,6 +115,7 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     int refl_show;                     /* test view: the reflections alone */
+    int keep_casters;                  /* still draw into the shadow map what the game drew earlier and leaves out now */
     float time;                        /* seconds, running on: for what moves by itself (water) */
     int hide_shine;                    /* leave out the game's own shine on vehicles (a fixed picture added over the
                                           body: additive draws of kind VKR_KIND_VEHICLE that write depth) */
@@ -138,6 +139,7 @@ void vkr_texture_free(uint32_t handle);
 /* Draw and present one frame at the window's current size. Returns 0 if nothing was presented. */
 /* The last frame's sun shadows, for the log: drawn or not, the view they were made for, the draws that cast. */
 void vkr_shadow_info(int *on, int *view, int *casters);
+void vkr_keep_info(int *pieces, int *verts, int *drawn); /* shadow casters kept from earlier frames; how many of them the last frame drew */
 int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
 int vkr_refl_drawn(void); /* the last frame had reflections */
 int vkr_shine_hidden(void); /* draws of the game's shine left out of the last frame */

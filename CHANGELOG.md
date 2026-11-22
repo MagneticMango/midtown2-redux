@@ -61,6 +61,9 @@ gamescope session. **Nothing has been run on Windows yet.**
   probe drawn around the camera, the same whichever way they point; traffic only
   faintly. The sea and rivers have a moving surface of their own that mirrors sky,
   bridge and skyline. [49]
+- **Shadows of buildings out of sight** stay: the renderer remembers the city's pieces
+  it has been given and lets them go on casting when the game stops drawing them
+  (`[vkr] KeepCasters=0` turns that off). [49]
 
 ### Tooling
 
