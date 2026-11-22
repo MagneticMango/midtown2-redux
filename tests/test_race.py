@@ -134,6 +134,8 @@ class OwnRenderer(unittest.TestCase):
         self.assertTrue(heads, "no line about headlights")
         self.assertGreater(max(n for n, _ in heads), 0, f"headlights: {heads}")
         self.assertGreater(max(n for _, n in heads), 0, f"no beam of a car that is not drawn (the bumper camera): {heads}")
+        small = [int(n) for n in re.findall(r"signals and tail lights (\d+)", self.log)]
+        self.assertTrue(small and max(small) > 0, f"signals and tail lights as lights: {small}")
 
     def test_draws_are_told_apart(self):
         self.assertIn("scene: the game's drawing is followed", self.log)

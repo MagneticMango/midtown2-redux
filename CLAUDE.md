@@ -192,6 +192,8 @@ Things that will trip you:
     6 m ahead of it, near 66.5 0.5 85.
   - 95 2 95 is in the bay (top-down view of the water for a moment).
   - 22 2 146 is on the boulevard among traffic.
+  - **Chinatown** (the owner's spot, 2026-11-22): lantern lamps on both pavements, banners
+    over the street. Camera there -770 42.4 -67 looking along -x; the car about 6 m ahead.
 - Vulkan validation: `nix build --no-link --print-out-paths nixpkgs#vulkan-validation-layers`,
   then run with `VK_LAYER_PATH=<path>/share/vulkan/explicit_layer.d
   VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`.

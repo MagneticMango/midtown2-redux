@@ -1284,8 +1284,28 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       and we do not look it up); beams and lamps go through walls within their reach;
       near a wall that fills the picture the cost rose to 5.0 to 5.2 ms per frame in
       one run (every pixel within reach of many lights).
-    - Not done yet: signals and tail lights as small coloured lights, lamps of blocks
-      never seen.
+    - **Signals and tail lights** (same day): each lit signal head (red, green, and
+      the amber, which uses the lamps' texture on an object known as a signal) and
+      each car's pair of tail lights is a small coloured light, all round, reach 14 m;
+      the nearest twelve within 90 m (`[vkr] SmallLights=0` leaves them out). Picture:
+      the road red behind the cars.
+    - **Lanterns** (the owner's spot in Chinatown, camera -770 42.4 -67): they use the
+      street lamps' glow texture and size and were lit already, but as heads shining
+      down. Told apart by where the glow sits over the lamp's post (drawn under the
+      same object number): straight above it and 1 to 6 m up is a lantern (there:
+      4.3 m), out to the side is a head on an arm. Lanterns shine all round from
+      their middle (12 of 79 lamps known at that spot). Picture: shop fronts and the
+      banners over the street lit.
+    - **A lamp's body cut through its own glow** (reported by the owner at the
+      lanterns; seen in the picture of their session): the game's glow is a square
+      turned to the camera standing in the lamp's middle. In the modern mode its
+      depth is taken from a point up to 1.5 m nearer the camera. Picture: the
+      lanterns' glows whole. Side effect: the glow now covers the lantern's body.
+    - Four more glow textures count as lamps with white light (`fxltglow`,
+      `s_fxltglow`, `s_ltglow`, `glowcircle`) when what carries them is no vehicle:
+      not met in a run so far. A glow whose texture is none we know is named in the
+      log once ("no light of ours yet"; so far only `fxltglowamber`, cars' indicators).
+    - Not done yet: lamps of blocks never seen.
 
 51. **Bright pink start-up screen with our renderer on** (reproduced and fixed,
     2026-11-22; reported by the owner). Module vkr filled the game's picture with its

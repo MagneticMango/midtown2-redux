@@ -56,7 +56,9 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]
   Lights=0` or F2 turns them off, `LightStrength` sets how much): the game's lamp glows
   become lights on the road, pavements, walls and cars near them, and every car near by
-  throws a beam, the player's own also seen from the bumper. [50]
+  throws a beam, the player's own also seen from the bumper. Signals and tail lights
+  colour what is near them, lanterns shine all round, and a lamp's body no longer cuts
+  through its own glow. [50]
 - **Reflections** in the renderer's modern mode (`[vkr] Reflections=0` or F3 turns them
   off): in rain the wet road mirrors lamps, traffic lights, headlights, trees and cars,
   in puddles sharply, on the damp asphalt between them as faint drawn-out streaks; car

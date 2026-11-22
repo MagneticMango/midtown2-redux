@@ -31,6 +31,16 @@ void main()
 {
     int flags = int(dr.emissive_flags.w);
     gl_Position = fr.viewproj * (dr.world * vec4(pos, 1.0));
+    if (int(dr.depth.w) == 9) {
+        // A glow is a square turned to the camera, standing in the middle of its lamp: the
+        // lamp's own body cut through it (seen: the lanterns of Chinatown). Its depth is
+        // taken from a point up to a metre and a half nearer the camera, so that the lamp
+        // does not hide its own glow while a wall in front of it still does.
+        vec3 at = (dr.world * vec4(pos, 1.0)).xyz, to = fr.cam.xyz - at;
+        float dist = max(length(to), 1e-3);
+        vec4 nearer = fr.viewproj * vec4(at + to / dist * min(1.5, 0.5 * dist), 1.0);
+        gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+    }
     gl_Position.z = dr.depth.x * gl_Position.w + gl_Position.z * (dr.depth.y - dr.depth.x);
     vuv = uv;
     vfog = (flags & 8) != 0 ? clamp((fr.fogrange.y - gl_Position.w) / (fr.fogrange.y - fr.fogrange.x), 0.0, 1.0) : 1.0;
