@@ -35,19 +35,18 @@ static void tick(void)
 /* Called by module scene in the game's thread, with the model of the player's car about to be drawn. */
 void warp_player_car(void *model)
 {
-    BYTE *car;
+    BYTE *car = NULL;
+    static BYTE seen[GAME_CAR_SEARCH]; /* the car's object as mem_read found it */
     float old[3];
     char found[200];
     int off, n = 0, len = 0;
     if (!g_on || !g_pending) return;
     g_pending = 0;
-    if (IsBadReadPtr(model, GAME_CARMODEL_CAR + 4)) return;
-    car = *(BYTE **)((BYTE *)model + GAME_CARMODEL_CAR);
-    if (!car || IsBadWritePtr(car, GAME_CAR_SEARCH)) { log_printf("warp: the car's object is not readable"); return; }
-    memcpy(old, car + GAME_CAR_PLACEMENT + 0x24, 12);
+    if (!mem_read(&car, (BYTE *)model + GAME_CARMODEL_CAR, 4) || !car || !mem_read(seen, car, GAME_CAR_SEARCH)) { log_printf("warp: the car's object is not readable"); return; }
+    memcpy(old, seen + GAME_CAR_PLACEMENT + 0x24, 12);
     found[0] = 0;
     for (off = 0; off + 12 <= GAME_CAR_SEARCH; off += 4) {
-        if (memcmp(car + off, old, 12)) continue;
+        if (memcmp(seen + off, old, 12)) continue;
         memcpy(car + off, g_to, 12);
         if (g_turn != 0.0f && off >= 0x24) {
             /* The nine numbers before a position are taken as the three axes of a placement

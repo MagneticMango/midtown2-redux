@@ -58,7 +58,7 @@ static LONG st_kind[VKR_KIND_COUNT]; /* draws by what they belong to (module sce
 static int g_show_kinds;
 static int g_modern; static float g_exposure = 1.0f, g_glow_gain = 1.5f;
 static int g_shadows = 1; static float g_shadow_strength = 1.0f, g_shadow_distance = 120.0f;
-static int g_keep_casters = 1;
+static int g_keep_casters = 1, g_test_rename;
 static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 1.0f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 0.8f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
@@ -113,7 +113,7 @@ typedef struct {
     BYTE *raw; DWORD raw_w, raw_h, raw_pitch, raw_cap; DDPIXELFORMAT raw_pf; int have_raw;
     void *last_src;
     /* what the game calls it, asked from module scene: decides the material */
-    int named, name_tries; unsigned long name_frame; uint32_t material; const char *name; /* (the name only to tell a change by) */
+    int named, name_tries; unsigned long name_frame; uint32_t material; uint32_t name; /* (a number made of the name, only to tell a change by; 0 = none) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
 #define NCACHE 16384 /* power of two */
@@ -132,7 +132,7 @@ static tex_entry *tex_find(void *key, int create)
         if (!g_texs[i].key) {
             if (!create) return NULL;
             g_texs[i].key = key; g_texs[i].stale = 1;
-            g_texs[i].named = g_texs[i].name_tries = 0; g_texs[i].material = VKR_MAT_NONE; g_texs[i].name = NULL;
+            g_texs[i].named = g_texs[i].name_tries = 0; g_texs[i].material = VKR_MAT_NONE; g_texs[i].name = 0;
             return &g_texs[i];
         }
     }
@@ -341,6 +341,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
     hook_surface_vtable(s);
     e = tex_find(s, 1);
     if (!e) return 0;
+    if (g_test_rename && e->name_frame != (unsigned long)g_frame_no) { e->named = 0; e->name_tries = 0; } /* test aid: ask every frame */
     if (!e->named && e->name_tries < 6 && e->name_frame != (unsigned long)g_frame_no) {
         /* Ask for the game's name, once a frame for a few frames (it may not be listed yet).
          * Water is told by it: s_ocean..., s_water, s_pond... (fountains and ponds), s_thames...
@@ -351,16 +352,19 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
         if (name) {
             int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8) || !_strnicmp(name, "s_pond", 6);
             e->named = 1;
+            uint32_t id = 2166136261u; const char *q;
+            for (q = name; *q; q++) id = (id ^ (unsigned char)*q) * 16777619u;
+            if (!id) id = 1;
             if (!e->name) st_tex_named++;
-            else if (e->name != name) {
+            else if (e->name != id) {
                 static int told;
                 st_tex_renamed++;
                 if (told < 6) { told++; log_printf("vkr: a surface now holds another texture of the game's: %s%s", name, water != (e->material == VKR_MAT_WATER) ? " (water or not: changed)" : ""); }
             }
-            e->name = name;
+            e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             e->material = water ? VKR_MAT_WATER : VKR_MAT_NONE;
-        } else if (e->name_tries == 6) { if (!e->name) st_tex_unnamed++; e->material = VKR_MAT_NONE; e->name = NULL; }
+        } else if (e->name_tries == 6) { if (!e->name) st_tex_unnamed++; e->material = VKR_MAT_NONE; e->name = 0; }
     }
     if (!e->stale) return e->texture;
     t_tex = now_us();
@@ -1327,6 +1331,11 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                     vkr_keep_info(&pieces, &verts, &drawn);
                     int blocks, blocks_ever;
                     scene_pages_info(&blocks, &blocks_ever);
+                    {
+                        long walks, nodes, refused;
+                        scene_walk_info(&walks, &nodes, &refused);
+                        log_printf("vkr: the game's texture list walked %ld times, %ld objects read, %ld reads refused", walks, nodes, refused);
+                    }
                     log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out; the game drew %d blocks of the city in the last frame, %d different ones so far, %d more drawn once out of sight", pieces, verts, drawn, blocks, blocks_ever, scene_survey_count());
                 }
             }
@@ -1458,6 +1467,7 @@ static void init(void)
     g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 100) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
+    g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */
     g_ao = cfg_int("vkr", "AmbientOcclusion", 1);                    /* in the modern mode */

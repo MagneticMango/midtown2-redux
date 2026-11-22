@@ -217,6 +217,10 @@ Things that will trip you:
 - A module is one file in `src/modules` exporting an `mm2_module` (name, default, `init`,
   optional `tick`), listed in the table in `src/core/main.c`. `[name] Enabled=0` in
   `mm2fix.ini` turns it off; put a test ini at `work/mm2fix.ini`.
+- Never read the game's memory through a pointer taken from the game without
+  `mem_read` (core): it returns 0 instead of faulting. `IsBadReadPtr`, `VirtualQuery`
+  and the like do not make a read safe (research 49: three crashes). Fixed addresses in
+  the exe's own data are fine to read directly.
 - Every new address goes into `src/core/game.h` with a comment saying how it was found.
   Code patches check the original bytes first and refuse on mismatch.
 - `mm2fix.log` in the game folder holds our messages, the game's own debug output
@@ -247,6 +251,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `work/mm2fix.ini` holds no left-over test switch.
 - **smoke** shows the DLL loads, every module installs, the menu comes up and frames
   keep coming. Software rendering: no statement about races or frame rate.
+- `race -k GameMemoryReads` is the test for faults in our reads of the game's memory:
+  run it after touching anything that walks the game's lists or tables.
 - **race** and **soak** open a game window on the desktop and skip while another game
   instance runs. They put their own ini in place and restore `work/mm2fix.ini`.
 - A new code patch needs nothing extra for the static level as long as it follows the

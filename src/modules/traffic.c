@@ -35,6 +35,9 @@ typedef void (__thiscall *road_remove_fn)(void *road, void *car, int section, in
 static int g_guard, g_leave_road, g_log_all, g_test_on_road;
 static LONG g_events, g_on_road, g_would_fault;
 
+/* A road's number, or -1 when the pointer does not lead to readable memory. */
+static short road_id(const BYTE *road) { short id = -1; return road && mem_read(&id, road + GAME_ROAD_ID, 2) ? id : -1; }
+
 /* Test aid ([traffic] TestOnRoad=1): the fault needs a car that is taken off the map while
  * its place already reads "on the next road". That is rare in play, so this moves the
  * car's place on to its next road the way the game's own place tracking (0x568410) does
@@ -43,14 +46,14 @@ static LONG g_events, g_on_road, g_would_fault;
 static int test_move_to_next_road(void *aimap, BYTE *car)
 {
     BYTE *next = *(BYTE **)(car + GAME_AICAR_NEXT_ROAD), *road;
-    short id, n_roads = *(short *)((BYTE *)aimap + GAME_AIMAP_ROAD_COUNT);
+    short id = -1, sections = 0, n_roads = *(short *)((BYTE *)aimap + GAME_AIMAP_ROAD_COUNT);
     short side = *(short *)(car + GAME_AICAR_NEXT_SIDE);
     void *inter;
-    if (*(short *)(car + GAME_AICAR_PLACE_KIND) != GAME_PLACE_INTERSECTION || !next || IsBadReadPtr(next, 12)) return 0;
-    id = *(short *)(next + GAME_ROAD_ID);
+    /* (the car and the map are what the game is working on in this call; what the car points to is read through mem_read) */
+    if (*(short *)(car + GAME_AICAR_PLACE_KIND) != GAME_PLACE_INTERSECTION || !next || !mem_read(&id, next + GAME_ROAD_ID, 2)) return 0;
     if (id < 0 || id >= n_roads) return 0;
     road = ((lookup_fn)GAME_AIMAP_ROAD_FN)(aimap, id);
-    if (road != next || *(short *)(road + GAME_ROAD_SECTION_COUNT) < 2) return 0;
+    if (road != next || !mem_read(&sections, road + GAME_ROAD_SECTION_COUNT, 2) || sections < 2) return 0;
     inter = ((lookup_fn)GAME_AIMAP_INTERSECTION_FN)(aimap, *(short *)(car + GAME_AICAR_PLACE_INDEX));
     if (!inter) return 0;
     ((inter_remove_fn)GAME_INTERSECTION_REMOVE_CAR_FN)(inter, car);
@@ -84,8 +87,8 @@ static void __thiscall despawn_leave_map(void *aimap, int index, BYTE *car)
         log_printf("traffic: car %p leaves the map: came along road %d, next road %d, place kind %d number %d section %d side %d "
                    "(%d intersections, %d roads)%s%s; so far %ld cars, %ld not in an intersection, %ld beyond the intersections",
                    (void *)car,
-                   from && !IsBadReadPtr(from, 12) ? *(short *)(from + GAME_ROAD_ID) : -1,
-                   next && !IsBadReadPtr(next, 12) ? *(short *)(next + GAME_ROAD_ID) : -1,
+                   road_id(from),
+                   road_id(next),
                    kind, index, section, side, n_inter, n_roads,
                    moved ? " (moved there by the test aid)" : "",
                    fault ? (g_guard ? " FAULT AVOIDED" : " FAULT FOLLOWS") : "",
@@ -105,7 +108,8 @@ static void __thiscall despawn_leave_map(void *aimap, int index, BYTE *car)
     } else if (kind == GAME_PLACE_ROAD && g_leave_road && index >= 0 && index < n_roads) {
         BYTE *road = ((lookup_fn)GAME_AIMAP_ROAD_FN)(aimap, index);
         /* The section lists have one entry per cross-section of the road. */
-        if (road && section >= 0 && section < *(short *)(road + GAME_ROAD_SECTION_COUNT))
+        short sections = 0;
+        if (road && mem_read(&sections, road + GAME_ROAD_SECTION_COUNT, 2) && section >= 0 && section < sections)
             ((road_remove_fn)GAME_ROAD_REMOVE_CAR_FN)(road, car, section, side);
     }
 }

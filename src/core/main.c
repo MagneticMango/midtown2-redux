@@ -16,6 +16,49 @@ static CRITICAL_SECTION g_log_lock;
 
 const char *game_dir(void) { return g_dir; }
 
+/* A copy out of the game's memory that fails instead of faulting. For every read our
+ * code reaches by following the game's own pointers (lists, tables): asking the system
+ * beforehand whether an address is readable proved unreliable (research 49: three
+ * faults in the texture list walk), so the read itself is the test. A fault inside the
+ * copy loop is caught by a handler that lets the function go on at its "failed" exit;
+ * one thread at a time. */
+static volatile LONG g_guard_busy;
+static volatile DWORD g_guard_tid;
+static void *volatile g_guard_resume;
+static volatile LONG g_guard_refused;
+static volatile int g_guard_never;
+long mem_read_refused(void) { return g_guard_refused; }
+
+static LONG CALLBACK guard_handler(EXCEPTION_POINTERS *x)
+{
+    if (x->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && g_guard_resume && g_guard_tid == GetCurrentThreadId()) {
+        x->ContextRecord->Eip = (DWORD)(ULONG_PTR)g_guard_resume;
+        InterlockedIncrement((LONG *)&g_guard_refused);
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+__attribute__((noinline, optimize("O1", "no-tree-loop-distribute-patterns")))
+int mem_read(void *dst, const void *src, size_t n)
+{
+    static LONG installed;
+    volatile int ok = 0;
+    volatile size_t i;
+    if ((ULONG_PTR)src < 0x10000 || (ULONG_PTR)src + n < (ULONG_PTR)src) return 0;
+    if (!InterlockedExchange(&installed, 1)) AddVectoredExceptionHandler(1, guard_handler); /* in front of the handler that logs exceptions */
+    while (InterlockedCompareExchange((LONG *)&g_guard_busy, 1, 0)) Sleep(0);
+    g_guard_resume = &&failed;
+    if (g_guard_never) goto *g_guard_resume; /* (tells the compiler that the label is reached by more than falling into it) */
+    g_guard_tid = GetCurrentThreadId();
+    for (i = 0; i < n; i++) ((volatile BYTE *)dst)[i] = ((const volatile BYTE *)src)[i];
+    ok = 1;
+failed:
+    g_guard_tid = 0;
+    g_guard_busy = 0;
+    return ok;
+}
+
 void log_open(void)
 {
     char path[MAX_PATH];

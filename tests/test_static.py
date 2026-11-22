@@ -132,6 +132,8 @@ class Modules(unittest.TestCase):
         self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: with it on the game crashes at race load")
         for key in ("Guard", "TestOnRoad", "LogAll"):
             self.assertFalse(ini.has_option("traffic", key), f"[traffic] {key} is a test switch")
+        self.assertFalse(ini.has_option("vkr", "TestRename"), "[vkr] TestRename is a test switch")
+        self.assertFalse(ini.has_option("scene", "TestGuard"), "[scene] TestGuard is a test switch")
 
 
 class Map(unittest.TestCase):
@@ -202,6 +204,7 @@ class Repository(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*NoMusic\s*=\s*0", "left over from a music test: the game crashes at race load")
         self.assertNotRegex(text, r"(?m)^\s*(Guard\s*=\s*0|TestOnRoad\s*=\s*1)", "left over from a traffic test")
         self.assertNotRegex(text, r"(?ms)^\[hitch\].*?^\s*Enabled\s*=\s*1", "left over from a stutter test")
+        self.assertNotRegex(text, r"(?m)^\s*(TestRename|TestGuard)\s*=\s*1", "left over from the test of guarded reads")
 
 
 class Tools(unittest.TestCase):

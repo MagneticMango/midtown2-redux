@@ -36,65 +36,69 @@ static uint32_t g_kind;   /* a VKR_KIND_ value; 0 outside everything we wrap */
 static void *g_object;
 static int g_installed;
 
-/* Readable memory? Asked from the system (no faults raised), remembered for the last region. */
-static uintptr_t g_readable_lo, g_readable_hi; /* forgotten at the start of every lookup: the game frees memory between them */
-static int readable(const void *p, size_t n)
-{
-    #define lo g_readable_lo
-    #define hi g_readable_hi
-    uintptr_t a = (uintptr_t)p;
-    MEMORY_BASIC_INFORMATION mbi;
-    if (a < 0x10000 || a + n < a) return 0; /* NULL, small numbers, -1 (seen as the lower-detail pointer) */
-    if (a >= lo && a + n <= hi) return 1;
-    if ( !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT ||
-        (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) return 0;
-    if (a + n > (uintptr_t)mbi.BaseAddress + mbi.RegionSize) return 0;
-    lo = (uintptr_t)mbi.BaseAddress; hi = lo + mbi.RegionSize;
-    return 1;
-    #undef lo
-    #undef hi
-}
-
 /* The game's name for a texture, from one of its Direct3D surfaces (the one drawn with, or
  * the one it was loaded from); NULL when the game's list has neither. The list is read
- * once per `stamp` (the caller's frame number) into a table. */
+ * once per `stamp` (the caller's frame number) into a table. Everything is read through
+ * mem_read: the list's objects come and go, and the pointer to the same texture at lower
+ * detail (+0x2C) is not a pointer in every object (seen: -1, 0x0900020A). The name is
+ * returned as a copy that the next call overwrites. */
+static LONG g_walks, g_walk_nodes, g_walk_refused;
+void scene_walk_info(long *walks, long *nodes, long *refused) { *walks = g_walks; *nodes = g_walk_nodes; *refused = g_walk_refused; }
 const char *scene_texture_name(const void *surface, const void *source, unsigned long stamp)
 {
-    static struct { const void *surface; const char *name; } table[8192];
+    static struct { DWORD surface, name; } table[8192];
     static int count;
     static unsigned long read_at = ~0ul;
+    static char copy[64];
+    static DWORD lowest = 0xFFFFFFFFu, highest; /* where the list's own objects were found so far: a lower-detail pointer far from there is none */
     int i;
     if (!g_installed) return NULL;
-    g_readable_lo = g_readable_hi = 0;
     if (read_at != stamp) {
-        const BYTE *t;
+        DWORD t = 0, lo = lowest > 0x100000 ? lowest - 0x100000 : 0, hi = highest < 0xFFE00000u ? highest + 0x100000 : 0xFFFFFFFFu;
         int n = 0;
         read_at = stamp; count = 0;
-        if (!readable((const void *)GAME_TEXTURE_LIST, 4)) return NULL;
-        for (t = *(const BYTE **)GAME_TEXTURE_LIST; t && n < 20000 && readable(t, 0x34); n++) {
-            const BYTE *l = t;
+        g_walks++;
+        if (!mem_read(&t, (const void *)GAME_TEXTURE_LIST, 4)) return NULL;
+        for (; t && n < 20000; n++) {
+            BYTE node[0x30];
+            DWORD next;
             int k;
-            for (k = 0; l && k < 8 && readable(l, 0x34) && count < 8192; k++) {
-                const void *s = *(const void *const *)(l + GAME_TEXTURE_SURFACE);
-                const char *name = *(const char *const *)(l + GAME_TEXTURE_NAME);
-                if (s && name && readable(name, 32)) { table[count].surface = s; table[count].name = name; count++; }
-                l = *(const BYTE *const *)(l + GAME_TEXTURE_NEXT_LOD);
+            if (!mem_read(node, (const void *)(ULONG_PTR)t, sizeof(node))) { g_walk_refused++; break; }
+            next = *(DWORD *)(node + GAME_TEXTURE_NEXT);
+            if (t < lowest) lowest = t;
+            if (t > highest) highest = t;
+            for (k = 0; k < 8 && count < 8192; k++) {
+                DWORD s = *(DWORD *)(node + GAME_TEXTURE_SURFACE), name = *(DWORD *)(node + GAME_TEXTURE_NAME), lod = *(DWORD *)(node + GAME_TEXTURE_NEXT_LOD);
+                g_walk_nodes++;
+                if (s && name) { table[count].surface = s; table[count].name = name; count++; }
+                if (!lod || (lod & 3) || lod < lo || lod > hi) break;
+                if (!mem_read(node, (const void *)(ULONG_PTR)lod, sizeof(node))) { g_walk_refused++; break; }
             }
-            t = *(const BYTE *const *)(t + GAME_TEXTURE_NEXT);
+            t = next;
         }
     }
-    for (i = 0; i < count; i++)
-        if (table[i].surface == surface || table[i].surface == source) return readable(table[i].name, 32) ? table[i].name : NULL;
+    for (i = 0; i < count; i++) {
+        int got = 0;
+        if (table[i].surface != (DWORD)(ULONG_PTR)surface && table[i].surface != (DWORD)(ULONG_PTR)source) continue;
+        /* the name, eight bytes at a time up to its end (it may stand at the very end of readable memory) */
+        while (got < 56 && mem_read(copy + got, (const void *)(ULONG_PTR)(table[i].name + got), 8)) {
+            int j;
+            for (j = 0; j < 8 && copy[got + j]; j++) if ((unsigned char)copy[got + j] < 0x20 || (unsigned char)copy[got + j] > 0x7E) return NULL; /* not a name */
+            got += j;
+            if (j < 8) { copy[got] = 0; return got ? copy : NULL; }
+        }
+        return NULL;
+    }
     return NULL;
 }
 
 /* The weather of the running session: 0 clear, 1 cloudy, 2 foggy, 3 raining; -1 when not known. */
 int scene_weather(void)
 {
-    const BYTE *state = *(const BYTE **)GAME_STATE_PTR;
-    int w;
-    if (!g_installed || !state) return -1;
-    w = *(const int *)(state + GAME_STATE_WEATHER);
+    DWORD state = 0;
+    int w = -1;
+    if (!g_installed || !mem_read(&state, (const void *)GAME_STATE_PTR, 4) || !state) return -1;
+    if (!mem_read(&w, (const void *)(ULONG_PTR)(state + GAME_STATE_WEATHER), 4)) return -1;
     return w >= 0 && w <= 3 ? w : -1;
 }
 
@@ -138,38 +142,82 @@ static DWORD g_survey_level, g_survey_next;
 static LONG g_survey_count;
 int scene_survey_count(void) { return (int)g_survey_count; }
 unsigned int scene_level_stamp(void) { return (unsigned int)g_survey_level; }
+/* The rooms' places and geometry objects, copied out of the game once per loaded city
+ * (through mem_read) and checked each frame against five values of the game's. */
+static struct { float sphere[4]; DWORD page, ambient; } g_rooms[GAME_LEVEL_MAX_ROOMS];
+static DWORD g_rooms_n, g_rooms_sig[5];
+static int g_test_guard;
+static int load_rooms(void)
+{
+    static DWORD infos[GAME_LEVEL_MAX_ROOMS], pagev[GAME_LEVEL_MAX_ROOMS];
+    DWORD level = 0, pages = 0, hdr[4], sig[5], r;
+    if (!mem_read(&level, (const void *)GAME_LEVEL_PTR, 4) || !mem_read(&pages, (const void *)GAME_PAGE_TABLE_PTR, 4) || !level || !pages) return 0;
+    if (!mem_read(hdr, (const void *)(ULONG_PTR)level, sizeof(hdr))) return 0;
+    if (hdr[GAME_LEVEL_ROOM_COUNT / 4] < 2 || hdr[GAME_LEVEL_ROOM_COUNT / 4] > GAME_LEVEL_MAX_ROOMS || !hdr[GAME_LEVEL_ROOMS / 4]) return 0;
+    sig[0] = level; sig[1] = pages; sig[2] = hdr[GAME_LEVEL_ROOM_COUNT / 4];
+    if (!mem_read(&sig[3], (const void *)(ULONG_PTR)(hdr[GAME_LEVEL_ROOMS / 4] + 4), 4) || !mem_read(&sig[4], (const void *)(ULONG_PTR)(pages + 4), 4)) return 0;
+    if (g_rooms_n && !memcmp(sig, g_rooms_sig, sizeof(sig))) return 1;
+    g_rooms_n = 0; /* another city, or the first: read the tables anew */
+    if (!mem_read(infos, (const void *)(ULONG_PTR)hdr[GAME_LEVEL_ROOMS / 4], sig[2] * 4) || !mem_read(pagev, (const void *)(ULONG_PTR)pages, sig[2] * 4)) return 0;
+    for (r = 0; r < sig[2]; r++) {
+        BYTE rec[0x20];
+        g_rooms[r].page = 0;
+        if (!infos[r] || !pagev[r] || !mem_read(rec, (const void *)(ULONG_PTR)infos[r], sizeof(rec))) continue;
+        memcpy(g_rooms[r].sphere, rec + GAME_ROOM_SPHERE, 16);
+        memcpy(&g_rooms[r].ambient, rec + GAME_ROOM_AMBIENT, 4);
+        g_rooms[r].page = pagev[r];
+    }
+    memcpy(g_rooms_sig, sig, sizeof(sig));
+    g_rooms_n = sig[2];
+    g_survey_level = pages ^ (sig[2] << 20) ^ sig[3];
+    memset(g_surveyed, 0, sizeof(g_surveyed));
+    g_survey_next = 1;
+    log_printf("scene: the city has %lu rooms; those out of sight near the camera are drawn once (for the shadows)", (unsigned long)g_rooms_n);
+    return 1;
+}
+
 static void survey(void)
 {
-    DWORD *level, *info, *pages, n, tried;
+    DWORD n, tried;
     float cam[3], fwd[2];
     int budget = 2, k;
-    g_readable_lo = g_readable_hi = 0;
-    if (!readable((const void *)GAME_LEVEL_PTR, 4) || !readable((const void *)GAME_PAGE_TABLE_PTR, 4)) return;
-    level = *(DWORD **)GAME_LEVEL_PTR; pages = *(DWORD **)GAME_PAGE_TABLE_PTR;
-    if (!level || !pages || !readable(level, 0x10)) return;
-    n = level[GAME_LEVEL_ROOM_COUNT / 4]; info = (DWORD *)level[GAME_LEVEL_ROOMS / 4];
-    if (n < 2 || n > GAME_LEVEL_MAX_ROOMS || !info || !readable(info, n * 4) || !readable(pages, n * 4)) return;
-    if ((DWORD)(ULONG_PTR)pages != g_survey_level) { g_survey_level = (DWORD)(ULONG_PTR)pages; memset(g_surveyed, 0, sizeof(g_surveyed)); g_survey_next = 1; } /* another city loaded */
-    if (!g_survey) return;
+    if (g_test_guard == 1) {
+        /* test aid: memory that cannot be read by construction (address space reserved but not
+         * backed, a page that forbids access, a page given back, the very top and bottom of
+         * the address space), and one address that can be read */
+        BYTE buf[64];
+        BYTE *reserved = VirtualAlloc(NULL, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
+        BYTE *forbidden = VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_NOACCESS);
+        BYTE *gone = VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        int refused, good;
+        if (gone) VirtualFree(gone, 0, MEM_RELEASE);
+        refused = (reserved && !mem_read(buf, reserved + 0x20A, 0x30)) + (forbidden && !mem_read(buf, forbidden + 0x14, 0x30)) + (gone && !mem_read(buf, gone + 4, 0x30)) +
+                  !mem_read(buf, (const void *)0x14, 4) + !mem_read(buf, (const void *)0xFFFFFFFC, 4);
+        good = mem_read(buf, (const void *)GAME_LEVEL_PTR, 4);
+        if (reserved) VirtualFree(reserved, 0, MEM_RELEASE);
+        if (forbidden) VirtualFree(forbidden, 0, MEM_RELEASE);
+        g_test_guard = 2;
+        log_printf("scene: guarded read self-test: %d of 5 unreadable addresses refused, a readable one %s; faults caught so far %ld", refused, good ? "read" : "REFUSED", mem_read_refused());
+    }
+    if (!load_rooms() || !g_survey) return;
+    n = g_rooms_n;
     telemetry_camera(cam, fwd);
     for (tried = 0; tried < n && budget > 0; tried++) {
-        DWORD r = g_survey_next, ambient;
-        const float *c;
+        DWORD r = g_survey_next, page_now = 0, first = 0;
         float dx, dz, within;
         g_survey_next = r + 1 < n ? r + 1 : 1;
-        if ((g_surveyed[r / 8] >> (r % 8)) & 1 || !pages[r] || !info[r] || !readable((const void *)info[r], 0x20)) continue;
-        c = (const float *)(info[r] + GAME_ROOM_SPHERE);
-        dx = c[0] - cam[0]; dz = c[2] - cam[2]; within = 300.0f + c[3];
+        if ((g_surveyed[r / 8] >> (r % 8)) & 1 || !g_rooms[r].page) continue;
+        dx = g_rooms[r].sphere[0] - cam[0]; dz = g_rooms[r].sphere[2] - cam[2]; within = 300.0f + g_rooms[r].sphere[3];
         if (dx * dx + dz * dz > within * within) continue;
         g_surveyed[r / 8] |= (BYTE)(1 << (r % 8));
-        for (k = 0; k < g_npages_now; k++) if (g_pages_now[k] == (void *)pages[r]) break;
+        for (k = 0; k < g_npages_now; k++) if (g_pages_now[k] == (void *)(ULONG_PTR)g_rooms[r].page) break;
         if (k < g_npages_now) continue; /* the game drew it itself in this frame */
-        if (!readable((const void *)pages[r], 0x20)) continue;
+        /* still the game's object for this room, and still there? */
+        if (!mem_read(&page_now, (const void *)(ULONG_PTR)(g_rooms_sig[1] + r * 4), 4) || page_now != g_rooms[r].page || !mem_read(&first, (const void *)(ULONG_PTR)page_now, 4)) continue;
         {
             DWORD was_ambient = *(DWORD *)GAME_ROOM_AMBIENT_NOW; BYTE was_detail = *(BYTE *)GAME_ROOM_DETAIL_NOW;
-            ambient = *(DWORD *)(info[r] + GAME_ROOM_AMBIENT);
-            *(DWORD *)GAME_ROOM_AMBIENT_NOW = ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = 0; /* as the game's loop sets them: 3 - detail */
-            ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)((void *)pages[r], 3, ambient);
+            *(DWORD *)GAME_ROOM_AMBIENT_NOW = g_rooms[r].ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = 0; /* as the game's loop sets them: 3 - detail */
+            ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)((void *)(ULONG_PTR)page_now, 3, g_rooms[r].ambient);
             *(DWORD *)GAME_ROOM_AMBIENT_NOW = was_ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = was_detail;
         }
         g_survey_count++;
@@ -285,27 +333,33 @@ static draw_rooms_fn real_draw_rooms;
 
 static void __thiscall my_draw_rooms(BYTE *level, void *view, DWORD mask, int *rooms, int count)
 {
-    BYTE **room_table = *(BYTE ***)(level + GAME_LEVEL_ROOMS);
+    /* The rooms' object lists are the game's; every step through them is read with mem_read. */
+    DWORD room_table = 0;
     int i;
+    if (!mem_read(&room_table, level + GAME_LEVEL_ROOMS, 4)) room_table = 0;
     for (i = 0; i < count && room_table; i++) {
-        BYTE *room = room_table[rooms[i * 2]];
-        void **obj, **first_standing;
+        DWORD room = 0, obj = 0, first_standing = 0;
         int guard = 0, standing = 0;
-        if (!room) continue;
+        if (rooms[i * 2] < 0 || rooms[i * 2] >= GAME_LEVEL_MAX_ROOMS || !mem_read(&room, (const void *)(ULONG_PTR)(room_table + (DWORD)rooms[i * 2] * 4), 4) || !room) continue;
         /* one list per room: the moving objects, then (from the second pointer on) the standing ones */
-        first_standing = *(void ***)(room + GAME_ROOM_STANDING_OBJECTS);
-        for (obj = *(void ***)(room + GAME_ROOM_OBJECTS); obj && guard < 20000; obj = (void **)obj[GAME_INSTANCE_NEXT / 4], guard++) {
+        if (!mem_read(&first_standing, (const void *)(ULONG_PTR)(room + GAME_ROOM_STANDING_OBJECTS), 4) || !mem_read(&obj, (const void *)(ULONG_PTR)(room + GAME_ROOM_OBJECTS), 4)) continue;
+        for (; obj && guard < 20000; guard++) {
+            DWORD vt = 0, next = 0;
+            if (!mem_read(&vt, (const void *)(ULONG_PTR)obj, 4) || !mem_read(&next, (const void *)(ULONG_PTR)(obj + GAME_INSTANCE_NEXT), 4)) break;
             if (obj == first_standing) standing = 1;
-            meet_class((void **)*obj, standing);
+            if (vt >= GAME_TEXT_END && vt < 0x00700000) meet_class((void **)(ULONG_PTR)vt, standing); /* a class table lies in the exe's data, behind its code */
+            obj = next;
         }
     }
     {
-        void ***weather = *(void ****)GAME_WEATHER_PARTICLES_PTR;
-        if (weather && !g_weather_vt) {
-            void *fn = (*weather)[1];
+        DWORD wobj = 0, wvt = 0, wfn = 0;
+        if (!g_weather_vt && mem_read(&wobj, (const void *)GAME_WEATHER_PARTICLES_PTR, 4) && wobj && mem_read(&wvt, (const void *)(ULONG_PTR)wobj, 4) &&
+            wvt >= GAME_TEXT_END && wvt < 0x00700000 && mem_read(&wfn, (const void *)(ULONG_PTR)(wvt + 4), 4)) {
+            void *fn = (void *)(ULONG_PTR)wfn;
+            void **weather_vt = (void **)(ULONG_PTR)wvt;
             if ((DWORD)(ULONG_PTR)fn >= GAME_TEXT_START && (DWORD)(ULONG_PTR)fn < GAME_TEXT_END) {
                 g_weather_cull = fn;
-                g_weather_vt = *weather;
+                g_weather_vt = weather_vt;
                 patch_vtable(g_weather_vt, 1, my_weather_cull);
                 log_printf("scene: weather particles: class %p, draw function %p", (void *)g_weather_vt, fn);
             }
@@ -335,6 +389,7 @@ static int all_as_expected(const DWORD *sites, const BYTE (*expects)[5], int n)
 static void init(void)
 {
     g_survey = cfg_int("scene", "Survey", 1);
+    g_test_guard = cfg_int("scene", "TestGuard", 0); /* test aid: try the guarded read on unreadable addresses, once */
     /* push ebp; mov ebp, esp; sub esp, 0x748 */
     static const BYTE prologue_expect[GAME_LEVEL_DRAW_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x48, 0x07, 0x00, 0x00 }; /* GAME_LEVEL_DRAW_FN */
 

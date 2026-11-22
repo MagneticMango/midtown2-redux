@@ -3,10 +3,11 @@
 A frame-capped gamescope window on the desktop, the owner's settings (maximum detail and
 densities, display and HUD scaling), no police. Each class is one game start."""
 import re
+import subprocess
 import threading
 import unittest
 
-from common import OWNER_INI, drive, fixlog, need_free_machine, run_dir
+from common import OWNER_INI, ROOT, drive, fixlog, need_free_machine, run_dir
 
 
 def result(line):
@@ -169,6 +170,55 @@ class SunShadows(unittest.TestCase):
         self.assertTrue(cost and max(cost) < 8.0, f"render cost per frame: {cost}")
         fps = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", self.log))
         self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
+
+
+class GameMemoryReads(unittest.TestCase):
+    """Research finding 49: three times the game ended ("FindHeap") because our code
+    followed a pointer of the game's into memory that could not be read: in the walk of
+    the game's texture list (a lower-detail pointer of -1, memory freed since the last
+    check, a pointer that was none at 0x0900020A). All such reads now go through a copy
+    that fails instead of faulting. Here: the owner's scene (evening, rain), every
+    texture's name asked from the game in every frame instead of once, the maps stepped
+    through while driving, and the guarded read tried on addresses that cannot be read."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        tab = lambda: subprocess.run([str(ROOT / "scripts/ctl.sh"), "test-reads", "key", "Tab"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        presses = [threading.Timer(t, tab) for t in (80, 95, 110, 125, 140, 155)]   # counted from the game's start: small map, large map, none, and again
+        for p in presses:
+            p.start()
+        try:
+            cls.line = drive("test-reads", OWNER_INI + "[vkr]\nEnabled=1\nModern=1\nTestRename=1\n[scene]\nEnabled=1\nTestGuard=1\n", 2,
+                             enter_env={"MM2_TIME": "1", "MM2_WEATHER": "3"})
+        finally:
+            for p in presses:
+                p.cancel()
+        cls.log = fixlog("test-reads")
+
+    def test_unreadable_addresses_are_refused(self):
+        self.assertIn("guarded read self-test: 5 of 5 unreadable addresses refused, a readable one read", self.log)
+
+    def test_list_was_walked_all_the_time(self):
+        walks = [(int(a), int(b)) for a, b in re.findall(r"texture list walked (\d+) times, (\d+) objects read", self.log)]
+        self.assertTrue(walks, "no line about the texture list")
+        self.assertGreater(walks[-1][0], 3000, f"walked in few frames only: {walks[-1]}")
+        self.assertGreater(walks[-1][1], 100 * walks[-1][0], f"few objects per walk: {walks[-1]}")
+
+    def test_names_were_found(self):
+        named = [int(n) for n in re.findall(r"textures with the game's name (\d+)", self.log)]
+        self.assertTrue(named and max(named) > 300, f"textures named: {named}")
+        self.assertIn("vkr: water texture: ", self.log)
+
+    def test_rooms_out_of_sight_were_drawn(self):
+        self.assertRegex(self.log, r"scene: the city has \d+ rooms")
+        drawn = [int(n) for n in re.findall(r"(\d+) more drawn once out of sight", self.log)]
+        self.assertTrue(drawn and max(drawn) > 20, f"rooms drawn out of sight: {drawn}")
+
+    def test_no_fault_and_survives(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+", "a Vulkan call failed")
+        self.assertTrue(result(self.line)["survived"], self.line)
 
 
 if __name__ == "__main__":

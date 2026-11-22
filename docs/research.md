@@ -1159,6 +1159,47 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      city is loaded. Not looked at: the mall corner itself, London, and whether the
      blocks drawn out of sight ever show on screen (by design they cannot: they are
      outside the view).
+   - **Faults in our own reads of the game's memory: the class, not the cases**
+     (2026-11-22). Three times in two days the game ended with its "FindHeap"
+     message, each time with an EXCEPTION record inside `scene_texture_name`, the
+     walk of the game's texture list, and each time through a different hole: a
+     lower-detail pointer of -1 (a size check overflowed), memory freed since the
+     region had last been asked about, and at last a "pointer" of 0x0900020A for
+     which the system said "readable" and the read faulted (third play test, on
+     opening the map in the park by the Golden Gate Bridge; reproduced from the
+     record, not at the place). What they share: the field at +0x2C of the game's
+     texture object is not always a pointer, and asking the system whether an
+     address is readable does not make the read safe.
+     Now every read our code reaches through the game's own pointers goes through
+     `mem_read` (core): a copy loop under a handler that turns a fault inside the
+     loop into "failed". Used by the texture list walk, the room tables (copied
+     once per city, checked against five of the game's values each frame) and the
+     weather. A pointer is followed only when it lies where the list's own objects
+     were found.
+     Test `GameMemoryReads` (race level): the owner's scene (evening, rain), every
+     texture's name asked in every frame instead of once, the maps stepped through,
+     and the guarded read tried on five addresses that are unreadable by
+     construction. First run of the test, before the filter: 10,371 walks, 43
+     million objects read, 747,389 reads refused (about 72 per walk: each one a
+     fault that would have ended the game had it come up in play), no exception
+     record, game alive. With the filter: 10,409 walks, 0 refused, 558 textures
+     named, none unnamed. The test's own first version ended the game (it copied
+     48 bytes into a 4-byte variable): fixed before these numbers.
+     The same rule applied to the rest of our code (audit, 2026-11-22): the traffic
+     fix (the road a car points to), the telemetry thread (the game's heap
+     figures), the scene module's walk through each room's object list and the
+     weather object, and the test aid `warp` read through `mem_read` as well; no
+     `IsBadReadPtr`-style check is left in the source.
+     Checked: the whole test level (19 static, 8 smoke, 23 race tests) passed on
+     the build with the guarded texture walk and room tables. On the build with
+     the audit's changes: static passed; the drives are still owed (the first of
+     them, `FreeRoam`, failed its frame-rate check with 45.5 fps median while
+     another program of the owner's kept the GPU 72 to 98 % busy; the game's own
+     scene time rose from 0.7 to 27 ms per frame during that drive).
+     Limits: the handler covers the copy loop only. Calling the game's room draw
+     for a room out of sight (the survey) runs the game's code on the game's data;
+     the room's object is checked to be the one in the game's table and readable
+     before the call, not more.
    - Module `warp` (test aid): puts the player's car at given coordinates. The car's
      object (model + 0x1C) holds its position four times (+0x90, +0x1F8, +0xED8,
      +0xF74, found by search at run time, logged); all are replaced. Used for the

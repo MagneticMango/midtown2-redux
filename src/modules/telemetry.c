@@ -69,8 +69,10 @@ static void tick(void)
         if (f == INVALID_HANDLE_VALUE) return;
         {
             /* the game's heap: bytes used and total, straight from its allocator object */
-            DWORD *heap = *(DWORD **)GAME_HEAP_ALLOCATOR_PTR;
-            DWORD used = heap ? heap[3] : 0, total = heap ? heap[2] : 0;
+            DWORD heap = 0, fields[4] = { 0, 0, 0, 0 }; /* (another thread's object: read through mem_read) */
+            DWORD used, total;
+            if (mem_read(&heap, (const void *)GAME_HEAP_ALLOCATOR_PTR, 4) && heap) mem_read(fields, (const void *)(ULONG_PTR)heap, sizeof(fields));
+            used = fields[3]; total = fields[2];
             n = (DWORD)snprintf(line, sizeof(line), "%lu %ld %.2f %.2f %.2f %lu %lu %.3f %.3f %.3f %.3f\n",
                                 (unsigned long)GetTickCount(), g_frames,
                                 (double)g_cam[0], (double)g_cam[1], (double)g_cam[2],

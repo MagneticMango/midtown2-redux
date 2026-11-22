@@ -15,6 +15,8 @@ void log_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* ---- config: mm2fix.ini next to the game exe, [section] key=value ---- */
 int cfg_int(const char *section, const char *key, int fallback);
 const char *game_dir(void); /* with trailing backslash */
+int mem_read(void *dst, const void *src, size_t n); /* a copy out of the game's memory; 0 instead of a fault when it cannot be read */
+long mem_read_refused(void);                       /* how often that happened */
 
 /* ---- patching the game's memory ---- */
 BOOL patch_bytes(void *addr, const void *bytes, size_t len);
@@ -59,6 +61,7 @@ int scene_weather(void);
 const char *scene_texture_name(const void *surface, const void *source, unsigned long stamp);
 void scene_current(unsigned int *kind, unsigned int *object);
 void scene_pages_info(int *last_frame, int *ever);
+void scene_walk_info(long *walks, long *nodes, long *refused); /* the texture list: times walked, objects read, reads refused */
 int scene_survey_count(void);          /* blocks out of sight that module scene had drawn once */
 unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */

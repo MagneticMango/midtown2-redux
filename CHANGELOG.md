@@ -65,6 +65,13 @@ gamescope session. **Nothing has been run on Windows yet.**
   it has been given and lets them go on casting when the game stops drawing them
   (`[vkr] KeepCasters=0` turns that off). [49]
 
+### Fixes to our own code
+
+- **The game ending with "FindHeap" while the new renderer was on** (three times in play
+  tests): our code followed pointers of the game's into memory that could not be read.
+  Every such read now goes through a guarded copy that fails instead of faulting, and a
+  drive test exercises it in every frame. [49]
+
 ### Tooling
 
 - **Test suite in levels** (`scripts/test.sh`): static checks in seconds after every
