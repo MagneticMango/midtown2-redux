@@ -82,11 +82,15 @@ class OwnRenderer(unittest.TestCase):
     def setUpClass(cls):
         need_free_machine()
         switch = threading.Timer(110, lambda: (run_dir("test-vkr") / "game/mm2fix.modern").touch())   # counted from the game's start
+        # late in the drive: the camera on the bumper, where the game does not draw the player's car
+        bumper = threading.Timer(150, lambda: subprocess.run([str(ROOT / "scripts/ctl.sh"), "test-vkr", "key", "c"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         switch.start()
+        bumper.start()
         try:
             cls.line = drive("test-vkr", OWNER_INI + "[vkr]\nEnabled=1\nVerify=120\n[scene]\nEnabled=1\n", 2, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"})
         finally:
             switch.cancel()
+            bumper.cancel()
         cls.log = fixlog("test-vkr")
         cls.stats = re.findall(r"vkr: (\d+) frames, (\d+) draws per frame.*?skipped draws (\d+).*?state mismatches (\d+), draws in a state not reproduced (\d+)", cls.log)
 
@@ -123,6 +127,13 @@ class OwnRenderer(unittest.TestCase):
         self.assertTrue(lit, "no line about the night lights")
         self.assertGreater(max(n for n, _ in lit), 20, f"lamps known: {lit}")
         self.assertGreater(max(n for _, n in lit), 10, f"lamps lit: {lit}")
+
+    def test_headlights(self):
+        # research 50: beams of the cars in view, and of the player's own car when the game does not draw it
+        heads = [(int(a), int(b)) for a, b in re.findall(r"(\d+) of them headlights \(.*?beams of cars not drawn (\d+)\)", self.log)]
+        self.assertTrue(heads, "no line about headlights")
+        self.assertGreater(max(n for n, _ in heads), 0, f"headlights: {heads}")
+        self.assertGreater(max(n for _, n in heads), 0, f"no beam of a car that is not drawn (the bumper camera): {heads}")
 
     def test_draws_are_told_apart(self):
         self.assertIn("scene: the game's drawing is followed", self.log)

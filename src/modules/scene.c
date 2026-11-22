@@ -31,6 +31,7 @@
 #include "../core/game.h"
 #include "../vkr/vkr.h"
 #include <string.h>
+#include <math.h>
 
 static uint32_t g_kind;   /* a VKR_KIND_ value; 0 outside everything we wrap */
 static void *g_object;
@@ -261,12 +262,42 @@ static int class_slot(void **vt)
     return (int)i;
 }
 
+/* The cars of the player's class met so far (their models). Where each is now is read from
+ * the game (through mem_read) also while it is not drawn: the player's own car is not,
+ * seen from its bumper, and its headlights still light the road (module vkr). */
+#define MAX_KNOWN_CARS 8
+static void *g_car_models[MAX_KNOWN_CARS];
+void scene_forget_cars(void) { memset(g_car_models, 0, sizeof(g_car_models)); }
+int scene_car_placements(float (*out)[12], int max)
+{
+    int i, n = 0;
+    for (i = 0; i < MAX_KNOWN_CARS && n < max; i++) {
+        BYTE *car = NULL;
+        float p[12];
+        int k, ok = 1;
+        if (!g_car_models[i]) continue;
+        if (!mem_read(&car, (BYTE *)g_car_models[i] + GAME_CARMODEL_CAR, 4) || !car || !mem_read(p, car + GAME_CAR_PLACEMENT, sizeof(p))) { g_car_models[i] = NULL; continue; }
+        for (k = 0; k < 3; k++) { /* a placement: three axes of length one, a position within the world */
+            float l = p[k * 3] * p[k * 3] + p[k * 3 + 1] * p[k * 3 + 1] + p[k * 3 + 2] * p[k * 3 + 2];
+            if (!(l > 0.96f && l < 1.04f) || !(fabsf(p[9 + k]) < 20000.0f)) ok = 0;
+        }
+        if (!ok) { g_car_models[i] = NULL; continue; } /* no longer a car: forgotten */
+        memcpy(out[n++], p, sizeof(p));
+    }
+    return n;
+}
+
 static void __thiscall my_draw(void **self, int detail)
 {
     int c = class_slot((void **)*self);
     int detailed = g_classes[c].draw == (void *)GAME_DRAW_PLAYER_CAR_FN, prev_detailed = g_detailed_car;
     ENTER(g_classes[c].kind, self);
-    if (detailed) warp_player_car(self);
+    if (detailed) {
+        int k, free_at = -1;
+        for (k = 0; k < MAX_KNOWN_CARS && g_car_models[k] != (void *)self; k++) if (!g_car_models[k] && free_at < 0) free_at = k;
+        if (k == MAX_KNOWN_CARS && free_at >= 0) g_car_models[free_at] = self;
+        warp_player_car(self);
+    }
     g_detailed_car = detailed;
     ((draw_fn)g_classes[c].draw)(self, detail);
     g_detailed_car = prev_detailed;

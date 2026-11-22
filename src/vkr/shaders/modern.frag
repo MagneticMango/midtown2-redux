@@ -28,11 +28,12 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 vp;
     vec4 local;        // x = number of lights at places for this view, y = their strength
 } fr;
-layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps
+layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
     vec4 pos[64];      // w = how far it reaches
     vec4 col[64];      // linear light; w = the distance at which it is down to half
     vec4 dir[64];      // the way it shines; w = cosine of half the opening angle, -1 = all round
+    vec4 ext[64];      // x = how much a surface met at a flat angle still takes (headlights on the road)
 } lc;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
@@ -279,12 +280,18 @@ void main()
             vec3 l = to * inversesqrt(max(d2, 1e-4));
             float facing = dot(n, l);
             facing = card ? abs(facing) : max(facing, 0.0);
+            facing = mix(facing, sqrt(facing), lc.ext[i].x); // rough ground throws a low lamp's light back
             float edge = 1.0 - d2 / r2; // fades to nothing at its reach
             float fall = edge * edge / (1.0 + d2 / (lc.col[i].w * lc.col[i].w));
             float cone = lc.dir[i].w > -1.0 ? smoothstep(lc.dir[i].w, mix(lc.dir[i].w, 1.0, 0.4), dot(-l, lc.dir[i].xyz)) : 1.0;
             sum += lc.col[i].rgb * (facing * fall * cone);
         }
-        lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * fr.local.y * clamp(vfog, 0.0, 1.0);
+        // Several lights on one spot, or one very near, must not add up to white (seen: a
+        // palm's trunk in front of a car, the road between several cars): the sum levels off.
+        sum *= fr.local.y;
+        float much = dot(sum, vec3(0.3, 0.5, 0.2));
+        sum /= 1.0 + much / 12.0;
+        lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * clamp(vfog, 0.0, 1.0);
     }
     mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);

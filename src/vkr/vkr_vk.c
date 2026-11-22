@@ -60,7 +60,7 @@ typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; } texture; /* mem is null when the image lives in a shared block */
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
-typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
+typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
 #define UBO_STRIDE 512u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
 #define LOCAL_OFFSET (UBO_STRIDE * (VKR_MAX_PASSES + VKR_MAX_LIGHTSETS + 6))
 static int g_local_drawn;
@@ -1263,6 +1263,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             memcpy(lo->pos[i], l->pos, 12); lo->pos[i][3] = l->range > 0.01f ? l->range : 0.01f;
             memcpy(lo->col[i], l->color, 12); lo->col[i][3] = l->size > 0.01f ? l->size : 0.01f;
             memcpy(lo->dir[i], l->dir, 12); lo->dir[i][3] = l->cone;
+            lo->ext[i][0] = l->soft; lo->ext[i][1] = lo->ext[i][2] = lo->ext[i][3] = 0.0f;
         }
     }
     g_local_drawn = (int)nlocal;

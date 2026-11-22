@@ -1237,9 +1237,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       shows lit pavements and a warm road with the night kept. `[vkr] LightStrength`
       in percent, `[vkr] Lights=0`, F2 or `scripts/ctl.sh <run> lights` turns them off.
     - Cost: none measurable (2.7 to 3.0 ms per frame with and without at 1280x960).
-    - Not done yet: headlights (direction from the car's body, drawn under the same
-      object number for 36 of 52 headlight glows; the player's own from the car's
-      placement), signals and tail lights as small coloured lights, lamps of blocks
+    - **Headlights** (same day). One beam per car, from between its two lamp glows,
+      across the line that joins them, away from the car's middle (the mean of where
+      its parts are drawn; taking the first part drawn gave a beam off to the side: it
+      was a wheel). The 16 nearest cars within 160 m. Cars drawn far away come without
+      a body of the same object number (14 to 19 of 24 to 35 cars with headlight
+      glows): no beam, too far to matter.
+    - Seen from the bumper the game does not draw the player's car, so there are no
+      glows: the picture showed a dark road in front of the car. The cars of the
+      player's class are therefore remembered (their models, by module scene) and
+      where each is now is read from the game through `mem_read` (model + 0x1C, the
+      placement at + 0x1D4; checked to be three axes of length one, else forgotten);
+      one that is not drawn gets its beam from there, while it is night (headlight
+      glows seen since the race was loaded). Picture: the beam on the road from the
+      bumper camera. Forgotten with the lamps when a race is loaded.
+    - A beam meets the road at a very flat angle, where plain diffuse lighting gives
+      next to nothing; rough ground throws light back, so for beams the square root of
+      the angle's cosine is used (`soft` in `vkr_local_light`). By eye.
+    - Brightness of the beams, by the owner's eye while watching the test runs
+      (2026-11-22): the first value was blinding where several cars' beams met and
+      turned a palm's trunk in front of the car white; about half of it was too
+      little; the value in between was called right for a dipped beam. Besides, the
+      light of all lamps on one spot now levels off instead of adding up without
+      limit (shader: sum / (1 + brightness / 12)).
+    - Limits: a traffic car behind the camera has no beam (the game does not draw it
+      and we do not look it up); beams and lamps go through walls within their reach;
+      near a wall that fills the picture the cost rose to 5.0 to 5.2 ms per frame in
+      one run (every pixel within reach of many lights).
+    - Not done yet: signals and tail lights as small coloured lights, lamps of blocks
       never seen.
 
 ### Reported, not yet reproduced
