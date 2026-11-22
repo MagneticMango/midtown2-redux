@@ -57,8 +57,10 @@ gamescope session. **Nothing has been run on Windows yet.**
   the game's traffic update read through a null pointer and the game ended. The lane is
   now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
   the long-standing crash is not known. [56]
-- **See-through glass on buildings mirrors the sky** in the modern mode (the game's
-  `s_glass` panes, e.g. the parking garage in San Francisco). [54]
+- **See-through glass on buildings** is plain glass in the modern mode, softly mirroring
+  its surroundings, in place of the game's blue streaked sheet (the parking garage and
+  the white tower's lobby in San Francisco). Windows lean slightly differently from one
+  to the next and catch the sun. [54, 57]
 - **Windows mirror their surroundings** in the renderer's modern mode, from a map per
   texture that marks the glass. The maps are made from your own game files at the first
   start (under a second) and kept in `mm2fix-cache`. `[vkr] Detail=0` turns it off,

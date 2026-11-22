@@ -295,8 +295,27 @@ void main()
         vec3 gview = normalize(vworld - fr.cam.xyz);
         if (dot(gn, gview) > 0.0) gn = -gn;
         float gfacing = clamp(dot(-gview, gn), 0.0, 1.0);
-        float gamount = (0.10 + 0.75 * pow(1.0 - gfacing, 4.0)) * min(fr.misc.y, 1.0);
-        mirrored += env(reflect(gview, gn)) * gamount * clamp(vfog, 0.0, 1.0);
+        // The game's picture for these panes is a blue sheet with painted streaks. Plain
+        // glass instead: a faint grey-green tint that lets nearly everything through,
+        // lit as the game lit the sheet (its light without its picture).
+        if ((flags & 2) != 0) {
+            vec4 sheet = texture(tex, vuv);
+            vec3 light = c.rgb / max(sheet.rgb, vec3(0.04));
+            c.rgb = min(light, vec3(1.5)) * vec3(0.26, 0.31, 0.32);
+            c.a = 0.10;
+            own = vec3(0.26, 0.31, 0.32);
+        }
+        float gamount = (0.08 + 0.45 * pow(1.0 - gfacing, 4.0)) * min(fr.misc.y, 1.0);
+        // The probe is taken at the camera, not at the pane: what it shows in a given
+        // direction is only roughly what the pane would mirror. Sharp, that reads as a
+        // wrong picture sliding over the glass; so a wide cone: the light and colour of
+        // that side of the surroundings.
+        vec3 gr = reflect(gview, gn);
+        vec3 gside = normalize(cross(gr, abs(gr.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), gover = cross(gr, gside);
+        vec3 gseen = env(gr) * 0.2;
+        for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; gseen += env(normalize(gr + (gside * cos(a) + gover * sin(a)) * (i % 2 == 0 ? 0.22 : 0.11))) * 0.1; }
+        if (fr.sun.w > 0.0) gseen += vec3(1.0, 0.93, 0.8) * 5.0 * pow(max(dot(gr, -fr.sun.xyz), 0.0), 300.0) * sun; // the sun itself in the pane
+        mirrored += gseen * gamount * clamp(vfog, 0.0, 1.0);
         c.a = mix(c.a, 1.0, 0.7 * gamount);
         c.rgb *= 1.0 - 0.5 * gamount;
     }
@@ -324,9 +343,22 @@ void main()
             }
             if (mp.a > 0.01 && fr.misc.y > 0.0) { // glass
                 // (a pane is flat: the wall's own direction, not the map's relief, which is noise at this size)
-                float facing = clamp(dot(-view, n0), 0.0, 1.0);
-                float amount = (0.07 + 0.6 * pow(1.0 - facing, 4.0)) * smoothstep(0.25, 0.75, mp.a) * min(fr.local.w, 1.0) * min(fr.misc.y, 1.0);
-                vec3 r = reflect(view, n0);
+                // No two panes sit quite alike in their frames, and old glass is not quite
+                // flat: each repeat of the texture gets a small lean of its own, and a slow
+                // wave runs over the wall. Neighbouring windows then mirror slightly
+                // different parts of the sky, and the sun flashes in some and not in others.
+                vec2 cell = floor(vuv);
+                vec2 lean = (vec2(hash(cell), hash(cell + 17.3)) - 0.5) * 0.07
+                          + (vec2(patches(vec2(vworld.x + vworld.z, vworld.y) * 0.6), patches(vec2(vworld.y + 31.0, vworld.x - vworld.z) * 0.6)) - 0.5) * 0.04;
+                vec3 pane = normalize(n0 + (tu * lean.x + tv * lean.y) * scale);
+                float facing = clamp(dot(-view, pane), 0.0, 1.0);
+                float glassy = smoothstep(0.25, 0.75, mp.a) * min(fr.local.w, 1.0) * min(fr.misc.y, 1.0);
+                float amount = (0.10 + 0.6 * pow(1.0 - facing, 4.0)) * glassy;
+                vec3 r = reflect(view, pane);
+                if (fr.sun.w > 0.0) { // the sun in the pane: a small bright flash and a wider sheen round it
+                    float toward = max(dot(r, -fr.sun.xyz), 0.0);
+                    mirrored += vec3(1.0, 0.93, 0.8) * (6.0 * pow(toward, 400.0) + 0.35 * pow(toward, 30.0)) * glassy * sun * clamp(vfog, 0.0, 1.0);
+                }
                 vec3 side = normalize(cross(r, abs(r.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), over = cross(r, side);
                 vec3 seen = env(r) * 0.4; // old glass is not a perfect mirror: the mean over a small cone
                 for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708; seen += env(normalize(r + (side * cos(a) + over * sin(a)) * 0.06)) * 0.15; }
@@ -365,6 +397,7 @@ void main()
         float much = dot(sum, vec3(0.3, 0.5, 0.2));
         sum /= 1.0 + much / 12.0;
         lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * clamp(vfog, 0.0, 1.0);
+        if ((flags & 1024) != 0) lamps *= 0.15; // a see-through pane: a beam goes through it, little of it shows on the glass
     }
     mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);

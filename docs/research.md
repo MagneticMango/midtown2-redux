@@ -1518,6 +1518,29 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       car that was reused. Other code that walks a lane by its count is not guarded.
       Not run on Windows.
 
+57. **Glass, second pass** (modern mode; pictures taken under Wine 11 in gamescope,
+    2026-11-22: `work/report/detail/tower-glass-without-with.png`,
+    `windows-leaning-panes.png`; the owner's judgement is still out).
+    - Reported by the owner at the white tower's lobby (camera -627 22.6 -21.7): the
+      see-through glass "looks weird because of how the reflection is calculated".
+      Seen in the owner's screenshot: a sharp, streaked picture of sky and skyline in a
+      ground-floor pane, and a white patch where the headlights met the glass. Cause
+      of the first (read from the code, not isolated in a run): the probe of the
+      surroundings is taken at the camera, so for a pane some metres away it is the
+      wrong picture, and sharp it shows. Changes: a wide cone of the probe instead of
+      one direction; less mirror at flat angles (8 % head-on to 53 %); lamp light on
+      such a pane cut to 15 %; and, at the owner's request, the game's blue streaked
+      sheet replaced by plain glass (faint grey-green, 10 % opaque, lit as the game
+      lit the sheet).
+    - Windows from the maps (the owner asked for better reflections): every repeat of
+      a facade texture leans its panes by a small amount of its own and a slow wave
+      runs over the wall, so neighbouring windows mirror different parts of the sky;
+      the sun shows in panes that face it (a small flash and a wider sheen, not in
+      shadow); 10 % mirror head-on instead of 7 %.
+    - Not looked at: night, rain, a view with the sun in the panes. A warp into the
+      lobby itself ends on the plaza 45 m away (the game moves the car; not looked
+      into): the tower pictures are from -592 23 -12 facing 77 degrees.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
