@@ -1605,6 +1605,19 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       over the game's blur. Pavement was not looked at separately. Night, rain and
       motion were not looked at. Frame cost not separated (3.0 and 3.5 ms at the two
       places, in line with before).
+    - Second version, same day. The owner on the first: "still way not detailed
+      enough". Now the game's picture only gives the colour and the surface is made
+      up: asphalt as stones of two sizes in tar with cracks, concrete with sand
+      grain, pores and hairline cracks, grass as blades standing at four heights
+      (seen at an angle the higher slide over the lower, earth shows between). The
+      made-up surface has a height; the sun and lamps light its slopes. A first
+      tuning with patches of half a metre and more was "too spotty" (the owner,
+      watching the run): those sizes are now faint and the stones even.
+    - Road paint, asked for by the owner ("pop more, like they would in real life"):
+      the soft ramp at a line's edge in the game's picture is made steep, the paint
+      brightened to a fresh white or yellow, chipped, raised a little, and it throws
+      back 2.3 times the lamp light (glass beads) at night. Seen by day: lines
+      whiter with a cleaner edge. Night not looked at.
     - `[vkr] GroundDetail` (percent, 0 = none), `scripts/ctl.sh <run> ground`.
 
 ### Reported, not yet reproduced

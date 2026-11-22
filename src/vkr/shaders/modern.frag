@@ -76,6 +76,20 @@ float patches(vec2 p)
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+// Distance to the nearest of points scattered one per unit square: stones, pores.
+float cell(vec2 p)
+{
+    vec2 i = floor(p), f = fract(p);
+    float d = 4.0;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            vec2 r = g + vec2(hash(i + g), hash(i + g + 19.7)) - f;
+            d = min(d, dot(r, r));
+        }
+    return sqrt(d);
+}
+
 // Rain on standing water: the rings each drop sends out. Returns the slope they give the
 // surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
 // a time per cell; a ring widens, flattens and is gone before it would leave its cell.
@@ -192,32 +206,112 @@ void main()
     }
     if ((flags & 2) != 0) { vec4 texel = textureGrad(tex, uv, uvdx, uvdy); c *= texel; own *= texel.rgb; }
     c.rgb *= 1.0 - 0.18 * sunk; own *= 1.0 - 0.18 * sunk; // a recess takes a little less of the sky's light
-    // Grain on the ground. The game's road, pavement and grass pictures cover metres with
-    // a few dozen pixels: close to the camera they are a blur. What the surface is, is
-    // read from the picture's colour at the place (one picture often holds road, kerb,
-    // pavement and a grass strip); the grain itself is made up here from the place in the
-    // world, in several sizes, each fading out where it would be finer than the screen's
-    // pixels. It changes the brightness only a little: the game's picture stays the base.
+    // Detail on the ground. The game's road, pavement and grass pictures cover metres with
+    // a few dozen pixels: close to the camera they are a blur. Here that blur only gives
+    // the colour; the surface itself is made up from the place in the world: stones,
+    // cracks and tar in asphalt, pores and stains in concrete, blades of grass standing
+    // at several heights. What the surface is, is read from the picture's colour at the
+    // place (one picture often holds road, kerb, pavement and a grass strip). Every size
+    // of detail fades out where it would be finer than the screen's pixels. The made-up
+    // surface has a height, and the sun lights its slopes.
+    vec3 ground_n = vec3(0.0);
+    float ground_paint = 0.0; // road paint at this place, 0..1
     if (fr.relief.y > 0.0 && (flags & 2048) != 0 && (flags & 2) != 0) {
         vec2 gp = vworld.xz;
         float px = max(length(fwidth(vworld)), 1e-4); // metres across one screen pixel here
-        #define GRAIN(f, o) ((patches(gp * (f) + (o)) - 0.5) * clamp(1.0 - px * (f) * 1.3, 0.0, 1.0))
+        #define FADE(f) clamp(1.0 - px * (f) * 1.2, 0.0, 1.0)
+        #define GRAIN(f, o) ((patches(gp * (f) + (o)) - 0.5) * FADE(f))
         float glum = dot(own, vec3(0.299, 0.587, 0.114));
         float green = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
         float paint = max(smoothstep(0.62, 0.8, glum), smoothstep(0.18, 0.3, own.r - own.b)) * (1.0 - green); // lane lines, kerb paint
         float paved = smoothstep(0.36, 0.5, glum); // light: concrete slabs; dark: asphalt
-        float asphalt = 0.34 * GRAIN(61.0, 3.1) + 0.24 * GRAIN(19.0, 17.7) + 0.16 * GRAIN(4.7, 5.3) + 0.14 * GRAIN(0.83, 41.0)
-                      + 0.5 * smoothstep(0.78, 0.95, patches(gp * 97.0 + 11.0)) * clamp(1.0 - px * 97.0 * 1.3, 0.0, 1.0); // the stones in it
-        float slabs = 0.16 * GRAIN(73.0, 9.4) + 0.12 * GRAIN(23.0, 2.2) + 0.12 * GRAIN(2.9, 13.0) + 0.08 * GRAIN(0.6, 29.0);
-        // grass: blades are long and thin, lying two ways; tufts; lighter and darker patches
-        vec2 b1 = vec2(gp.x * 43.0 + patches(gp * 2.7) * 5.0, gp.y * 8.0), b2 = vec2(gp.y * 37.0 - gp.x * 9.0 + patches(gp * 3.3 + 8.0) * 5.0, gp.x * 7.0 + gp.y * 4.0);
-        float fine = clamp(1.0 - px * 43.0 * 1.3, 0.0, 1.0);
-        float lawn = 0.5 * (patches(b1) - 0.5) * fine + 0.42 * (patches(b2 + 3.0) - 0.5) * fine + 0.3 * GRAIN(6.1, 1.0) + 0.3 * GRAIN(1.7, 23.0) + 0.22 * GRAIN(0.37, 7.0);
-        float grain = mix(mix(asphalt, slabs, paved) * (1.0 - 0.75 * paint), lawn, green);
-        vec3 tint = mix(vec3(1.0), mix(vec3(0.86, 1.0, 0.72), vec3(1.12, 1.04, 0.78), patches(gp * 0.45 + 3.0)), green * clamp(1.0 - px * 2.0, 0.0, 1.0) * 0.6);
-        vec3 factor = tint * (1.0 + fr.relief.y * grain);
-        c.rgb *= factor; own *= factor;
+        float height = 0.0; // millimetres, for the light on it
+        vec3 made = own;
+        if (green < 0.999) {
+            // asphalt: stones of two sizes bedded in tar, worn patches, cracks
+            float s1 = cell(gp * 105.0), s2 = cell(gp * 41.0 + 7.0);
+            float f1 = FADE(105.0), f2 = FADE(41.0);
+            float stones = (0.42 - s1) * f1 * 1.5 + (0.45 - s2) * f2 * 1.1 + (patches(gp * 230.0) - 0.5) * FADE(230.0) * 0.5;
+            float worn = GRAIN(9.0, 5.3) * 0.10 + GRAIN(2.1, 41.0) * 0.08 + GRAIN(0.47, 13.0) * 0.10; // (larger patches read as spots: kept faint)
+            float crack = (1.0 - smoothstep(0.0, 0.010 + px * 0.5, abs(patches(gp * 0.9 + 5.0) + 0.25 * patches(gp * 4.3) - 0.625)))
+                        * smoothstep(0.45, 0.7, patches(gp * 0.19 + 9.0)) * FADE(6.0);
+            float tar = smoothstep(0.62, 0.75, patches(gp * 0.33 + 31.0)) * 0.06; // darker mended patches
+            float a_shade = (1.0 + stones + worn) * (1.0 - 0.65 * crack) * (1.0 - tar);
+            float a_height = (0.45 - s1) * f1 * 2.2 + (0.45 - s2) * f2 * 2.6 - crack * 4.0;
+            // concrete: fine sand grain, pores, stains
+            float p1 = cell(gp * 64.0 + 3.0);
+            float pores = smoothstep(0.16, 0.06, p1) * step(0.55, patches(gp * 17.0 + 2.0)) * FADE(64.0);
+            float sand = (patches(gp * 150.0) - 0.5) * FADE(150.0) * 0.5 + GRAIN(47.0, 9.4) * 0.4;
+            float stains = GRAIN(3.3, 13.0) * 0.10 + GRAIN(0.7, 29.0) * 0.12;
+            float hair = (1.0 - smoothstep(0.0, 0.008 + px * 0.5, abs(patches(gp * 1.7 + 11.0) - 0.5))) * smoothstep(0.55, 0.75, patches(gp * 0.4 + 2.0)) * FADE(8.0);
+            float c_shade = (1.0 + sand + stains) * (1.0 - 0.6 * pores) * (1.0 - 0.45 * hair);
+            float c_height = sand * 1.2 - pores * 3.0 - hair * 2.5;
+            float keep = 1.0 - 0.8 * paint; // paint lies smooth over it
+            made = own * mix(1.0, mix(a_shade, c_shade, paved), keep);
+            height = mix(a_height, c_height, paved) * keep;
+            // Road paint. In the game's picture a line is a few soft pixels wide: its edge
+            // is a ramp from asphalt grey to white. Real paint has a clean edge, is the
+            // brightest thing on the road, lies a little proud of it and wears off in
+            // chips. The ramp is made steep, the paint brightened, chipped and raised.
+            if (paved < 0.999 || paint > 0.0) {
+                bool yellow = own.r - own.b > 0.16;
+                float ramp = yellow ? clamp((own.r - own.b - 0.10) / 0.30, 0.0, 1.0) : clamp((glum - 0.34) / 0.42, 0.0, 1.0);
+                float edge = smoothstep(0.38, 0.62, ramp);
+                float chips = smoothstep(0.62, 0.78, patches(gp * 21.0 + 4.0)) * smoothstep(0.45, 0.7, patches(gp * 1.1 + 15.0)) * FADE(21.0)
+                            + smoothstep(0.10, 0.02, cell(gp * 55.0 + 9.0)) * 0.5 * FADE(55.0);
+                float on = edge * (1.0 - 0.75 * clamp(chips, 0.0, 1.0)) * (1.0 - paved * (1.0 - smoothstep(0.75, 0.9, glum)));
+                // where the ramp says "between", the picture's colour is a mix: pull it to one side
+                float before = mix(0.30, 0.80, ramp), after = mix(0.30, 0.80, edge);
+                made *= after / before;
+                vec3 fresh = yellow ? vec3(1.0, 0.78, 0.10) : vec3(0.96, 0.96, 0.93);
+                float lit = max(dot(c.rgb, vec3(0.299, 0.587, 0.114)) / max(glum, 0.05), 0.0); // the game's light here
+                made = mix(made, fresh * min(lit, 1.6) * (0.92 + 0.16 * patches(gp * 37.0)), on * 0.85);
+                height += on * 2.5;
+                ground_paint = on;
+            }
+        }
+        if (green > 0.001) {
+            // grass: blades standing at four heights; seen at an angle the higher ones slide
+            // over the lower, and the earth shows dark between them
+            vec3 gv = normalize(vworld - fr.cam.xyz);
+            vec2 slide = gv.xz / max(-gv.y, 0.22);
+            float fb = FADE(60.0);
+            vec3 tint = mix(vec3(0.82, 1.0, 0.66), vec3(1.16, 1.06, 0.72), patches(gp * 0.45 + 3.0)) * (0.85 + 0.3 * patches(gp * 1.9 + 7.0));
+            vec3 lawn = vec3(0.0);
+            float cover = 0.0, top = 0.0;
+            for (int k = 3; k >= 0; k--) {
+                float up = float(k + 1) * 0.25;
+                vec2 q = gp - slide * up * 0.06; // blades up to 6 cm
+                float bend = patches(q * 2.3 + float(k) * 5.0) * 6.0;
+                float b = max(patches(vec2(q.x * 67.0 + bend, q.y * 11.0 + float(k) * 3.0)), patches(vec2(q.y * 59.0 - q.x * 13.0 + bend, q.x * 9.0 + q.y * 5.0 + float(k) * 7.0)));
+                float m = smoothstep(0.50 + 0.22 * up, 0.58 + 0.22 * up, b) * (1.0 - cover);
+                lawn += own * tint * mix(0.7, 1.75, up) * m;
+                top = max(top, up * m);
+                cover += m;
+            }
+            lawn += own * vec3(0.5, 0.42, 0.3) * (1.0 - cover); // the earth between
+            lawn = mix(own * tint, lawn, fb);
+            made = mix(made, lawn, green);
+            height = mix(height, top * 30.0 * fb, green);
+        }
+        made = mix(own, made, min(fr.relief.y, 1.5));
+        // the light on the made-up surface: its slope from how the height changes across the screen
+        vec2 ax = dFdx(gp), ay = dFdy(gp);
+        float hx = dFdx(height), hy = dFdy(height), gdet = ax.x * ay.y - ax.y * ay.x;
+        if (abs(gdet) > 1e-12) {
+            vec2 slope = vec2(hx * ay.y - hy * ax.y, -hx * ay.x + hy * ax.x) / gdet * 0.001 * min(fr.relief.y, 1.5);
+            slope = clamp(slope, vec2(-1.5), vec2(1.5));
+            ground_n = normalize(vec3(-slope.x, 1.0, -slope.y));
+            if (fr.sun.w > 0.0) {
+                vec3 toward = -fr.sun.xyz;
+                float flatlit = max(toward.y, 0.2);
+                made *= mix(1.0, clamp(max(dot(ground_n, toward), 0.0) / flatlit, 0.35, 1.8), 0.75 * sun);
+            }
+        }
+        vec3 factor = made / max(own, vec3(0.004));
+        c.rgb *= factor; own = made;
         #undef GRAIN
+        #undef FADE
     }
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
     if (shadowed && !lit_here) {
@@ -443,6 +537,7 @@ void main()
         if (dot(n, fr.cam.xyz - vworld) < 0.0) n = -n;
         if (kind == 4 && dot(vnrm, vnrm) > 0.0) n = normalize(vnrm);
         if (dot(detail_n, detail_n) > 0.0) n = detail_n;
+        if (dot(ground_n, ground_n) > 0.0) n = ground_n; // a lamp over the road lights the stones' slopes
         bool card = (flags & 6) == 6 && (flags & 36) != 0; // a cut-out (a leaf): lit from either side
         vec3 sum = vec3(0.0);
         int count = int(fr.local.x);
@@ -466,6 +561,7 @@ void main()
         sum /= 1.0 + much / 12.0;
         lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * clamp(vfog, 0.0, 1.0);
         if ((flags & 1024) != 0) lamps *= 0.15; // a see-through pane: a beam goes through it, little of it shows on the glass
+        lamps *= 1.0 + 1.3 * ground_paint; // road paint has glass beads in it: it throws a headlight's light back
     }
     mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
     vec3 shown = mix(fr.fogcolor.rgb, c.rgb, vfog);
