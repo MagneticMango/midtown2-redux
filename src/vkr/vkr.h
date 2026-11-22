@@ -123,6 +123,7 @@ typedef struct {
      * VKR_KIND_VEHICLE) and on wet ground. */
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
+    float rain_rings;                  /* 0 = none, 1 = full: the rings of rain drops on puddles and water */
     int refl_show;                     /* test view: the reflections alone */
     uint32_t city;                     /* changes when another city is loaded: what was kept of the old one is dropped */
     int keep_casters;                  /* still draw into the shadow map what the game drew earlier and leaves out now */

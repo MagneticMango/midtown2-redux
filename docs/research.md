@@ -1319,6 +1319,21 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     (module display sees that). With the fix: 0 % key colour in every screenshot
     from launch through the loading of a race into the race.
 
+52. **Surface detail in the modern mode (step 8), first part: rain rings**
+    (reproduced under Wine 11 in gamescope, 2026-11-22; pictures in
+    `work/report/detail/`).
+    - In rain every drop sends out a ring on standing water. Made by the shaders, no
+      texture: drops fall in cells of three sizes, one at a time per cell, at a new
+      place in the cell's middle each time; a ring widens, flattens and is gone before
+      it would leave its cell. The function gives the slope of the surface.
+    - On puddles (reflection pass, where the scene's alpha says standing water and
+      the surface faces up) the slope tilts the surface the reflection is taken from:
+      the rings show in what the puddle mirrors, to 60 m. On the sea and other water
+      (the water shader) it is added to the waves' slope, weaker with distance: seen
+      as fine pitting near the quay rather than single rings.
+    - `[vkr] RainRings` in percent, 0 = none. Only while it rains.
+    - Not judged in motion yet: stills only.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

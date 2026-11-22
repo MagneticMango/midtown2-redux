@@ -307,6 +307,33 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 #undef HOOK
 }
 
+/* Diagnostic ([vkr] DumpTextures=1): every texture the renderer gets is also written to
+ * mm2fix-tex/<the game's name>-<number made of its pixels>.pam in the game folder (r, g, b,
+ * a; a format ImageMagick reads). For looking at what the surface-detail maps are to be
+ * made from. The files are game content: they stay under work/. */
+static int g_dump_textures;
+static void dump_texture(tex_entry *e, const uint8_t *rgba, DWORD w, DWORD h)
+{
+    const char *name = scene_texture_name(e->key, e->last_src, (unsigned long)g_frame_no);
+    char path[MAX_PATH], header[96];
+    uint32_t id = 2166136261u;
+    DWORD i, n = w * h * 4, done;
+    HANDLE f;
+    static int made, count;
+    if (!name || !*name) return;
+    for (i = 0; i < n; i++) id = (id ^ rgba[i]) * 16777619u;
+    if (!made) { made = 1; snprintf(path, sizeof(path), "%smm2fix-tex", game_dir()); CreateDirectoryA(path, NULL); }
+    snprintf(path, sizeof(path), "%smm2fix-tex\\%.60s-%08lx.pam", game_dir(), name, (unsigned long)id);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return;
+    f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    i = (DWORD)snprintf(header, sizeof(header), "P7\nWIDTH %lu\nHEIGHT %lu\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n", (unsigned long)w, (unsigned long)h);
+    WriteFile(f, header, i, &done, NULL);
+    WriteFile(f, rgba, n, &done, NULL);
+    CloseHandle(f);
+    if (++count % 200 == 1) log_printf("vkr: textures written to mm2fix-tex: %d so far", count);
+}
+
 /* The texture's top level as 8-bit r, g, b, a, handed to the renderer. */
 /* Pixels in a DirectDraw RGB format -> 8-bit r, g, b, a, handed to the renderer. */
 static void upload_pixels(tex_entry *e, const BYTE *pixels, DWORD pitch, DWORD w, DWORD h, const DDPIXELFORMAT *pf)
@@ -334,6 +361,7 @@ static void upload_pixels(tex_entry *e, const BYTE *pixels, DWORD pitch, DWORD w
                 }
             }
         }
+        if (g_dump_textures) dump_texture(e, rgba, w, h);
         e->texture = vkr_texture_set(e->texture, (int)w, (int)h, rgba);
         st_tex_uploads++;
         e->stale = e->texture == 0; /* failed: try again at the next use */
@@ -1230,6 +1258,7 @@ static int g_night; /* a lamp's or a headlight's glow has been drawn since the p
 static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
 static int g_small_lights = 1; /* [vkr] SmallLights: signals and tail lights */
+static float g_rain_rings = 1.0f; /* [vkr] RainRings: percent */
 #define MAX_HEAD_CARS 96
 #define MAX_HEADLIGHTS 16
 #define HEADLIGHT_REACH 160.0f /* cars farther from the camera than this get no beam */
@@ -1556,6 +1585,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters; f_frame.city = scene_level_stamp();
     f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
+    f_frame.rain_rings = g_rain_rings;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -1890,6 +1920,7 @@ static void init(void)
     g_light_strength = (float)cfg_int("vkr", "LightStrength", 100) / 100.0f; /* percent */
     g_head_strength = (float)cfg_int("vkr", "HeadlightStrength", 100) / 100.0f; /* percent */
     g_dusk_beams = (float)cfg_int("vkr", "DuskHeadlights", 35) / 100.0f;      /* percent of the night strength while the street lamps are not lit */
+    g_rain_rings = (float)cfg_int("vkr", "RainRings", 100) / 100.0f; /* in rain: drops' rings on puddles and water; 0 = none */
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
@@ -1897,6 +1928,7 @@ static void init(void)
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
+    g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */

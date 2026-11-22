@@ -53,6 +53,8 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
   turns it off): soft darkening where things meet, under cars, at the foot of walls,
   along kerbs, inside tree crowns. [48]
+- **Rain rings** on puddles and on water in the renderer's modern mode (`[vkr]
+  RainRings=0` turns them off). [52]
 - **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]
   Lights=0` or F2 turns them off, `LightStrength` sets how much): the game's lamp glows
   become lights on the road, pavements, walls and cars near them, and every car near by

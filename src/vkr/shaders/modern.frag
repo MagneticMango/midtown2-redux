@@ -26,7 +26,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 misc;         // x = how wet the ground is (rain), y = strength of reflections (0 = off, 2 = show them alone), z = time in seconds, w = 1: the sky map is there
     vec4 viewrot[3];
     vec4 vp;
-    vec4 local;        // x = number of lights at places for this view, y = their strength
+    vec4 local;        // x = number of lights at places for this view, y = their strength, z = rain rings on standing water (0 = none)
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
@@ -72,6 +72,28 @@ float patches(vec2 p)
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// Rain on standing water: the rings each drop sends out. Returns the slope they give the
+// surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
+// a time per cell; a ring widens, flattens and is gone before it would leave its cell.
+float rhash(vec2 p) { return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453); }
+vec2 rain_rings(vec2 p, float t)
+{
+    vec2 s = vec2(0.0);
+    for (int layer = 0; layer < 3; layer++) {
+        vec2 q = p * (1.3 + 0.55 * float(layer)) + float(layer) * 17.3;
+        vec2 cell = floor(q), f = q - cell;
+        float h = rhash(cell + float(layer) * 7.1);
+        float life = t * (0.75 + 0.5 * rhash(cell + 3.3)) + h * 9.0;
+        float age = fract(life);
+        // each new drop of a cell falls somewhere else in its middle
+        vec2 centre = 0.5 + 0.16 * (vec2(rhash(cell + floor(life) * 1.7), rhash(cell + floor(life) * 2.9 + 5.0)) - 0.5);
+        vec2 d = f - centre;
+        float r = length(d), w = (r - age * 0.4) * 30.0;
+        s += d / max(r, 1e-3) * sin(w) * exp(-w * w * 0.12) * (1.0 - age) * (1.0 - age);
+    }
+    return s;
 }
 
 // 0 within the sun shadows' reach, 1 beyond it.
@@ -171,6 +193,7 @@ void main()
                 slope += d * steep * keep * cos(ph) * (1.0 + 0.35 * sin(ph));
                 freq *= 1.62; steep *= 0.93; turn += 2.2;
             }
+            if (fr.local.z > 0.0) slope += rain_rings(vworld.xz, t) * 0.5 * fr.local.z / (1.0 + dist * 0.04); // rain on the water
             vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
             float facing = clamp(dot(-view, n), 0.0, 1.0);
             float amount = 0.02 + 0.98 * pow(1.0 - facing, 5.0);

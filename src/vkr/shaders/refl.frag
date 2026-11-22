@@ -17,6 +17,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 misc;         // x = how wet the ground is, y = strength of reflections (0 = off), w = 1: the sky map is there
     vec4 viewrot[3];   // the camera's turn: a direction seen from the camera -> in the world
     vec4 vp;           // where on the picture the road view is: x, y, width, height as fractions
+    vec4 local;        // z = rain rings on standing water (0 = none)
 } fr;
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
@@ -67,6 +68,28 @@ vec2 screen(vec3 q) { return onpicture(vec2(q.x * fr.proj.x, -q.y * fr.proj.y) /
 
 float edge(vec2 at) { vec2 uv = inview(at); return smoothstep(0.0, 0.08, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y))); }
 
+// Rain on standing water: the rings each drop sends out. Returns the slope they give the
+// surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
+// a time per cell; a ring widens, flattens and is gone before it would leave its cell.
+float rhash(vec2 p) { return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453); }
+vec2 rain_rings(vec2 p, float t)
+{
+    vec2 s = vec2(0.0);
+    for (int layer = 0; layer < 3; layer++) {
+        vec2 q = p * (1.3 + 0.55 * float(layer)) + float(layer) * 17.3;
+        vec2 cell = floor(q), f = q - cell;
+        float h = rhash(cell + float(layer) * 7.1);
+        float life = t * (0.75 + 0.5 * rhash(cell + 3.3)) + h * 9.0;
+        float age = fract(life);
+        // each new drop of a cell falls somewhere else in its middle
+        vec2 centre = 0.5 + 0.16 * (vec2(rhash(cell + floor(life) * 1.7), rhash(cell + floor(life) * 2.9 + 5.0)) - 0.5);
+        vec2 d = f - centre;
+        float r = length(d), w = (r - age * 0.4) * 30.0;
+        s += d / max(r, 1e-3) * sin(w) * exp(-w * w * 0.12) * (1.0 - age) * (1.0 - age);
+    }
+    return s;
+}
+
 void main()
 {
 #ifdef MSAA
@@ -86,6 +109,17 @@ void main()
     vec3 dy = abs(u.z - p.z) < abs(d.z - p.z) ? p - u : d - p;
     vec3 n = normalize(cross(dx, dy));
     if (dot(n, p) > 0.0) n = -n;
+    if (fr.local.z > 0.0 && mirror > 0.5 && p.z < 60.0) {
+        // Rain rings on a puddle: the surface tilts a little where a ring passes. Worked out
+        // in the world (where the pixel is: camera + turn * place seen from the camera).
+        vec3 w = fr.cam.xyz + vec3(dot(p, fr.viewrot[0].xyz), dot(p, fr.viewrot[1].xyz), dot(p, fr.viewrot[2].xyz));
+        vec3 up = vec3(fr.viewrot[0].y, fr.viewrot[1].y, fr.viewrot[2].y); // the world's up, seen from the camera
+        if (dot(n, up) > 0.9) {
+            vec2 s = rain_rings(w.xz, fr.misc.z) * 0.20 * fr.local.z * (1.0 - smoothstep(30.0, 60.0, p.z)) * smoothstep(0.5, 0.8, mirror);
+            vec3 ex = vec3(fr.viewrot[0].x, fr.viewrot[1].x, fr.viewrot[2].x), ez = vec3(fr.viewrot[0].z, fr.viewrot[1].z, fr.viewrot[2].z);
+            n = normalize(n - ex * s.x - ez * s.y);
+        }
+    }
     vec3 v = normalize(p), dir = reflect(v, n);
     // how much a smooth wet or lacquered surface mirrors: little head-on, much at a flat angle
     float facing = clamp(dot(-v, n), 0.0, 1.0);

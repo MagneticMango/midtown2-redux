@@ -1285,7 +1285,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 ubo.viewrot[k * 4] = p->view[k * 4]; ubo.viewrot[k * 4 + 1] = p->view[k * 4 + 1]; ubo.viewrot[k * 4 + 2] = p->view[k * 4 + 2]; ubo.viewrot[k * 4 + 3] = 0.0f;
             }
         }
-        ubo.local[0] = i == shadow_pass ? (float)nlocal : 0.0f; ubo.local[1] = f->local_strength; /* another view (the map): no lamps */
+        ubo.local[0] = i == shadow_pass ? (float)nlocal : 0.0f; ubo.local[1] = f->local_strength;
+        ubo.local[2] = i == shadow_pass && f->wetness > 0.0f ? f->rain_rings : 0.0f; /* another view (the map): no lamps */
         ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
         if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */
         ubo.misc[1] = i == shadow_pass && modern && g_refl_fb && f->reflections > 0.0f ? (f->refl_show == 2 ? 3.0f : f->refl_show ? 2.0f : f->reflections < 1.0f ? f->reflections : 1.0f) : 0.0f;
