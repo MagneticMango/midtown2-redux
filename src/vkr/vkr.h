@@ -124,6 +124,7 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     float rain_rings;                  /* 0 = none, 1 = full: the rings of rain drops on puddles and water */
+    float relief;                      /* metres: how far the windows the maps mark sit back in the wall (the picture is shifted by the angle of view); 0 = flat */
     float detail;                      /* 0 = none, 1 = full: what the textures' surface-detail maps add (glass mirrors, relief takes light) */
     int refl_show;                     /* test view: the reflections alone */
     uint32_t city;                     /* changes when another city is loaded: what was kept of the old one is dropped */

@@ -1566,6 +1566,25 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       lobby itself ends on the plaza 45 m away (the game moves the car; not looked
       into): the tower pictures are from -592 23 -12 facing 77 degrees.
 
+58. **Relief on walls from the maps: tried, not good enough, off by default**
+    (pictures under Wine 11 in gamescope, 2026-11-23:
+    `work/report/detail/relief-without-with.png`, Chinatown, from the pavement at
+    -776 42.8 -73.5 facing 80 degrees).
+    - What was built (`[vkr] Relief=<centimetres>`, `scripts/ctl.sh <run> relief`):
+      in the modern shader the ray of sight is followed below the wall's face, ten
+      steps, until it meets the surface the map's glass mask describes (glass sits
+      back by the given depth), and texture and map are read from there.
+    - Result at 20 cm: the recess reads as depth from across the street only faintly,
+      and from close by the window edges melt into wavy smears. Cause (read from the
+      picture and the data, not isolated further): the masks are 64 pixels across and
+      their outlines are neither straight nor sharp, so the step from wall to glass
+      is a soft, irregular slope a few centimetres wide, and the texels along it are
+      stretched over the recess's side.
+    - Decision: default 0. Worth another try once windows have straight outlines
+      (rectangles fitted to the masks) or the textures are replaced by larger ones
+      (step 9). Frame cost at that place: 4.06 ms with it, 4.10 ms in a second run
+      without: nothing measurable.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

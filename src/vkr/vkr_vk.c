@@ -58,7 +58,7 @@ VK_FUNCS(X)
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; uint32_t born; } texture; /* mem is null when the image lives in a shared block */
-typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4]; } frame_ubo;
+typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
 #define UBO_STRIDE 512u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
@@ -1325,6 +1325,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         }
         ubo.local[0] = i == shadow_pass ? (float)nlocal : 0.0f; ubo.local[1] = f->local_strength;
         ubo.local[2] = i == shadow_pass && f->wetness > 0.0f ? f->rain_rings : 0.0f;
+        ubo.relief[0] = i == shadow_pass && modern && f->detail > 0.0f ? f->relief : 0.0f;
         ubo.local[3] = i == shadow_pass && modern ? f->detail : 0.0f; /* another view (the map): no lamps */
         ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
         if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */

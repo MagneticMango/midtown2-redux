@@ -27,6 +27,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 viewrot[3];
     vec4 vp;
     vec4 local;        // x = number of lights at places for this view, y = their strength, z = rain rings on standing water (0 = none), w = surface detail (0 = none)
+    vec4 relief;       // x = metres the windows marked in the maps sit back in the wall (0 = flat)
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
@@ -150,7 +151,47 @@ void main()
     }
     // The surface's own colour without the game's lighting: what a lamp near by lights.
     vec3 own = (flags & 1) != 0 ? ((flags & 16) != 0 ? vcol.rgb : dr.diffuse.rgb) : ((flags & 2) != 0 ? vec3(1.0) : vcol.rgb);
-    if ((flags & 2) != 0) { vec4 texel = texture(tex, vuv); c *= texel; own *= texel.rgb; }
+    // Relief (walls and standing objects with a map): the glass the map marks sits back
+    // in the wall. Seen at an angle, what lies deeper shifts against the wall's face: the
+    // ray of sight is followed below the face until it meets the surface the map
+    // describes, and the picture is taken from there.
+    vec2 uv = vuv;
+    vec2 uvdx = dFdx(vuv), uvdy = dFdy(vuv);
+    float sunk = 0.0; // how deep the ray went, 0..1 of the full depth
+    if (fr.relief.x > 0.0 && fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & (64 | 1024)) == 0) {
+        vec3 rp1 = dFdx(vworld), rp2 = dFdy(vworld);
+        vec3 rn = normalize(cross(rp1, rp2));
+        vec3 rv = normalize(vworld - fr.cam.xyz);
+        if (dot(rn, rv) > 0.0) rn = -rn;
+        vec3 rc2 = cross(rp2, rn), rc1 = cross(rn, rp1);
+        float det = dot(rp1, rc2);
+        float into = max(-dot(rv, rn), 0.3); // (a flat angle would shift without end)
+        vec3 along = (rv - rn * dot(rv, rn)) / into; // sideways per metre of depth
+        if (abs(det) > 1e-12) {
+            // how the texture place changes per metre along that way, times the full depth
+            vec2 shift = vec2(dot(rc2 * uvdx.x + rc1 * uvdy.x, along), dot(rc2 * uvdx.y + rc1 * uvdy.y, along)) / det * fr.relief.x;
+            if (dot(shift, shift) > 1e-10) {
+                const int STEPS = 10;
+                float layer = 1.0 / float(STEPS), at = 0.0, last = 0.0;
+                float deep = smoothstep(0.2, 0.8, textureGrad(maps, uv, uvdx, uvdy).a), before = deep;
+                vec2 here = uv;
+                for (int i = 0; i < STEPS && at < deep; i++) {
+                    last = at; before = deep;
+                    at += layer; here += shift * layer;
+                    deep = smoothstep(0.2, 0.8, textureGrad(maps, here, uvdx, uvdy).a);
+                }
+                if (at > 0.0) { // between the last two steps: where the ray crossed the surface
+                    float a0 = before - last, a1 = at - deep;
+                    float back = a0 + a1 > 1e-5 ? clamp(a1 / (a0 + a1), 0.0, 1.0) : 0.0;
+                    here -= shift * layer * back;
+                    sunk = at - layer * back;
+                }
+                uv = here;
+            }
+        }
+    }
+    if ((flags & 2) != 0) { vec4 texel = textureGrad(tex, uv, uvdx, uvdy); c *= texel; own *= texel.rgb; }
+    c.rgb *= 1.0 - 0.18 * sunk; own *= 1.0 - 0.18 * sunk; // a recess takes a little less of the sky's light
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
     if (shadowed && !lit_here) {
         // What the game lit beforehand (the city's vertex colours), or lights without the
@@ -324,14 +365,14 @@ void main()
     // the surface turns away from flat, it takes more or less of the sun.
     vec3 detail_n = vec3(0.0); // the direction with the map's relief, where there is a map
     if (fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & 64) == 0 && !water) {
-        vec4 mp = texture(maps, vuv);
+        vec4 mp = textureGrad(maps, uv, uvdx, uvdy);
         vec2 tilt = (mp.rg - 128.0 / 255.0) * 2.0;
         if (mp.a > 0.01 || dot(tilt, tilt) > 0.0004) {
             vec3 n0 = normalize(cross(dFdx(vworld), dFdy(vworld)));
             if (dot(n0, fr.cam.xyz - vworld) < 0.0) n0 = -n0;
             // the texture's two directions in the world, from how position and texture place change across the screen
             vec3 p1 = dFdx(vworld), p2 = dFdy(vworld);
-            vec2 u1 = dFdx(vuv), u2 = dFdy(vuv);
+            vec2 u1 = uvdx, u2 = uvdy;
             vec3 c2 = cross(p2, n0), c1 = cross(n0, p1);
             vec3 tu = c2 * u1.x + c1 * u2.x, tv = c2 * u1.y + c1 * u2.y;
             float scale = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-12));
@@ -347,7 +388,7 @@ void main()
                 // flat: each repeat of the texture gets a small lean of its own, and a slow
                 // wave runs over the wall. Neighbouring windows then mirror slightly
                 // different parts of the sky, and the sun flashes in some and not in others.
-                vec2 cell = floor(vuv);
+                vec2 cell = floor(uv);
                 vec2 lean = (vec2(hash(cell), hash(cell + 17.3)) - 0.5) * 0.07
                           + (vec2(patches(vec2(vworld.x + vworld.z, vworld.y) * 0.6), patches(vec2(vworld.y + 31.0, vworld.x - vworld.z) * 0.6)) - 0.5) * 0.04;
                 vec3 pane = normalize(n0 + (tu * lean.x + tv * lean.y) * scale);

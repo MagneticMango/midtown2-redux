@@ -312,6 +312,7 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 /* ---- surface detail: a map per texture, made beforehand (tools/detailmaps.py) ----
  * mm2fix-maps/<the game's name>.pam in the game folder: r, g = which way the surface
  * faces, b = height, a = glass. Looked for when the texture gets its name. */
+static float g_relief = 0.0f;
 static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
 static long st_maps_loaded, st_maps_missing;
 static int g_make_maps = 1; /* [vkr] MakeMaps: make the maps from the game's own texture archive at the first start */
@@ -1676,6 +1677,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     f_frame.rain_rings = g_rain_rings;
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
+    f_frame.relief = g_relief;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -1923,6 +1925,8 @@ static void tick(void)
         }
         {
             char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.relief", game_dir());
+            if (DeleteFileA(file)) { static float kept = 0.2f; float t = g_relief; g_relief = kept; kept = t; log_printf("vkr: relief %s (modern mode only)", g_relief > 0.0f ? "on" : "off"); }
             snprintf(file, sizeof(file), "%smm2fix.detail", game_dir());
             if (DeleteFileA(file)) { g_detail = !g_detail; log_printf("vkr: surface detail %s (modern mode only)", g_detail ? "on" : "off"); }
         }
@@ -2020,6 +2024,7 @@ static void init(void)
     g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
     g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
     g_make_maps = cfg_int("vkr", "MakeMaps", 1);
+    g_relief = (float)cfg_int("vkr", "Relief", 0) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
