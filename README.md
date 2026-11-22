@@ -111,9 +111,47 @@ Next:
 2. **Music**, the remaining HUD items, 1440p and 4K.
 3. **Keep mapping the executable** (functions, classes, data) so each fix rests on
    understood code.
-4. **Stretch**: an alternate graphics mode next to the original look (better shadows,
-   real-time reflections, ambient occlusion), upgraded textures and models, a VR mode, a
-   native Linux build.
+4. **Stretch**: an alternate graphics mode next to the original look, upgraded textures and
+   models, a VR mode, a native Linux build. The graphics mode has its own plan:
+
+### The graphics mode, step by step
+
+Our own renderer (module `vkr`, Vulkan) draws the game's frames; its "modern" mode is
+switched with F6 and must look like the original wherever a step has not changed it on
+purpose. Evidence for each step is in `docs/research.md` under the finding named.
+
+| Step | What | State |
+|---|---|---|
+| 1 | The original look reproduced, every drawing state covered | done (41 to 44) |
+| 2 | The renderer knows what each draw belongs to (ground, car, lamp glow, ...) | done (45) |
+| 3 | Modern pipeline: linear light, floating-point picture, tone curve | done (46) |
+| 4 | Sun shadows, also from buildings out of sight | done (47, 49) |
+| 5 | Ambient occlusion | done (48) |
+| 6 | Reflections: wet roads, car paint from a probe of the surroundings, water | done (49) |
+| 7 | Night lights: street lamps, headlights and traffic lights light what is near them | next |
+| 8 | Surface detail: per-texture maps the game never had (see below) | planned |
+| 9 | Asset overrides: replacement textures and models next to the originals | planned |
+| 10 | Ray tracing, VR | later |
+
+**Step 8, surface detail.** The game's textures are flat pictures of 64 to 256 pixels.
+For realism the modern mode needs, per texture, what the picture is *of*:
+
+- a **normal map** (and, where it pays, a **height map** for parallax occlusion mapping or
+  displacement), so that window frames, bricks and kerbs catch light and reflections by
+  their shape;
+- a **material mask**: which pixels are glass, metal, paint, stone, so that the windows
+  of a building front mirror and the wall between them does not;
+- for water and wet ground, detail the shader makes itself: **rain drops and their
+  rings** on puddles and on the sea, finer ripples.
+
+Where the maps come from is the open question. Painting them by hand for some thousand
+textures is out. The idea to try: a small model trained on a few hand-labelled samples
+("this is a window, this is wall, the window sits 20 cm back"), run over all textures,
+with a page to look through the results and correct the worst, which become new samples.
+Two constraints from this project's rules: the maps are derived from the game's
+textures, so they cannot be shipped and have to be made on the player's machine from
+their own game files; and the originals stay untouched, the maps go in beside them like
+any other override (step 9 shares that mechanism).
 
 ## Repository layout
 

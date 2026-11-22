@@ -20,6 +20,14 @@ Play
 Settings are in mm2fix.ini next to the game, with a comment on each. What happened during
 a session is in mm2fix.log.
 
+Modern graphics (experimental)
+  The kit also holds mm2fix-modern.ini: the same settings with our own renderer switched
+  on (sun shadows, ambient occlusion, reflections on wet roads, cars and water) in a
+  borderless window with an enlarged HUD. To try it, copy it into the game folder under
+  the name mm2fix.ini. It needs a graphics card with Vulkan. F6 switches between the
+  modern and the original look, F10 between our renderer and the game's own.
+  Tested under Wine on Linux only; nothing of it has run on Windows yet.
+
 Remove
   Delete mm2fix.dll, mm2launch.exe, mm2fix.ini and mm2fix.log from the game folder.
 
