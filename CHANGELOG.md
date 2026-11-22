@@ -56,8 +56,9 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **See-through glass on buildings mirrors the sky** in the modern mode (the game's
   `s_glass` panes, e.g. the parking garage in San Francisco). [54]
 - **Windows mirror their surroundings** in the renderer's modern mode, from a map per
-  texture that marks the glass (made from the game's own night pictures by
-  `tools/detailmaps.py`; not part of the kit yet). `[vkr] Detail=0` turns it off. [53]
+  texture that marks the glass. The maps are made from your own game files at the first
+  start (under a second) and kept in `mm2fix-cache`. `[vkr] Detail=0` turns it off,
+  `MakeMaps=0` the making. [53, 55]
 - **Rain rings** on puddles and on water in the renderer's modern mode (`[vkr]
   RainRings=0` turns them off). [52]
 - **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]

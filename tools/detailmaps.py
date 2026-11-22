@@ -58,7 +58,7 @@ def kmeans(points, k, rounds=8):
     """Centres of k groups of colours (points: n x 3)."""
     if len(points) <= k:
         return points.copy()
-    order = np.argsort(points.sum(1))
+    order = np.argsort(points.sum(1), kind="stable")  # (the same order as src/mapgen/mapgen.c)
     centres = points[order[np.linspace(0, len(points) - 1, k).astype(int)]].copy()
     for _ in range(rounds):
         which = np.argmin(((points[:, None, :] - centres[None, :, :]) ** 2).sum(2), 1)

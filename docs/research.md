@@ -1407,6 +1407,36 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     Follows `[vkr] Reflections`. Seen at the garage: the panes mirror the sky. The
     tower was not visited: that it uses the same texture is a hypothesis.
 
+55. **The surface-detail maps are made on the player's machine** (reproduced under
+    Wine 11 in gamescope, 2026-11-22; `work/report/detail/windows-maps-made-by-the-dll.png`).
+    The maps are game-derived and cannot be shipped, so the DLL makes them:
+    `src/mapgen/mapgen.c` (plain C, no Windows or game types) reads `mm2tex.ar` with
+    our own archive reader and our own decompression, decodes each texture and its
+    night twin and applies the rules of finding 53 (no hand corrections, no
+    classifier). Module vkr runs it once before the renderer starts, when
+    `mm2fix-cache\maps` holds no complete set for this generator version and this
+    archive size; a map in `mm2fix-maps` (somebody's own) is used first and never
+    touched. `[vkr] MakeMaps=0` turns it off.
+    - Measured: first start 863 ms for 401 pairs (355 maps, 38 without glass, 8
+      skipped because day and night sizes differ); second start "kept". At the
+      boulevard 85 of 313 textures drawn with a map, the same as with the Python
+      maps.
+    - Checked against the Python tools (`tools/mapcheck.py`): our decompression gives
+      byte for byte what zlib gives for all 4364 entries; the same 355 textures get a
+      map; mean difference 0.001 of 255 for the host build and 0.000 for the maps the
+      32-bit DLL wrote in the game.
+    - The reader trusts nothing in the file. Static test `MapGenerator`: the host
+      build with the address and undefined-behaviour checkers runs through the real
+      archive and through six damaged copies (cut short, header only, empty, bytes
+      changed in the directory, in the names, in the data) without a fault.
+    - Limits: only textures in `mm2tex.ar` with the 8-bit and the true-colour kinds
+      (all that occur among the pairs). A player gets the rules alone: measured
+      against the owner's corrected masks (finding 53) they find 41 % of the glass,
+      and 31 of the 38 textures the owner marked as without glass still get a map.
+      The owner's corrections are not shipped: whether they may be (boxes are
+      coordinates; colour clicks are colour values taken from game pixels) is the
+      owner's decision. Not run on Windows.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

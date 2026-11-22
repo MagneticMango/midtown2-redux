@@ -129,7 +129,7 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 5 | Ambient occlusion | done (48) |
 | 6 | Reflections: wet roads, car paint from a probe of the surroundings, water | done (49) |
 | 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights |
-| 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53) done; relief, more textures next |
+| 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
 | 10 | Ray tracing, VR | later |
 

@@ -18,6 +18,7 @@
 #include "../core/mm2fix.h"
 #include "../core/game.h"
 #include "../vkr/vkr.h"
+#include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -313,7 +314,34 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
  * faces, b = height, a = glass. Looked for when the texture gets its name. */
 static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
 static long st_maps_loaded, st_maps_missing;
-static void maps_path(char *path, size_t n, const char *name) { snprintf(path, n, "%smm2fix-maps\\%.60s.pam", game_dir(), name); }
+static int g_make_maps = 1; /* [vkr] MakeMaps: make the maps from the game's own texture archive at the first start */
+/* Two places, in this order: mm2fix-maps (maps somebody made or corrected: never touched by
+ * us) and mm2fix-cache\maps (those we make ourselves, src/mapgen). 1 if the texture has one. */
+static int maps_path(char *path, size_t n, const char *name)
+{
+    snprintf(path, n, "%smm2fix-maps\\%.60s.pam", game_dir(), name);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) return 1;
+    snprintf(path, n, "%smm2fix-cache\\maps\\%.60s.pam", game_dir(), name);
+    return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+static void mapgen_say(const char *text) { log_printf("%s", text); }
+
+/* Once, before the renderer starts and so before any texture is asked for its map. */
+static void make_maps(void)
+{
+    char ar[MAX_PATH], dir[MAX_PATH];
+    mapgen_result r;
+    DWORD t0 = GetTickCount();
+    if (!g_detail || !g_make_maps) return;
+    snprintf(ar, sizeof(ar), "%smm2tex.ar", game_dir());
+    snprintf(dir, sizeof(dir), "%smm2fix-cache", game_dir());
+    CreateDirectoryA(dir, NULL);
+    snprintf(dir, sizeof(dir), "%smm2fix-cache\\maps", game_dir());
+    CreateDirectoryA(dir, NULL);
+    if (mapgen_fresh(ar, dir, '\\')) { log_printf("vkr: surface-detail maps: those made earlier are kept (mm2fix-cache\\maps)"); return; }
+    if (mapgen_run(ar, dir, '\\', mapgen_say, &r)) log_printf("vkr: surface-detail maps made from the game's textures in %lu ms", GetTickCount() - t0);
+}
 
 static uint32_t load_maps(const char *name)
 {
@@ -323,7 +351,7 @@ static uint32_t load_maps(const char *name)
     uint8_t *px;
     uint32_t t = 0;
     char *end;
-    maps_path(path, sizeof(path), name);
+    if (!maps_path(path, sizeof(path), name)) return 0;
     f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) return 0;
     if (ReadFile(f, head, sizeof(head) - 1, &got, NULL) && got > 20) {
@@ -455,8 +483,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : VKR_MAT_NONE;
             if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
                 char path[MAX_PATH];
-                maps_path(path, sizeof(path), name);
-                if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) {
+                if (maps_path(path, sizeof(path), name)) {
                     e->maps_state = 3;
                     if (e->texture) { vkr_texture_free(e->texture); e->texture = 0; } /* made again with its map */
                     e->stale = 1;
@@ -1185,6 +1212,7 @@ static int ensure_window(HWND parent, const RECT *client)
         SetWindowLongA(parent, GWL_STYLE, GetWindowLongA(parent, GWL_STYLE) | WS_CLIPCHILDREN);
         g_child = CreateWindowExA(WS_EX_NOACTIVATE, "mm2fix_vkr", "", WS_CHILD | WS_DISABLED, 0, 0, client->right, client->bottom, parent, NULL, inst, NULL);
         if (!g_child) { log_printf("vkr: could not create the output window (error %lu)", GetLastError()); return 0; }
+        make_maps();
         if (!vkr_start(inst, g_child, &g_options, log_adapter)) { DestroyWindow(g_child); g_child = NULL; return 0; }
         log_printf("vkr: output window %p over game window %p, %ldx%ld", (void *)g_child, (void *)parent, client->right, client->bottom);
     } else {
@@ -1986,6 +2014,7 @@ static void init(void)
     g_rain_rings = (float)cfg_int("vkr", "RainRings", 100) / 100.0f; /* in rain: drops' rings on puddles and water; 0 = none */
     g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
     g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
+    g_make_maps = cfg_int("vkr", "MakeMaps", 1);
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */

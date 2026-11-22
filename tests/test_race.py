@@ -2,6 +2,8 @@
 
 A frame-capped gamescope window on the desktop, the owner's settings (maximum detail and
 densities, display and HUD scaling), no police. Each class is one game start."""
+import os
+import shutil
 import re
 import subprocess
 import threading
@@ -86,11 +88,20 @@ class OwnRenderer(unittest.TestCase):
         bumper = threading.Timer(150, lambda: subprocess.run([str(ROOT / "scripts/ctl.sh"), "test-vkr", "key", "c"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         switch.start()
         bumper.start()
+        # the surface-detail maps as a player gets them: none of ours copied in, none kept from an earlier run,
+        # so the DLL makes them from the game's archive (research 55)
+        shutil.rmtree(run_dir("test-vkr") / "game/mm2fix-cache", ignore_errors=True)
+        before = os.environ.get("MM2_MAPS")
+        os.environ["MM2_MAPS"] = "off"
         try:
             cls.line = drive("test-vkr", OWNER_INI + "[vkr]\nEnabled=1\nVerify=120\n[scene]\nEnabled=1\n", 2, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"})
         finally:
             switch.cancel()
             bumper.cancel()
+            if before is None:
+                del os.environ["MM2_MAPS"]
+            else:
+                os.environ["MM2_MAPS"] = before
         cls.log = fixlog("test-vkr")
         cls.stats = re.findall(r"vkr: (\d+) frames, (\d+) draws per frame.*?skipped draws (\d+).*?state mismatches (\d+), draws in a state not reproduced (\d+)", cls.log)
 
@@ -138,9 +149,12 @@ class OwnRenderer(unittest.TestCase):
         self.assertTrue(small and max(small) > 0, f"signals and tail lights as lights: {small}")
 
     def test_surface_detail_maps(self):
-        # research 53: textures that have a map (made by tools/detailmaps.py into work/maps) are drawn with it
-        if not any((ROOT / "work/maps").glob("*.pam")):
-            self.skipTest("no maps in work/maps: run tools/detailmaps.py")
+        # research 53, 55: the DLL makes the maps from the game's archive, and textures that have one are drawn with it
+        made = re.search(r"mapgen: (\d+) textures with a night twin, (\d+) maps made, (\d+) without glass, (\d+) skipped", self.log)
+        self.assertTrue(made, "the DLL did not make the maps")
+        self.assertGreater(int(made[2]), 300)
+        self.assertLess(int(made[4]), 20)
+        self.assertEqual(len(list((run_dir("test-vkr") / "game/mm2fix-cache/maps").glob("*.pam"))), int(made[2]))
         with_map = [int(n) for n in re.findall(r"surface detail on: (\d+) textures drawn with a map", self.log)]
         self.assertTrue(with_map and max(with_map) > 20, f"textures drawn with a map: {with_map}")
 

@@ -3,6 +3,7 @@
 What it guards: the build, that every code patch still matches the bytes of the supported
 exe, that the module table, settings file, map and scripts hang together, and that no
 game file can slip into the repository."""
+import random
 import configparser
 import json
 import py_compile
@@ -130,7 +131,7 @@ class Modules(unittest.TestCase):
         for name in ("hitch", "warp"):   # test aids have no place in a player's settings file
             self.assertNotIn(name, ini.sections())
         self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: with it on the game crashes at race load")
-        for key in ("Guard", "TestOnRoad", "LogAll"):
+        for key in ("Guard", "TestOnRoad", "LogAll", "LaneGuard", "TestBreakLane"):
             self.assertFalse(ini.has_option("traffic", key), f"[traffic] {key} is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestRename"), "[vkr] TestRename is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestKeyAlways"), "[vkr] TestKeyAlways is a test switch")
@@ -204,7 +205,7 @@ class Repository(unittest.TestCase):
             self.skipTest("no work/mm2fix.ini")
         text = p.read_text()
         self.assertNotRegex(text, r"(?m)^\s*NoMusic\s*=\s*0", "left over from a music test: the game crashes at race load")
-        self.assertNotRegex(text, r"(?m)^\s*(Guard\s*=\s*0|TestOnRoad\s*=\s*1)", "left over from a traffic test")
+        self.assertNotRegex(text, r"(?m)^\s*(Guard\s*=\s*0|TestOnRoad\s*=\s*1|LaneGuard\s*=\s*0|TestBreakLane\s*=\s*1)", "left over from a traffic test")
         self.assertNotRegex(text, r"(?ms)^\[hitch\].*?^\s*Enabled\s*=\s*1", "left over from a stutter test")
         self.assertNotRegex(text, r"(?m)^\s*(TestRename|TestGuard|TestKeyAlways|DumpTextures)\s*=\s*1", "left over from the test of guarded reads")
 
@@ -225,6 +226,66 @@ class Tools(unittest.TestCase):
         self.assertIn(71, (d["roads"][308]["from"], d["roads"][308]["to"]))
         self.assertEqual((d["roads"][64]["flags_a"] & 1, len(d["roads"][64]["lanes_a"])), (1, 0))
 
+
+
+class MapGenerator(unittest.TestCase):
+    """src/mapgen/mapgen.c (the map generator the DLL carries) built for the host with the
+    address and undefined-behaviour checkers: it must get through the game's texture
+    archive, and through damaged copies of it, without a fault. tools/mapcheck.py compares
+    its results with the Python tools (run it after changing the generator)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = ROOT / "build/host"
+        cls.dir.mkdir(parents=True, exist_ok=True)
+        cls.tool = cls.dir / "mapgen"
+        r = subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DMAPGEN_HOST",
+                            "-o", str(cls.tool), str(ROOT / "src/mapgen/mapgen.c"), "-lm"], capture_output=True, text=True)
+        cls.build = r
+
+    def run_tool(self, archive, name):
+        out = self.dir / name
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir()
+        r = subprocess.run([str(self.tool), "maps", str(archive), str(out)], capture_output=True, text=True, timeout=120)
+        self.assertNotIn("Sanitizer", r.stderr, r.stderr[-2000:])
+        self.assertNotIn("runtime error", r.stderr, r.stderr[-2000:])
+        self.assertIn(r.returncode, (0, 3), r.stderr[-2000:])
+        return r, out
+
+    def test_builds_without_warnings(self):
+        self.assertEqual(self.build.returncode, 0, self.build.stderr[-3000:])
+        self.assertEqual(self.build.stderr.strip(), "")
+
+    def test_makes_the_maps(self):
+        need_game()
+        r, out = self.run_tool(GAME_EXE.parent / "mm2tex.ar", "maps")
+        m = re.search(r"mapgen: (\d+) textures with a night twin, (\d+) maps made, (\d+) without glass, (\d+) skipped", r.stdout)
+        self.assertTrue(m, r.stdout[-500:])
+        self.assertEqual((int(m[1]), int(m[2])), (401, 355))
+        self.assertEqual(len(list(out.glob("*.pam"))), 355)
+        self.assertEqual(list(out.glob("*.part")), [])
+        self.assertIn("fresh afterwards: 1", r.stdout)
+
+    def test_damaged_archives_do_no_harm(self):
+        need_game()
+        data = (GAME_EXE.parent / "mm2tex.ar").read_bytes()
+        rng = random.Random(7)
+        copies = {"cut-short": data[:len(data) // 3], "header-only": data[:2048 + 16], "empty": b""}
+        for k in range(3):   # bytes changed in the directory, in the names and in the data
+            b = bytearray(data[:len(data) // 2] if k == 2 else data)
+            for _ in range(4000):
+                at = rng.randrange(0 if k else 4, [200000, len(b), len(b)][k])
+                b[at] = rng.randrange(256)
+            copies[f"garbled-{k}"] = bytes(b)
+        for name, content in copies.items():
+            with self.subTest(name):
+                path = self.dir / f"{name}.ar"
+                path.write_bytes(content)
+                try:
+                    self.run_tool(path, "damaged")
+                finally:
+                    path.unlink()
 
 if __name__ == "__main__":
     unittest.main()

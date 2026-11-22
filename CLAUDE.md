@@ -55,6 +55,7 @@ Read both before starting work.
 | `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
 | `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
 | `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*`, `ao.frag`, `refl.frag` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
+| `src/mapgen/` | The surface-detail map generator the DLL carries: plain C, reads the texture archive, also built for the host by the static tests |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
 | `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
@@ -184,7 +185,10 @@ Things that will trip you:
 - Surface detail (research 52, 53; `[vkr] Detail=0`, `scripts/ctl.sh <run> detail`):
   `uv run --no-project --with numpy --with pillow tools/detailmaps.py work/game/mm2tex.ar
   work/maps [--sheet N]` makes a map per texture with a night twin (glass, height);
-  `run-wine.sh` copies `work/maps` into the run as `mm2fix-maps` (`MM2_MAPS=off`: none).
+  `run-wine.sh` copies `work/maps` into the run as `mm2fix-maps` (`MM2_MAPS=off`: none;
+  then the DLL's own maps are used: `src/mapgen` makes them from `mm2tex.ar` into
+  `mm2fix-cache/maps` at the first start, research 55. After changing the generator:
+  `build/host/mapgen maps work/game/mm2tex.ar <dir>` and `tools/mapcheck.py`).
   `tools/mapreview.py work/game/mm2tex.ar work/maps` serves the page for correcting the
   glass masks by hand (http://127.0.0.1:8765/, this machine only; boxes and colours).
   `tools/maptrain.py work/game/mm2tex.ar work/maps` trains and measures the experimental
