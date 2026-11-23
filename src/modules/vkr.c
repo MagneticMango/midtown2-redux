@@ -2052,7 +2052,7 @@ static void tick(void)
          * moment (the original look; the settings stay). Everything else is in the menu;
          * the files mm2fix.<name> still switch single parts (scripts/ctl.sh). */
         static int f8_was;
-        int f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+        int f8 = (GetAsyncKeyState(VK_F8) & 0x8001) != 0; /* (the low bit: pressed and let go between two looks) */
         char plain[MAX_PATH];
         snprintf(plain, sizeof(plain), "%smm2fix.plain", game_dir());
         if ((f8 && !f8_was) || DeleteFileA(plain)) { g_plain = !g_plain; log_printf("vkr: effects %s", g_plain ? "off for the moment (F8)" : "back on"); }

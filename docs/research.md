@@ -1646,7 +1646,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       steer), F8 all effects off for the moment (the original look; settings stay).
       The menu's last line saves everything to `mm2fix-graphics.ini` beside the game,
       which is read after `mm2fix.ini` and wins. Seen: menu drawn, a value changed by
-      key. Not yet seen: saving and reading back, F8.
+      key, settings saved and read back at the next start (22 of them), F8 switching to
+      the original look (render time 1.1 instead of 3.0 ms).
     - Ground maps (`src/modules/vkr_ground.c`): made from the game's own road and
       pavement pictures when the renderer gets them. Pavement joints: three ways were
       tried. Every faintly darker row put joints where the picture has half of one;

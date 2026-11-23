@@ -77,6 +77,9 @@ esac
 # over the run's game folder, e.g. "max" for maximum detail and draw distance.
 if [ -n "${MM2_PROFILE:-}" ]; then cp -r "$ROOT/work/profiles/$MM2_PROFILE/." "$GAME/"; fi
 [ -f "$ROOT/work/mm2fix.ini" ] && cp "$ROOT/work/mm2fix.ini" "$GAME/" || rm -f "$GAME/mm2fix.ini"
+# What the menu (F9) saved in an earlier run of this name would win over mm2fix.ini: a
+# test starts without it. MM2_KEEP_GRAPHICS=1 keeps it (the owner's play sessions).
+[ "${MM2_KEEP_GRAPHICS:-0}" = 1 ] || rm -f "$GAME/mm2fix-graphics.ini"
 # the kit's hand-made glass masks (tools/maskpack.py -> build/mm2fix-masks.bin): only with MM2_MASKS=1, as a player has them
 rm -f "$GAME/mm2fix-masks.bin"
 if [ "${MM2_MASKS:-0}" = 1 ] && [ -f "$ROOT/build/mm2fix-masks.bin" ]; then cp "$ROOT/build/mm2fix-masks.bin" "$GAME/"; fi
