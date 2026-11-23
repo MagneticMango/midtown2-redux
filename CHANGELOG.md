@@ -57,6 +57,8 @@ gamescope session. **Nothing has been run on Windows yet.**
   the game's traffic update read through a null pointer and the game ended. The lane is
   now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
   the long-standing crash is not known. [56]
+- Shaders no longer take screen differences inside branches (black lines reported on an
+  Nvidia card; fix not yet confirmed there); ambient occlusion no longer goes to black. [61]
 - **Graphics menu**: F9 opens a menu with every setting of our renderer, its last line
   saves them as the default; F8 switches all effects off for the moment; F10 switches
   the renderer. The F2 to F7 keys are gone. [60]

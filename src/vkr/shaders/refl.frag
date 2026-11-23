@@ -39,7 +39,7 @@ vec3 env(vec3 d)
     else if (a.y >= a.z) { f = d.y > 0.0 ? 2 : 3; w = a.y; u = d.x; v = d.z; }
     else { f = d.z > 0.0 ? 4 : 5; w = a.z; u = d.x; v = d.y; }
     vec2 uv = clamp(vec2(u, v) / w * 0.5 + 0.5, vec2(1.5 / 512.0), vec2(1.0 - 1.5 / 512.0));
-    return texture(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0)).rgb;
+    return textureLod(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0), 0.0).rgb;
 }
 
 const float FAR = 1.0e6;
@@ -107,7 +107,9 @@ void main()
     vec3 l = where(c - ivec2(1, 0)), r = where(c + ivec2(1, 0)), u = where(c - ivec2(0, 1)), d = where(c + ivec2(0, 1));
     vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p;
     vec3 dy = abs(u.z - p.z) < abs(d.z - p.z) ? p - u : d - p;
-    vec3 n = normalize(cross(dx, dy));
+    vec3 n = cross(dx, dy);
+    if (dot(n, n) < 1e-24) return; // (no direction to be had here: normalize would give no number at all, and a black pixel)
+    n = normalize(n);
     if (dot(n, p) > 0.0) n = -n;
     if (fr.local.z > 0.0 && mirror > 0.5 && p.z < 60.0) {
         // Rain rings on a puddle: the surface tilts a little where a ring passes. Worked out

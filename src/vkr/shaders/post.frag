@@ -37,7 +37,7 @@ void main()
             }
         float open = weight > 0.0 ? sum / weight : 1.0;
         if (fr.ao.y > 1.5) c = vec3(open * open * 0.8); // test view: the occlusion alone
-        else c *= mix(1.0, open, fr.ao.y);
+        else c *= mix(1.0, max(open, 0.35), fr.ao.y); // never to black: at full strength the thin leaves of a palm under other leaves came out as black specks
     }
     if (fr.misc.y > 0.0 && fr.ao.y <= 1.5) { // not in the occlusion-only test view
         ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(reflmap, 0) - 1;

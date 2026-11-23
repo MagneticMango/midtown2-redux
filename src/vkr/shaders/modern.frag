@@ -66,7 +66,7 @@ vec3 env(vec3 d)
     else if (a.y >= a.z) { f = d.y > 0.0 ? 2 : 3; w = a.y; u = d.x; v = d.z; }
     else { f = d.z > 0.0 ? 4 : 5; w = a.z; u = d.x; v = d.y; }
     vec2 uv = clamp(vec2(u, v) / w * 0.5 + 0.5, vec2(1.5 / 512.0), vec2(1.0 - 1.5 / 512.0));
-    return texture(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0)).rgb;
+    return textureLod(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0), 0.0).rgb;
 }
 
 // Smooth noise over the ground, 0..1: where the puddles are.
@@ -155,6 +155,16 @@ void main()
     int flags = int(dr.emissive_flags.w);
     int kind = int(dr.depth.w);
     vec4 c = vcol;
+    // How the place in the world and in the texture change from one screen pixel to the
+    // next, taken here once for everything below. Taken inside a branch that only some
+    // pixels enter, or after a pixel was dropped, these differences are undefined: a
+    // graphics card may return anything at the edge of the branch (reported by the owner
+    // on an Nvidia card: thin black lines where reflections and relief begin; not seen
+    // on the AMD card the renderer was written on).
+    vec3 wdx = dFdx(vworld), wdy = dFdy(vworld);
+    vec3 geo = cross(wdx, wdy);
+    vec3 geo_n = dot(geo, geo) > 1e-24 ? normalize(geo) : vec3(0.0, 1.0, 0.0); // the triangle's own direction
+    vec2 tdx = dFdx(vuv), tdy = dFdy(vuv);
     // Sun shadows: on everything but the sky, the game's own shadows, glows, effects and
     // layers that add light. Blended surfaces take them too: the game draws everything
     // with a cut-out texture that way (trees, fences, many building fronts), and a
@@ -163,7 +173,7 @@ void main()
     float sun = 1.0; // how much of the sun reaches this pixel
     vec3 flat_normal = vec3(0.0);
     if (shadowed) {
-        flat_normal = normalize(cross(dFdx(vworld), dFdy(vworld)));
+        flat_normal = geo_n;
         if (dot(flat_normal, fr.cam.xyz - vworld) < 0.0) flat_normal = -flat_normal;
         sun = mix(1.0, sunlight(vworld, flat_normal), fr.sun.w);
     }
@@ -192,10 +202,10 @@ void main()
     // ray of sight is followed below the face until it meets the surface the map
     // describes, and the picture is taken from there.
     vec2 uv = vuv;
-    vec2 uvdx = dFdx(vuv), uvdy = dFdy(vuv);
+    vec2 uvdx = tdx, uvdy = tdy;
     float sunk = 0.0; // how deep the ray went, 0..1 of the full depth
     if (fr.relief.x > 0.0 && fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & (64 | 1024 | 2048)) == 0) {
-        vec3 rp1 = dFdx(vworld), rp2 = dFdy(vworld);
+        vec3 rp1 = wdx, rp2 = wdy;
         vec3 rn = normalize(cross(rp1, rp2));
         vec3 rv = normalize(vworld - fr.cam.xyz);
         if (dot(rn, rv) > 0.0) rn = -rn;
@@ -234,7 +244,7 @@ void main()
     vec2 jtilt = vec2(0.0);
     if ((flags & 2048) != 0 && (flags & 2) != 0 && (fr.ground.x > 0.0 || fr.ground.y > 0.0 || fr.ground.z > 0.0)) {
         if (fr.ground.x > 0.0) {
-            vec3 rp1 = dFdx(vworld), rp2 = dFdy(vworld);
+            vec3 rp1 = wdx, rp2 = wdy;
             vec3 rn = normalize(cross(rp1, rp2));
             vec3 rv = normalize(vworld - fr.cam.xyz);
             if (dot(rn, rv) > 0.0) rn = -rn;
@@ -277,7 +287,7 @@ void main()
     float ground_paint = 0.0; // road paint at this place, 0..1
     if ((fr.relief.y > 0.0 || joint > 0.0 || tracks > 0.0) && (flags & 2048) != 0 && (flags & 2) != 0) {
         vec2 gp = vworld.xz;
-        float px = max(length(fwidth(vworld)), 1e-4); // metres across one screen pixel here
+        float px = max(length((abs(wdx) + abs(wdy))), 1e-4); // metres across one screen pixel here
         #define FADE(f) clamp(1.0 - px * (f) * 1.2, 0.0, 1.0)
         #define GRAIN(f, o) ((patches(gp * (f) + (o)) - 0.5) * FADE(f))
         float glum = dot(own, vec3(0.299, 0.587, 0.114));
@@ -295,7 +305,7 @@ void main()
             // pixgrain). An earlier version drew stones of a fixed size, which showed near
             // the camera and were gone further out, and cracks as dark curves: the owner
             // found the first a pattern that appears and vanishes, the second unnatural.
-            float fine = min(length(dFdx(vworld)), length(dFdy(vworld))); // the pixel's short side: at a flat angle its long side is many times that
+            float fine = min(length(wdx), length(wdy)); // the pixel's short side: at a flat angle its long side is many times that
             // Wheel tracks along the lanes (from the ground's map): run smooth and a little
             // darker with rubber, more in some stretches than in others.
             float wear = tracks * fr.ground.y * (1.0 - paved) * (0.6 + 0.8 * patches(gp * 0.021 + 3.0));
@@ -349,30 +359,20 @@ void main()
             }
             lawn += own * vec3(0.5, 0.42, 0.3) * (1.0 - cover); // the earth between
             fb *= min(fr.ground.w, 1.0); // (0: no blades, the grain alone)
-            lawn = mix(own * tint * (1.0 + 0.5 * pixgrain(gp + 91.0, min(length(dFdx(vworld)), length(dFdy(vworld))))), lawn, fb); // further out: the same kind of grain as the road's, stronger
+            lawn = mix(own * tint * (1.0 + 0.5 * pixgrain(gp + 91.0, min(length(wdx), length(wdy)))), lawn, fb); // further out: the same kind of grain as the road's, stronger
             made = mix(made, lawn, green);
             height = mix(height, top * 30.0 * fb, green);
         }
         made = mix(own, made, min(fr.relief.y, 1.5));
         if (green < 0.999) made *= 1.0 - 0.11 * min(tracks * fr.ground.y * (1.0 - paved) * (0.6 + 0.8 * patches(gp * 0.021 + 3.0)), 1.5) * (1.0 - green) * (1.0 - paint);
         made *= 1.0 - 0.6 * joint; // little light reaches the bottom of a joint
-        // the light on the made-up surface: its slope from how the height changes across the screen
-        vec2 ax = dFdx(gp), ay = dFdy(gp);
-        float hx = dFdx(height), hy = dFdy(height), gdet = ax.x * ay.y - ax.y * ay.x;
-        if (abs(gdet) > 1e-12) {
-            vec2 slope = vec2(hx * ay.y - hy * ax.y, -hx * ay.x + hy * ax.x) / gdet * 0.001 * min(fr.relief.y, 1.5);
-            slope = clamp(slope, vec2(-1.5), vec2(1.5));
-            ground_n = normalize(vec3(-slope.x, 1.0, -slope.y));
-            if (fr.sun.w > 0.0) {
-                vec3 toward = -fr.sun.xyz;
-                float flatlit = max(toward.y, 0.2);
-                made *= mix(1.0, clamp(max(dot(ground_n, toward), 0.0) / flatlit, 0.35, 1.8), 0.75 * sun);
-            }
-        }
+        // (An earlier version lit the made-up surface by how its height changed from pixel
+        // to pixel: a difference of a value worked out in branches, left out for the reason
+        // given at the top.)
         if (dot(jtilt, jtilt) > 0.0004) { // the sides of a joint: one takes the sun, the other is in shade
-            vec3 n0 = normalize(cross(dFdx(vworld), dFdy(vworld)));
+            vec3 n0 = geo_n;
             if (dot(n0, fr.cam.xyz - vworld) < 0.0) n0 = -n0;
-            vec3 p1 = dFdx(vworld), p2 = dFdy(vworld);
+            vec3 p1 = wdx, p2 = wdy;
             vec3 c2 = cross(p2, n0), c1 = cross(n0, p1);
             vec3 tu = c2 * uvdx.x + c1 * uvdy.x, tv = c2 * uvdx.y + c1 * uvdy.y;
             float scale = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-12));
@@ -467,7 +467,7 @@ void main()
         } else if (kind == 4 && (flags & 512) == 0) {
             // Traffic: simple models, paint and glass in one texture, normals not made for
             // this. Only a weak, soft sheen by each flat face, strongest at flat angles.
-            vec3 n = normalize(cross(dFdx(vworld), dFdy(vworld)));
+            vec3 n = geo_n;
             if (dot(n, view) > 0.0) n = -n;
             vec3 r = reflect(view, n);
             vec3 side = normalize(cross(r, abs(r.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), over = cross(r, side);
@@ -481,7 +481,7 @@ void main()
         } else if (kind == 4) {
             // Vehicles: lacquer and glass show the sky map, by the surface's own direction
             // (smooth where the model has normals), the same whichever way the car points.
-            vec3 n = dot(vnrm, vnrm) > 0.0 ? normalize(vnrm) : normalize(cross(dFdx(vworld), dFdy(vworld)));
+            vec3 n = dot(vnrm, vnrm) > 0.0 ? normalize(vnrm) : geo_n;
             if (dot(n, view) > 0.0) n = -n;
             // Lacquer is not a mirror: the mean of the sky over a small cone, and never more than about half.
             // A clear coat over the paint: a fairly sharp picture of the surroundings, weak seen
@@ -504,7 +504,7 @@ void main()
         }
         if (fr.misc.x > 0.0 && !water) {
             if (!shadowed) {
-                flat_normal = normalize(cross(dFdx(vworld), dFdy(vworld)));
+                flat_normal = geo_n;
                 if (dot(flat_normal, fr.cam.xyz - vworld) < 0.0) flat_normal = -flat_normal;
             }
             // Wet ground is two things. Standing water: puddles with a clear outline, of all
@@ -529,7 +529,7 @@ void main()
     // game only tints what is behind it. Glass also mirrors: little head-on, much at a
     // flat angle, and where it mirrors it lets less through.
     if ((flags & 1024) != 0 && fr.misc.y > 0.0 && (flags & 64) == 0) {
-        vec3 gn = normalize(cross(dFdx(vworld), dFdy(vworld)));
+        vec3 gn = geo_n;
         vec3 gview = normalize(vworld - fr.cam.xyz);
         if (dot(gn, gview) > 0.0) gn = -gn;
         float gfacing = clamp(dot(-gview, gn), 0.0, 1.0);
@@ -537,7 +537,7 @@ void main()
         // glass instead: a faint grey-green tint that lets nearly everything through,
         // lit as the game lit the sheet (its light without its picture).
         if ((flags & 2) != 0) {
-            vec4 sheet = texture(tex, vuv);
+            vec4 sheet = textureGrad(tex, vuv, tdx, tdy);
             vec3 light = c.rgb / max(sheet.rgb, vec3(0.04));
             c.rgb = min(light, vec3(1.5)) * vec3(0.26, 0.31, 0.32);
             c.a = 0.10;
@@ -562,8 +562,8 @@ void main()
     // running up it; leaves get a fine grain. All of it fades where it would be finer
     // than the screen's pixels.
     if (fr.plants.y > 0.0 && (flags & 4096) != 0 && (flags & 2) != 0) {
-        float tpx = max(length(fwidth(vworld)), 1e-4);
-        float fine = min(length(dFdx(vworld)), length(dFdy(vworld)));
+        float tpx = max(length((abs(wdx) + abs(wdy))), 1e-4);
+        float fine = min(length(wdx), length(wdy));
         float leaf = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
         vec2 round_ = vec2(vworld.x + vworld.z, vworld.x - vworld.z);
         float ring = fract(vworld.y / 0.16 + 0.35 * patches(round_ * 2.3));
@@ -583,10 +583,10 @@ void main()
         vec4 mp = textureGrad(maps, uv, uvdx, uvdy);
         vec2 tilt = (mp.rg - 128.0 / 255.0) * 2.0;
         if (mp.a > 0.01 || dot(tilt, tilt) > 0.0004) {
-            vec3 n0 = normalize(cross(dFdx(vworld), dFdy(vworld)));
+            vec3 n0 = geo_n;
             if (dot(n0, fr.cam.xyz - vworld) < 0.0) n0 = -n0;
             // the texture's two directions in the world, from how position and texture place change across the screen
-            vec3 p1 = dFdx(vworld), p2 = dFdy(vworld);
+            vec3 p1 = wdx, p2 = wdy;
             vec2 u1 = uvdx, u2 = uvdy;
             vec3 c2 = cross(p2, n0), c1 = cross(n0, p1);
             vec3 tu = c2 * u1.x + c1 * u2.x, tv = c2 * u1.y + c1 * u2.y;
@@ -627,7 +627,7 @@ void main()
     // city has no normals: each flat face's direction is taken from its position.
     vec3 lamps = vec3(0.0);
     if (fr.local.x > 0.0 && fr.local.y > 0.0 && solid_kind && (flags & 64) == 0 && !water) {
-        vec3 n = normalize(cross(dFdx(vworld), dFdy(vworld)));
+        vec3 n = geo_n;
         if (dot(n, fr.cam.xyz - vworld) < 0.0) n = -n;
         if (kind == 4 && dot(vnrm, vnrm) > 0.0) n = normalize(vnrm);
         if (dot(detail_n, detail_n) > 0.0) n = detail_n;

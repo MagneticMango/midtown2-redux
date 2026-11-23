@@ -1683,6 +1683,25 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - `GrassDepth` scales the grass blades' layering of finding 59. Grass standing up
       as real geometry at lawn edges (the owner's item 8) is not done.
 
+61. **Thin black lines on an Nvidia card where reflections and relief begin** (reported
+    by the owner 2026-11-23 from their other machine, kit a77b1fa; not reproduced: this
+    machine has an AMD card and does not show them).
+    - Hypothesis: `modern.frag` took screen differences (`dFdx`, `dFdy`, `fwidth`)
+      inside branches that only some pixels enter (the glass of a mapped window, wet
+      ground) and after the cut-out test dropped pixels. There such differences are
+      undefined, and the direction built from them can come out as no number at all:
+      a black pixel along the branch's edge. AMD's driver happens to return usable
+      values. Changed: all differences are taken once at the top of the shader, the
+      triangle's direction is guarded against zero length (also in `refl.frag`), one
+      texture read with implicit differences inside a branch got explicit ones, and
+      the lighting of the ground by the difference of a made-up height is gone.
+      Here: pictures unchanged, no fault. Whether the lines are gone on the Nvidia
+      card only the owner can say.
+    - Found while checking, reproduced and fixed: with the occlusion strength at 100
+      (the owner's new default) palm leaves lying under other leaves came out as
+      black specks, in rain and by day, with and without reflections. The occlusion
+      now darkens to 35 percent at most. Same view after: no specks.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
