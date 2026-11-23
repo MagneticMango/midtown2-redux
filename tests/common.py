@@ -120,7 +120,7 @@ def wait_game_gone(timeout=120):
     return not game_running()
 
 
-def start_game(name, seconds, display="xvfb", profile=None, shots=""):
+def start_game(name, seconds, display="xvfb", profile=None, shots="", game_env=None):
     """Start scripts/run-wine.sh in the background; the game is killed after `seconds`."""
     old = run_dir(name) / "game/mm2fix.log"
     old.unlink(missing_ok=True)   # the tests read this run's log, not the last one's
@@ -129,18 +129,19 @@ def start_game(name, seconds, display="xvfb", profile=None, shots=""):
         env["MM2_DESKTOP"] = "off"
     if profile:
         env["MM2_PROFILE"] = profile
+    env.update(game_env or {})
     return subprocess.Popen([str(ROOT / "scripts/run-wine.sh"), name, "-nomovie"], env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None):
+def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None):
     """Free roam in San Francisco (profile cruise-max, no police) on the real GPU in a
     frame-capped gamescope window: enter the race, then drive along the lanes (or stay
     parked) for `minutes`. Returns the last line of the driver's output. `enter_env`: options
     of scripts/enter-race.sh, such as MM2_TIME and MM2_WEATHER."""
     secs = int(minutes * 60)
     with TestIni(ini):
-        proc = start_game(name, secs + 90, display="gamescope", profile="cruise-max")
+        proc = start_game(name, secs + 90, display="gamescope", profile="cruise-max", game_env=game_env)
         try:
             time.sleep(5)
             for stale in ("hitch", "modern", "kinds", "vkr", "shadows", "ao", "reflections", "warp"):   # switch files a broken-off run may have left

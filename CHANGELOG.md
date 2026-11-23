@@ -21,6 +21,18 @@ gamescope session. **Nothing has been run on Windows yet.**
     thread is stopped (it could have frozen the game it was describing).
   - Our hooks into Direct3D, DirectInput and DirectSound are installed under a lock,
     and each knows the original function before it goes live.
+  - Our renderer: a surface the game uses again for another picture now gets that
+    picture's windows and joints (it kept the first one's); texture memory that is
+    freed is used again (it only ever grew); a frame that fails after it began no longer
+    stops the game for good (reproduced with a test switch: the game stood still at the
+    first refused frame); rain rings and wind no longer jump at every full hour.
+  - Found by the Vulkan validation layer, which now runs as a test: the probe of the
+    surroundings was drawn while bound for reading, and the shadow map was read once
+    before it had been written. Both corrected; the layer is clean for our renderer at
+    night in rain on the AMD card. Not yet tried on the Nvidia card.
+  - The grain, puddle and rain-ring patterns are worked out with whole numbers instead of
+    a sine: the same on every graphics card and far from the map's origin. The patterns
+    lie elsewhere than before; their look is meant to be the same.
   - The kit: both installers stop with a message when a file is missing or cannot be
     copied (the Windows one used to say "Installed." whatever happened; it is still not
     run on Windows); the licence is in the kit; the readme lists every file and says

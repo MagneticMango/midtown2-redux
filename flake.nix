@@ -37,6 +37,8 @@
           glslang
         ];
         VULKAN_HEADERS = "${pkgs.vulkan-headers}/include";
+        # the Vulkan validation layer, for scripts/test.sh race -k Validation (not loaded otherwise)
+        MM2_VK_LAYERS = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
       };
       # Renderer experiments only (tools/render_frame.py): `nix develop .#gfx`. Kept out
       # of the default shell because Blender is a large download.

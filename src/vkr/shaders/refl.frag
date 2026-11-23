@@ -71,7 +71,15 @@ float edge(vec2 at) { vec2 uv = inview(at); return smoothstep(0.0, 0.08, min(min
 // Rain on standing water: the rings each drop sends out. Returns the slope they give the
 // surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
 // a time per cell; a ring widens, flattens and is gone before it would leave its cell.
-float rhash(vec2 p) { return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453); }
+// (the same numbers as modern.frag's rhash: the rings must lie where that shader puts them)
+float rhash0(vec2 p)
+{
+    uvec2 q = uvec2(ivec2(floor(p * 64.0 + 0.5))); // (to a 64th: a last digit that differs between cards does not change the number)
+    uint h = q.x * 0x9E3779B1u ^ (q.y * 0x85EBCA77u + 0x27D4EB2Fu);
+    h ^= h >> 15u; h *= 0x2C1B3C6Du; h ^= h >> 12u; h *= 0x297A2D39u; h ^= h >> 15u;
+    return float(h >> 8u) * (1.0 / 16777216.0);
+}
+float rhash(vec2 p) { return rhash0(p + 101.0); }
 vec2 rain_rings(vec2 p, float t)
 {
     vec2 s = vec2(0.0);

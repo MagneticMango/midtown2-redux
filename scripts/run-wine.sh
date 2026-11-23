@@ -23,6 +23,7 @@
 #   MM2_PROFILE        saved game settings to apply (see work/profiles)
 #   MM2_FIX            launch | proxy | off: how our mm2fix.dll gets into the game
 #   MM2_WINEDEBUG      WINEDEBUG channels (default fixme-all,err+all,+seh)
+#   MM2_VALIDATE=file  run the game under the Vulkan validation layer, messages to that file
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 NAME=${1:?usage: run-wine.sh <name> [game args...]}; shift
@@ -38,6 +39,7 @@ if [ -z "${MM2_IN_XVFB:-}" ]; then
       MM2_IN_XVFB=1 exec gamescope -W "${size%x*}" -H "${size#*x}" -w "${size%x*}" -h "${size#*x}" \
         ${MM2_GS_ARGS--r 60} -- "$0" "$NAME" "$@" ;;
     desktop) ;;
+    *) echo "run-wine.sh: MM2_DISPLAY=$MM2_DISPLAY is not a display this script knows (xvfb, gamescope, desktop)" >&2; exit 2 ;;
   esac
 fi
 
@@ -89,6 +91,12 @@ if [ "${MM2_MAPS:-on}" != off ] && [ -d "$ROOT/work/maps" ]; then mkdir -p "$GAM
 
 LOG="$RUN/wine.log"
 echo "${DISPLAY:-}" > "$RUN/display"   # lets scripts/ctl.sh talk to this run
+# MM2_VALIDATE=<file>: the game (not gamescope around it) runs under the Vulkan validation
+# layer, which writes to that file. The layer comes from the flake (MM2_VK_LAYERS).
+if [ -n "${MM2_VALIDATE:-}" ]; then
+  [ -n "${MM2_VK_LAYERS:-}" ] || { echo "run-wine.sh: MM2_VALIDATE needs MM2_VK_LAYERS (run inside nix develop)" >&2; exit 2; }
+  export VK_LAYER_PATH="$MM2_VK_LAYERS" VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME="$MM2_VALIDATE"
+fi
 export WINEDEBUG="${MM2_WINEDEBUG:-fixme-all,err+all,+seh}"
 cd "$GAME"
 wine --version > "$LOG"

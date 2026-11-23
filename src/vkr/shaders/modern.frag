@@ -70,7 +70,17 @@ vec3 env(vec3 d)
 }
 
 // Smooth noise over the ground, 0..1: where the puddles are.
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// A number 0..1 for a place, worked out with whole numbers (the place to a 64th): the same
+// on every graphics card and at any distance from the world's origin. (fract(sin(x) * 43758)
+// was here until research 63: it runs out of digits for large x and is not the same
+// everywhere. All callers pass whole-numbered places plus fixed offsets.)
+float hash(vec2 p)
+{
+    uvec2 q = uvec2(ivec2(floor(p * 64.0 + 0.5))); // (to a 64th: a last digit that differs between cards does not change the number)
+    uint h = q.x * 0x9E3779B1u ^ (q.y * 0x85EBCA77u + 0x27D4EB2Fu);
+    h ^= h >> 15u; h *= 0x2C1B3C6Du; h ^= h >> 12u; h *= 0x297A2D39u; h ^= h >> 15u;
+    return float(h >> 8u) * (1.0 / 16777216.0);
+}
 float patches(vec2 p)
 {
     vec2 i = floor(p), f = fract(p);
@@ -113,8 +123,8 @@ float pixgrain(vec2 p, float px)
 }
 
 // Four numbers 0..1 for a square of lawn, from its whole-numbered place. (Worked out with
-// whole numbers: the sine-based hash above runs out of digits far from the world's origin
-// at centimetre sizes, which is why the first grass blades did not show.)
+// whole numbers: a sine-based hash runs out of digits far from the world's origin at
+// centimetre sizes, which is why the first grass blades did not show.)
 vec4 blade_hash(ivec2 p)
 {
     uvec4 v = uvec4(uint(p.x), uint(p.y), uint(p.x) ^ 0x9E3779B9u, uint(p.y) + 0x7F4A7C15u);
@@ -129,7 +139,7 @@ vec4 blade_hash(ivec2 p)
 // Rain on standing water: the rings each drop sends out. Returns the slope they give the
 // surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
 // a time per cell; a ring widens, flattens and is gone before it would leave its cell.
-float rhash(vec2 p) { return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453); }
+float rhash(vec2 p) { return hash(p + 101.0); }
 vec2 rain_rings(vec2 p, float t)
 {
     vec2 s = vec2(0.0);
@@ -291,19 +301,15 @@ void main()
     c.rgb *= 1.0 - 0.18 * sunk; own *= 1.0 - 0.18 * sunk; // a recess takes a little less of the sky's light
     // Detail on the ground. The game's road, pavement and grass pictures cover metres with
     // a few dozen pixels: close to the camera they are a blur. Here that blur only gives
-    // the colour; the surface itself is made up from the place in the world: stones,
-    // cracks and tar in asphalt, pores and stains in concrete, blades of grass standing
-    // at several heights. What the surface is, is read from the picture's colour at the
-    // place (one picture often holds road, kerb, pavement and a grass strip). Every size
-    // of detail fades out where it would be finer than the screen's pixels. The made-up
-    // surface has a height, and the sun lights its slopes.
+    // the colour; the surface itself is made up from the place in the world: a grain on
+    // asphalt and concrete that is equally fine at every distance, road paint with a
+    // clean edge, single blades of grass. What the surface is, is read from the picture's
+    // colour at the place (one picture often holds road, kerb, pavement and a grass
+    // strip). The sun lights the sides of the joints (from the ground's map).
     vec3 ground_n = vec3(0.0);
     float ground_paint = 0.0; // road paint at this place, 0..1
     if ((fr.relief.y > 0.0 || joint > 0.0 || tracks > 0.0) && (flags & 2048) != 0 && (flags & 2) != 0) {
         vec2 gp = vworld.xz;
-        float px = max(length((abs(wdx) + abs(wdy))), 1e-4); // metres across one screen pixel here
-        #define FADE(f) clamp(1.0 - px * (f) * 1.2, 0.0, 1.0)
-        #define GRAIN(f, o) ((patches(gp * (f) + (o)) - 0.5) * FADE(f))
         float glum = dot(own, vec3(0.299, 0.587, 0.114));
         float green = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
         float paint = max(smoothstep(0.62, 0.8, glum), smoothstep(0.18, 0.3, own.r - own.b)) * (1.0 - green); // lane lines, kerb paint
@@ -312,7 +318,6 @@ void main()
         // through concrete's grey, and concrete must not be taken for such an edge.
         float around = dot(textureLod(tex, uv, 3.0).rgb, vec3(0.299, 0.587, 0.114));
         float paved = smoothstep(0.40, 0.50, around);
-        float height = 0.0; // millimetres, for the light on it
         vec3 made = own;
         if (green < 0.999) {
             // Asphalt and concrete: a grain that looks equally fine at every distance (see
@@ -324,12 +329,9 @@ void main()
             // darker with rubber, more in some stretches than in others.
             float wear = tracks * fr.ground.y * (1.0 - paved) * (0.6 + 0.8 * patches(gp * 0.021 + 3.0));
             float a_shade = (1.0 + 0.30 * (1.0 - 0.6 * min(wear, 1.0)) * pixgrain(gp, fine));
-            float a_height = 0.0;
             float c_shade = 1.0 + 0.17 * pixgrain(gp + 53.0, fine);
-            float c_height = 0.0;
             float keep = 1.0 - 0.8 * paint * (1.0 - paved); // paint lies smooth over it
             made = own * mix(1.0, mix(a_shade, c_shade, paved), keep);
-            height = mix(a_height, c_height, paved) * keep;
             // Road paint. In the game's picture a line is a few soft pixels wide: its edge
             // is a ramp from asphalt grey to white. Real paint has a clean edge, is the
             // brightest thing on the road, lies a little proud of it and wears off in
@@ -348,7 +350,6 @@ void main()
                 vec3 fresh = yellow ? vec3(1.0, 0.78, 0.10) : vec3(0.96, 0.96, 0.93);
                 float lit = max(dot(c.rgb, vec3(0.299, 0.587, 0.114)) / max(glum, 0.05), 0.0); // the game's light here
                 made = mix(made, fresh * min(lit, 1.6) * (0.92 + 0.16 * patches(gp * 37.0)), on * 0.85);
-                height += on * 2.5;
                 ground_paint = on;
             }
         }
@@ -409,8 +410,6 @@ void main()
         }
         vec3 factor = made / max(own, vec3(0.004));
         c.rgb *= factor; own = made;
-        #undef GRAIN
-        #undef FADE
     }
     if ((flags & 4) != 0 && c.a <= dr.ambient_ref.w) discard;
     if (shadowed && !lit_here) {

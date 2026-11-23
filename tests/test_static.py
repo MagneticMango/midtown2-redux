@@ -176,6 +176,33 @@ class Map(unittest.TestCase):
         self.assertEqual(missing, [], "run tools/buildmap.py")
 
 
+class Shaders(unittest.TestCase):
+    """The rules for shaders (CLAUDE.md, how we work, 5), as far as reading can check them.
+    They exist because of two faults the owner found on a second graphics card (research
+    61, 62) and one found far from the world's origin (the first grass blades)."""
+
+    def sources(self):
+        return {f.name: re.sub(r"//[^\n]*", "", f.read_text()) for f in sorted((ROOT / "src/vkr/shaders").glob("*.*"))}
+
+    def test_no_sine_hash(self):
+        """fract(sin(x) * large) runs out of digits for large x and differs between graphics cards."""
+        for name, text in self.sources().items():
+            with self.subTest(shader=name):
+                self.assertNotRegex(text, r"fract\s*\(\s*sin\s*\(", "a sine-based hash: use a whole-number hash")
+
+    def test_screen_differences_only_at_the_top_of_main(self):
+        """dFdx, dFdy and fwidth of a value worked out inside a branch are undefined (research 61):
+        they are taken once, before the first `if` of main."""
+        for name, text in self.sources().items():
+            if "void main" not in text:
+                continue
+            with self.subTest(shader=name):
+                body = text[text.index("void main"):]
+                first_if = re.search(r"\bif\s*\(", body)
+                late = [m.start() for m in re.finditer(r"\b(dFdx|dFdy|fwidth)\s*\(", body) if first_if and m.start() > first_if.start()]
+                self.assertEqual(late, [], "a screen difference after the first branch of main")
+
+
 class HostUnits(unittest.TestCase):
     """tests/host/*.c: the plain logic of our code, built for this machine with the address
     and undefined-behaviour checkers and run. Each file names the sources it needs in a
@@ -322,7 +349,7 @@ class Repository(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*NoMusic\s*=\s*0", "left over from a music test: the game crashes at race load")
         self.assertNotRegex(text, r"(?m)^\s*(Guard\s*=\s*0|TestOnRoad\s*=\s*1|LaneGuard\s*=\s*0|TestBreakLane\s*=\s*1)", "left over from a traffic test")
         self.assertNotRegex(text, r"(?ms)^\[hitch\].*?^\s*Enabled\s*=\s*1", "left over from a stutter test")
-        self.assertNotRegex(text, r"(?m)^\s*(TestRename|TestGuard|TestKeyAlways|DumpTextures|SelfTest)\s*=\s*1", "left over from the test of guarded reads")
+        self.assertNotRegex(text, r"(?m)^\s*(TestRename|TestGuard|TestKeyAlways|DumpTextures|SelfTest|TestFail|TestInvalid)\s*=\s*1", "left over from the test of guarded reads")
 
 
 class Tools(unittest.TestCase):

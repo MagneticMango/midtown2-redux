@@ -241,11 +241,12 @@ Things that will trip you:
   - 22 2 146 is on the boulevard among traffic.
   - **Chinatown** (the owner's spot, 2026-11-22): lantern lamps on both pavements, banners
     over the street. Camera there -770 42.4 -67 looking along -x; the car about 6 m ahead.
-- Vulkan validation: `nix build --no-link --print-out-paths nixpkgs#vulkan-validation-layers`,
-  then run with `VK_LAYER_PATH=<path>/share/vulkan/explicit_layer.d
-  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME=<file>`.
-  gamescope loads the layer too: messages about `vkCmdDispatch` and an image in layout
-  GENERAL are its own.
+- Vulkan validation: `scripts/test.sh race -k Validation` (the layer comes from the
+  flake; `MM2_VALIDATE=<file>` for `run-wine.sh` runs the game, not gamescope, under it).
+  Wine's own messages (vkMapMemory2KHR, vkFlushMappedMemoryRanges) are left out; one
+  invalid call is made on purpose (`[vkr] TestInvalid=1`) to show the layer listens.
+- `[vkr] TestFail=n` makes every n-th frame of our renderer fail on purpose
+  (`race -k RendererFailures`).
 - "LANE CHAIN SHORT" in `mm2fix.log` (module traffic, research 56) is a broken list of
   cars in a lane, caught and put right: keep that log, it is evidence for the cause.
   `[traffic] TestBreakLane=1` breaks one on purpose, `LaneGuard=0` lets the fault happen.

@@ -133,6 +133,14 @@ class OwnRenderer(unittest.TestCase):
         self.assertGreaterEqual(len(self.stats), 6, "fewer than six statistics lines: the renderer was not drawing most of the time")
         self.assertTrue(all(int(s[1]) > 300 for s in self.stats), self.stats)
 
+    def test_texture_memory_stays_bounded(self):
+        """Pieces of texture memory given back are used again (until research 63 none was)."""
+        mem = [(int(a), int(b)) for a, b in re.findall(r"vkr: texture memory: \d+ blocks, (\d+) MB reserved, (\d+) MB in use", self.log)]
+        self.assertGreaterEqual(len(mem), 3, "no texture memory lines")
+        self.assertTrue(all(0 < use <= res for res, use in mem), mem)
+        self.assertLessEqual(max(res for res, _ in mem), 192, mem)
+        self.assertLessEqual(mem[-1][0] - mem[len(mem) // 2][0], 16, f"still growing in the second half of the drive: {mem}")
+
     def test_every_draw_reproduced(self):
         self.assertNotIn("STATE NOT REPRODUCED", self.log)
         self.assertNotIn("draw not handled", self.log)
@@ -240,6 +248,77 @@ class SunShadows(unittest.TestCase):
         self.assertTrue(cost and max(cost) < 8.0, f"render cost per frame: {cost}")
         fps = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", self.log))
         self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
+
+
+class Validation(unittest.TestCase):
+    """Our renderer under the Vulkan validation layer, every effect of the modern mode on,
+    at night in rain (lamps, headlights, wet roads, rain rings). How we work, rule 5: a
+    shader or renderer change is not done before this is clean. Only the game runs under
+    the layer, not gamescope around it. Wine's own Vulkan calls on our behalf are seen by
+    the layer too: its way of mapping memory (vkMapMemory2KHR with a placed mapping) and of
+    flushing it are Wine's and left out."""
+
+    WINES = ("vkMapMemory2KHR", "vkFlushMappedMemoryRanges")
+    ON_PURPOSE = "VUID-VkWriteDescriptorSet-descriptorCount-arraylength"
+    ITS_COMPANION = "VUID-vkUpdateDescriptorSets-pDescriptorWrites-06493"   # the same call, reported a second way
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        if not os.environ.get("MM2_VK_LAYERS"):
+            raise AssertionError("NOT RUN: MM2_VK_LAYERS is not set (run inside `nix develop`)")
+        cls.out = run_dir("test-validation") / "validation.log"
+        cls.out.parent.mkdir(parents=True, exist_ok=True)
+        cls.out.unlink(missing_ok=True)
+        cls.line = drive("test-validation", OWNER_INI + "[vkr]\nEnabled=1\nModern=1\nTestInvalid=1\n[scene]\nEnabled=1\n", 1,
+                         enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"}, game_env={"MM2_VALIDATE": str(cls.out)})
+        cls.log = fixlog("test-validation")
+        cls.text = cls.out.read_text(errors="replace") if cls.out.exists() else None
+
+    def test_the_layer_was_loaded(self):
+        """One invalid call is made on purpose ([vkr] TestInvalid=1): the layer must report it.
+        An empty file would otherwise read as "clean" when the layer was never loaded."""
+        self.assertIsNotNone(self.text, "the validation layer wrote no file: it was not loaded")
+        self.assertIn("one invalid call made on purpose", self.log)
+        self.assertIn(self.ON_PURPOSE, self.text, "the layer did not report the invalid call made on purpose: it does not listen to the game")
+        self.assertGreaterEqual(self.log.count("reflections drawn"), 2, "the modern mode did not run")
+
+    def test_no_message_about_our_renderer(self):
+        self.assertIsNotNone(self.text)
+        kinds = {}
+        for block in re.split(r"(?=Validation (?:Error|Warning|Performance Warning):)", self.text):
+            m = re.search(r"\[ ([\w-]+) \]", block)
+            if m and m[1] not in (self.ON_PURPOSE, self.ITS_COMPANION) and not any(w in block for w in self.WINES):
+                kinds.setdefault(m[1], " ".join(block.split())[:500])
+        self.assertEqual(kinds, {}, f"{len(kinds)} kinds of validation messages")
+
+    def test_survives(self):
+        self.assertTrue(result(self.line)["survived"], self.line)
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
+class RendererFailures(unittest.TestCase):
+    """Review, research 63: a frame of our renderer that failed after it had begun (no room
+    for its vertices, the submit refused) left its fence unsignalled, and the next frame in
+    that slot waited for it for ever: the game stood still. The test switch makes every
+    200th frame fail, in turn at both places; the game must go on drawing."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.line = drive("test-vkfail", OWNER_INI + "[vkr]\nEnabled=1\nModern=1\nTestFail=200\n[scene]\nEnabled=1\n", 1)
+        cls.log = fixlog("test-vkfail")
+
+    def test_both_failures_happened(self):
+        self.assertGreaterEqual(self.log.count("no room for the vertices, on purpose"), 3)
+        self.assertGreaterEqual(self.log.count("submit refused, on purpose"), 3)
+
+    def test_the_game_went_on(self):
+        frames = [int(n) for n in re.findall(r"vkr: TEST: frame (\d+)", self.log)]
+        self.assertGreater(max(frames, default=0), 2000, f"the renderer stopped at frame {max(frames, default=0)}")
+        self.assertTrue(result(self.line)["survived"], self.line)
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotIn("hangwatch: thread", self.log.split("vkr: TEST: frame")[-1], "the game stood still after a failed frame")
 
 
 class GameMemoryReads(unittest.TestCase):

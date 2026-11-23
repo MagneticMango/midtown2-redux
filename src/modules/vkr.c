@@ -20,6 +20,7 @@
 #include "../vkr/vkr.h"
 #include "vkr_menu.h"
 #include "vkr_ground.h"
+#include "vkr_texmaps.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -131,7 +132,8 @@ typedef struct {
     void *last_src;
     /* what the game calls it, asked from module scene: decides the material */
     int named, name_tries; unsigned long name_frame; uint32_t material; int glow; /* GLOW_: which light its glow belongs to */ int glow_told; uint32_t name;
-    int ground_map; uint32_t ground_name; /* its map is made from its own pixels (vkr_ground.c); the name that was tried for */
+    int ground_map; /* its map is made from its own pixels (vkr_ground.c) */
+    uint32_t maps_name; /* the picture (its name's number) the map was decided for */
     uint32_t maps; int maps_state; /* the surface-detail map: its texture; 0 = not looked for, 1 = none, 2 = loaded, 3 = there, to be loaded */ /* (a number made of the name, only to tell a change by; 0 = none) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
@@ -314,7 +316,7 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 static float g_relief = 0.05f;
 static float g_ground_detail = 0.5f; /* [vkr] GroundDetail, percent */
 static float g_joints = 0.02f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 0.5f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
-static long st_ground_maps;
+static long st_ground_maps, st_maps_changed; /* (changed: a surface that had a map got another picture) */
 static int g_ground_on = 1; /* the file mm2fix.ground: all of the ground's detail off or on, for with/without pictures */
 static void plant_extents(void);
 static int g_plain; /* F8: the original look for the moment, whatever is switched on */
@@ -506,17 +508,22 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
             e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? (!_strnicmp(name, "palm", 4) ? VKR_MAT_PALM : VKR_MAT_PLANT) : VKR_MAT_NONE;
-            if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
+            if (g_detail) { /* its surface-detail map: decided once per picture (vkr_texmaps.h), anew when the surface holds another */
                 char path[MAX_PATH];
                 int from_file = maps_path(path, sizeof(path), name);
-                int try_ground = !from_file && ground && e->ground_name != id; /* once per name */
-                if (try_ground) e->ground_name = id;
-                e->ground_map = try_ground;
-                if (from_file || try_ground) {
-                    e->maps_state = 3;
-                    if (e->texture) { vkr_texture_free(e->texture); e->texture = 0; } /* made again with its map */
-                    e->stale = 1;
-                } else if (!e->maps_state) { e->maps_state = 1; st_maps_missing++; }
+                int what = texmaps_on_name(e->maps_state, e->maps_name, id, from_file || ground);
+                if (what != TEXMAPS_KEEP) {
+                    if (e->maps_state >= 2) st_maps_changed++;
+                    if (e->maps) { vkr_texture_free(e->maps); e->maps = 0; } /* the map of the picture before */
+                    e->maps_name = id;
+                    e->ground_map = !from_file && ground;
+                    if (what == TEXMAPS_NONE) { e->maps_state = 1; st_maps_missing++; }
+                    else { /* made again: with its map, or without the one it carries */
+                        e->maps_state = what == TEXMAPS_LOAD ? 3 : 1;
+                        if (e->texture) { vkr_texture_free(e->texture); e->texture = 0; }
+                        e->stale = 1;
+                    }
+                }
             }
             e->glow = !_stricmp(name, "s_yel_glow") ? GLOW_LAMP : !_stricmp(name, "s_red_glow") ? GLOW_SIG_RED : !_stricmp(name, "s_grn_glow") ? GLOW_SIG_GRN :
                       !_strnicmp(name, "s_red_glow", 10) || !_strnicmp(name, "s_grn_glow", 10) ? GLOW_SIGNAL :
@@ -1698,7 +1705,14 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.modern = g_modern && !g_plain; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
     f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters; f_frame.city = scene_level_stamp();
-    f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
+    {   /* Seconds since our first frame, starting anew every four hours of play: a float then
+         * still tells milliseconds apart. (It used to be the clock's time within the hour:
+         * rain rings and wind jumped at every full hour, whenever one had started playing.) */
+        static LONGLONG first;
+        LONGLONG now = now_us();
+        if (!first) first = now;
+        f_frame.time = (float)(((now - first) / 1000) % 14400000) / 1000.0f;
+    }
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     f_frame.rain_rings = g_rain_rings;
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
@@ -1907,7 +1921,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (double)m[2], (double)m[6], (double)m[10]);
                 }
             }
-            if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none);
+            { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
+            if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
             if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small);
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
@@ -2180,6 +2195,8 @@ static void init(void)
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
+    vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
+    vkr_test_fail(cfg_int("vkr", "TestFail", 0)); /* test aid: every n-th frame of the renderer fails on purpose */
     g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */
