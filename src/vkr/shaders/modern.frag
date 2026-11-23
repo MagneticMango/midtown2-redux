@@ -90,6 +90,26 @@ float cell(vec2 p)
     return sqrt(d);
 }
 
+// Grain for the ground that looks the same at every distance: noise in sizes a factor 2.5
+// apart, of which only those count whose grains are a few screen pixels across at this
+// place (px = metres per pixel). Close up that is millimetres, far off decimetres; one
+// size fades in as the next fades out. About -0.5..0.5.
+float pixgrain(vec2 p, float px)
+{
+    float sum = 0.0, f = 160.0;
+    for (int i = 0; i < 8; i++) {
+        float size = 1.0 / (f * px); // pixels per grain
+        float w = smoothstep(1.1, 2.0, size) * (1.0 - smoothstep(3.5, 7.0, size));
+        if (w > 0.0) {
+            float a = 0.6 + float(i) * 1.1; // each size turned another way: the noise's own square grid must not show
+            vec2 q = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) * f + float(i) * 17.3;
+            sum += (0.6 * patches(q) + 0.4 * patches(q.yx * 1.7 + 5.0) - 0.5) * w;
+        }
+        f /= 2.5;
+    }
+    return sum;
+}
+
 // Rain on standing water: the rings each drop sends out. Returns the slope they give the
 // surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
 // a time per cell; a ring widens, flattens and is gone before it would leave its cell.
@@ -228,24 +248,15 @@ void main()
         float height = 0.0; // millimetres, for the light on it
         vec3 made = own;
         if (green < 0.999) {
-            // asphalt: stones of two sizes bedded in tar, worn patches, cracks
-            float s1 = cell(gp * 105.0), s2 = cell(gp * 41.0 + 7.0);
-            float f1 = FADE(105.0), f2 = FADE(41.0);
-            float stones = (0.42 - s1) * f1 * 1.5 + (0.45 - s2) * f2 * 1.1 + (patches(gp * 230.0) - 0.5) * FADE(230.0) * 0.5;
-            float worn = GRAIN(9.0, 5.3) * 0.10 + GRAIN(2.1, 41.0) * 0.08 + GRAIN(0.47, 13.0) * 0.10; // (larger patches read as spots: kept faint)
-            float crack = (1.0 - smoothstep(0.0, 0.010 + px * 0.5, abs(patches(gp * 0.9 + 5.0) + 0.25 * patches(gp * 4.3) - 0.625)))
-                        * smoothstep(0.45, 0.7, patches(gp * 0.19 + 9.0)) * FADE(6.0);
-            float tar = smoothstep(0.62, 0.75, patches(gp * 0.33 + 31.0)) * 0.06; // darker mended patches
-            float a_shade = (1.0 + stones + worn) * (1.0 - 0.65 * crack) * (1.0 - tar);
-            float a_height = (0.45 - s1) * f1 * 2.2 + (0.45 - s2) * f2 * 2.6 - crack * 4.0;
-            // concrete: fine sand grain, pores, stains
-            float p1 = cell(gp * 64.0 + 3.0);
-            float pores = smoothstep(0.16, 0.06, p1) * step(0.55, patches(gp * 17.0 + 2.0)) * FADE(64.0);
-            float sand = (patches(gp * 150.0) - 0.5) * FADE(150.0) * 0.5 + GRAIN(47.0, 9.4) * 0.4;
-            float stains = GRAIN(3.3, 13.0) * 0.10 + GRAIN(0.7, 29.0) * 0.12;
-            float hair = (1.0 - smoothstep(0.0, 0.008 + px * 0.5, abs(patches(gp * 1.7 + 11.0) - 0.5))) * smoothstep(0.55, 0.75, patches(gp * 0.4 + 2.0)) * FADE(8.0);
-            float c_shade = (1.0 + sand + stains) * (1.0 - 0.6 * pores) * (1.0 - 0.45 * hair);
-            float c_height = sand * 1.2 - pores * 3.0 - hair * 2.5;
+            // Asphalt and concrete: a grain that looks equally fine at every distance (see
+            // pixgrain). An earlier version drew stones of a fixed size, which showed near
+            // the camera and were gone further out, and cracks as dark curves: the owner
+            // found the first a pattern that appears and vanishes, the second unnatural.
+            float fine = min(length(dFdx(vworld)), length(dFdy(vworld))); // the pixel's short side: at a flat angle its long side is many times that
+            float a_shade = 1.0 + 0.30 * pixgrain(gp, fine);
+            float a_height = 0.0;
+            float c_shade = 1.0 + 0.17 * pixgrain(gp + 53.0, fine);
+            float c_height = 0.0;
             float keep = 1.0 - 0.8 * paint; // paint lies smooth over it
             made = own * mix(1.0, mix(a_shade, c_shade, paved), keep);
             height = mix(a_height, c_height, paved) * keep;
@@ -257,8 +268,7 @@ void main()
                 bool yellow = own.r - own.b > 0.16;
                 float ramp = yellow ? clamp((own.r - own.b - 0.10) / 0.30, 0.0, 1.0) : clamp((glum - 0.34) / 0.42, 0.0, 1.0);
                 float edge = smoothstep(0.38, 0.62, ramp);
-                float chips = smoothstep(0.62, 0.78, patches(gp * 21.0 + 4.0)) * smoothstep(0.45, 0.7, patches(gp * 1.1 + 15.0)) * FADE(21.0)
-                            + smoothstep(0.10, 0.02, cell(gp * 55.0 + 9.0)) * 0.5 * FADE(55.0);
+                float chips = clamp(0.5 - 1.6 * pixgrain(gp + 23.0, fine), 0.0, 1.0) * 0.35; // worn a little, evenly
                 float on = edge * (1.0 - 0.75 * clamp(chips, 0.0, 1.0)) * (1.0 - paved * (1.0 - smoothstep(0.75, 0.9, glum)));
                 // where the ramp says "between", the picture's colour is a mix: pull it to one side
                 float before = mix(0.30, 0.80, ramp), after = mix(0.30, 0.80, edge);
@@ -290,7 +300,7 @@ void main()
                 cover += m;
             }
             lawn += own * vec3(0.5, 0.42, 0.3) * (1.0 - cover); // the earth between
-            lawn = mix(own * tint, lawn, fb);
+            lawn = mix(own * tint * (1.0 + 0.5 * pixgrain(gp + 91.0, min(length(dFdx(vworld)), length(dFdy(vworld))))), lawn, fb); // further out: the same kind of grain as the road's, stronger
             made = mix(made, lawn, green);
             height = mix(height, top * 30.0 * fb, green);
         }

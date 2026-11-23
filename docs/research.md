@@ -1613,6 +1613,19 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       made-up surface has a height; the sun and lamps light its slopes. A first
       tuning with patches of half a metre and more was "too spotty" (the owner,
       watching the run): those sizes are now faint and the stones even.
+    - Third version, same day. The owner on the second: the stone pattern "is there
+      close up and then vanishes in the distance", and the cracks "look like magic".
+      Cause of the first: every size of detail was tied to a size in the world and
+      faded out where it became finer than a pixel, so beyond a few metres nothing
+      was left. Now asphalt and concrete get a grain that is the same few pixels
+      across at every distance (noise in sizes a factor 2.5 apart, only those 2 to
+      4 pixels across counting, each turned another way so the noise's grid does not
+      show; sized by the pixel's short side, since at a flat angle the long side
+      made it coarse and blotchy). Cracks, pores and the stones' relief are gone.
+      Grass keeps its blades near the camera and has the same kind of grain beyond.
+      Seen by day on the boulevard: an even fine roughness from the car to the far
+      end of the road. Not looked at: motion (sizes fade into one another as the
+      camera moves), night, rain, pavement and grass in this version.
     - Road paint, asked for by the owner ("pop more, like they would in real life"):
       the soft ramp at a line's edge in the game's picture is made steep, the paint
       brightened to a fresh white or yellow, chipped, raised a little, and it throws
