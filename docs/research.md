@@ -1682,6 +1682,16 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       seen by us.
     - `GrassDepth` scales the grass blades' layering of finding 59. Grass standing up
       as real geometry at lawn edges (the owner's item 8) is not done.
+    - Grass, second go, same day (the owner: "the grass blades are really not visible
+      as such"; their session showed the game's blurred lawn with a little grain).
+      Hypothesis for why the first blades did not show: the sine-based hash runs out
+      of digits at centimetre sizes far from the world's origin; ground grain at 50
+      also halved them. Now: single blades in small squares of lawn, placed with a
+      whole-number hash, looked through in eight slices that shift with the angle of
+      view, the squares a few pixels wide at every distance, independent of the grain
+      setting. Seen: a lawn of fine blades and tufts
+      (`work/report/detail/grass-blades.png`). Still inside the lawn's surface:
+      nothing stands over the pavement's edge.
 
 61. **Thin black lines on an Nvidia card where reflections and relief begin** (reported
     by the owner 2026-11-23 from their other machine, kit a77b1fa; not reproduced: this

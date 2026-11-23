@@ -112,6 +112,20 @@ float pixgrain(vec2 p, float px)
     return sum;
 }
 
+// Four numbers 0..1 for a square of lawn, from its whole-numbered place. (Worked out with
+// whole numbers: the sine-based hash above runs out of digits far from the world's origin
+// at centimetre sizes, which is why the first grass blades did not show.)
+vec4 blade_hash(ivec2 p)
+{
+    uvec4 v = uvec4(uint(p.x), uint(p.y), uint(p.x) ^ 0x9E3779B9u, uint(p.y) + 0x7F4A7C15u);
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+    v ^= v >> 16u;
+    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+    v ^= v >> 16u;
+    return vec4(v & 0xFFFFu) / 65535.0;
+}
+
 // Rain on standing water: the rings each drop sends out. Returns the slope they give the
 // surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
 // a time per cell; a ring widens, flattens and is gone before it would leave its cell.
@@ -338,32 +352,43 @@ void main()
                 ground_paint = on;
             }
         }
-        if (green > 0.001) {
-            // grass: blades standing at four heights; seen at an angle the higher ones slide
-            // over the lower, and the earth shows dark between them
-            vec3 gv = normalize(vworld - fr.cam.xyz);
-            vec2 slide = gv.xz / max(-gv.y, 0.22);
-            float fb = FADE(60.0);
-            vec3 tint = mix(vec3(0.82, 1.0, 0.66), vec3(1.16, 1.06, 0.72), patches(gp * 0.45 + 3.0)) * (0.85 + 0.3 * patches(gp * 1.9 + 7.0));
-            vec3 lawn = vec3(0.0);
-            float cover = 0.0, top = 0.0;
-            for (int k = 3; k >= 0; k--) {
-                float up = float(k + 1) * 0.25;
-                vec2 q = gp - slide * up * 0.06 * fr.ground.w; // blades up to 6 cm
-                float bend = patches(q * 2.3 + float(k) * 5.0) * 6.0;
-                float b = max(patches(vec2(q.x * 67.0 + bend, q.y * 11.0 + float(k) * 3.0)), patches(vec2(q.y * 59.0 - q.x * 13.0 + bend, q.x * 9.0 + q.y * 5.0 + float(k) * 7.0)));
-                float m = smoothstep(0.50 + 0.22 * up, 0.58 + 0.22 * up, b) * (1.0 - cover);
-                lawn += own * tint * mix(0.7, 1.75, up) * m;
-                top = max(top, up * m);
-                cover += m;
-            }
-            lawn += own * vec3(0.5, 0.42, 0.3) * (1.0 - cover); // the earth between
-            fb *= min(fr.ground.w, 1.0); // (0: no blades, the grain alone)
-            lawn = mix(own * tint * (1.0 + 0.5 * pixgrain(gp + 91.0, min(length(wdx), length(wdy)))), lawn, fb); // further out: the same kind of grain as the road's, stronger
-            made = mix(made, lawn, green);
-            height = mix(height, top * 30.0 * fb, green);
-        }
         made = mix(own, made, min(fr.relief.y, 1.5));
+        if (green > 0.001 && fr.ground.w > 0.0) {
+            // Grass: single blades, each standing in its own small square of lawn, leaning its
+            // own way, narrowing to a tip, dark at the foot and light at the tip. The lawn is
+            // looked through from the top down in eight slices; seen at an angle each slice
+            // shifts against the ground, so the blades stand. The squares are a few screen
+            // pixels wide at every distance (two sizes blended), so far lawns show tufts
+            // instead of a blur.
+            vec3 gv = normalize(vworld - fr.cam.xyz);
+            vec2 slide = gv.xz / max(-gv.y, 0.2);
+            float gpx = max(min(length(wdx), length(wdy)), 1e-4);
+            float level = log(max(gpx * 5.0 / 0.011, 1.0)) / log(2.5), lf = fract(level);
+            vec3 tint = mix(vec3(0.80, 1.0, 0.62), vec3(1.18, 1.08, 0.70), patches(gp * 0.45 + 3.0)) * (0.85 + 0.3 * patches(gp * 1.9 + 7.0));
+            vec3 lawn = vec3(0.0);
+            for (int size = 0; size < 2; size++) {
+                float square = 0.011 * pow(2.5, floor(level) + float(size));
+                float tall = (0.05 + 2.2 * square) * fr.ground.w; // metres
+                vec4 found = vec4(0.0); // xyz the blade's colour, w = 1: one was met
+                for (int k = 7; k >= 0 && found.w < 0.5; k--) {
+                    float up = (float(k) + 0.5) / 8.0;
+                    for (int g = 0; g < 2 && found.w < 0.5; g++) {
+                        vec2 q = (gp - slide * up * tall) / square + float(g) * vec2(0.5, 0.37);
+                        vec2 id = floor(q), f = fract(q) - 0.5;
+                        vec4 r = blade_hash(ivec2(id) + ivec2(size * 911 + g * 131));
+                        float reach = 0.55 + 0.45 * r.w; // this blade's height, of the full
+                        if (up > reach) continue;
+                        float along = up / reach; // 0 foot, 1 tip
+                        vec2 centre = (r.xy - 0.5) * 0.5 + (r.zw - 0.5) * 0.9 * along * along;
+                        if (length(f - centre) < 0.30 * (1.0 - 0.85 * along))
+                            found = vec4(mix(vec3(0.42, 0.50, 0.34), vec3(1.25, 1.45, 0.95), along) * (0.8 + 0.4 * r.x), 1.0);
+                    }
+                }
+                vec3 c0 = found.w > 0.5 ? own * tint * found.rgb : own * vec3(0.36, 0.33, 0.24); // the earth between
+                lawn += c0 * (size == 0 ? 1.0 - lf : lf);
+            }
+            made = mix(made, lawn, green * min(fr.ground.w, 1.0));
+        }
         if (green < 0.999) made *= 1.0 - 0.11 * min(tracks * fr.ground.y * (1.0 - paved) * (0.6 + 0.8 * patches(gp * 0.021 + 3.0)), 1.5) * (1.0 - green) * (1.0 - paint);
         made *= 1.0 - 0.6 * joint; // little light reaches the bottom of a joint
         // (An earlier version lit the made-up surface by how its height changed from pixel
