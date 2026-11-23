@@ -1692,6 +1692,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       setting. Seen: a lawn of fine blades and tufts
       (`work/report/detail/grass-blades.png`). Still inside the lawn's surface:
       nothing stands over the pavement's edge.
+    - Cost, measured on this machine (AMD card, 1280x960, 60 frames per second, the
+      lawn filling the lower half of the picture, 20 s of load readings per run):
+      graphics card busy 25 and 97 percent at 0 (the 97 with 44.6 frames per second
+      was the first run, with something else loading the card: not the grass, which
+      was off), 27 and 26 at 50, 27 at 100. Within the spread of the readings. The
+      owner chose 50 as the default.
 
 61. **Thin black lines on an Nvidia card where reflections and relief begin** (reported
     by the owner 2026-11-23 from their other machine, kit a77b1fa; not reproduced: this

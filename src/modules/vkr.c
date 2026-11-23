@@ -317,7 +317,7 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
  * faces, b = height, a = glass. Looked for when the texture gets its name. */
 static float g_relief = 0.05f;
 static float g_ground_detail = 0.5f; /* [vkr] GroundDetail, percent */
-static float g_joints = 0.02f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 1.0f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
+static float g_joints = 0.02f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 0.5f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
 static long st_ground_maps;
 static int g_ground_on = 1; /* the file mm2fix.ground: all of the ground's detail off or on, for with/without pictures */
 static void plant_extents(void);
@@ -2172,7 +2172,7 @@ static void init(void)
     g_joints = (float)cfg_int("vkr", "Joints", 2) / 100.0f;             /* centimetres: depth of the joints between pavement slabs; 0 = flat */
     g_tyre_wear = (float)cfg_int("vkr", "TyreWear", 100) / 100.0f;      /* percent: wheel tracks along the lanes */
     g_puddles = (float)cfg_int("vkr", "Puddles", 100) / 100.0f;         /* percent: in rain, water gathers in tracks, joints and along kerbs */
-    g_grass_depth = (float)cfg_int("vkr", "GrassDepth", 100) / 100.0f;  /* percent: grass blades with height near the camera */
+    g_grass_depth = (float)cfg_int("vkr", "GrassDepth", 50) / 100.0f;  /* percent: grass blades with height near the camera */
     g_wind = (float)cfg_int("vkr", "Wind", 100) / 100.0f;               /* percent: palms and trees sway */
     g_plant_detail = (float)cfg_int("vkr", "PlantDetail", 100) / 100.0f; /* percent: made-up detail on trunks and leaves */
     g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 50) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
