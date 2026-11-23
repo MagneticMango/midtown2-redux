@@ -1891,7 +1891,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       own: they share some hundred variables, and the capture of a draw call stays in
       one piece for the compiler. The DLL without its debug information is the same
       byte for byte before and after. Still over the 800 lines: `src/vkr/vkr_vk.c`
-      (1,870), not split.
+      (1,861), not split.
     - **Reported by the owner, open: nothing but the key colour on the Nvidia machine**
       (kit 56cb399, shipped settings, 2560x1440, RTX 4090 laptop card, present mode
       immediate; F10 brings the game's own picture; with a race resolution of
