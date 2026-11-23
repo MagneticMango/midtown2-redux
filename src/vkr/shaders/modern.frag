@@ -244,7 +244,11 @@ void main()
         float glum = dot(own, vec3(0.299, 0.587, 0.114));
         float green = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
         float paint = max(smoothstep(0.62, 0.8, glum), smoothstep(0.18, 0.3, own.r - own.b)) * (1.0 - green); // lane lines, kerb paint
-        float paved = smoothstep(0.36, 0.5, glum); // light: concrete slabs; dark: asphalt
+        // light: concrete; dark: asphalt. Judged from the picture around the place (a
+        // coarse level of it), not from the one pixel: a white line's soft edge passes
+        // through concrete's grey, and concrete must not be taken for such an edge.
+        float around = dot(textureLod(tex, uv, 3.0).rgb, vec3(0.299, 0.587, 0.114));
+        float paved = smoothstep(0.40, 0.50, around);
         float height = 0.0; // millimetres, for the light on it
         vec3 made = own;
         if (green < 0.999) {
@@ -257,22 +261,22 @@ void main()
             float a_height = 0.0;
             float c_shade = 1.0 + 0.17 * pixgrain(gp + 53.0, fine);
             float c_height = 0.0;
-            float keep = 1.0 - 0.8 * paint; // paint lies smooth over it
+            float keep = 1.0 - 0.8 * paint * (1.0 - paved); // paint lies smooth over it
             made = own * mix(1.0, mix(a_shade, c_shade, paved), keep);
             height = mix(a_height, c_height, paved) * keep;
             // Road paint. In the game's picture a line is a few soft pixels wide: its edge
             // is a ramp from asphalt grey to white. Real paint has a clean edge, is the
             // brightest thing on the road, lies a little proud of it and wears off in
             // chips. The ramp is made steep, the paint brightened, chipped and raised.
-            if (paved < 0.999 || paint > 0.0) {
+            if (paved < 0.999) { // on asphalt only
                 bool yellow = own.r - own.b > 0.16;
                 float ramp = yellow ? clamp((own.r - own.b - 0.10) / 0.30, 0.0, 1.0) : clamp((glum - 0.34) / 0.42, 0.0, 1.0);
                 float edge = smoothstep(0.38, 0.62, ramp);
                 float chips = clamp(0.5 - 1.6 * pixgrain(gp + 23.0, fine), 0.0, 1.0) * 0.35; // worn a little, evenly
-                float on = edge * (1.0 - 0.75 * clamp(chips, 0.0, 1.0)) * (1.0 - paved * (1.0 - smoothstep(0.75, 0.9, glum)));
+                float on = edge * (1.0 - 0.75 * clamp(chips, 0.0, 1.0)) * (1.0 - paved);
                 // where the ramp says "between", the picture's colour is a mix: pull it to one side
                 float before = mix(0.30, 0.80, ramp), after = mix(0.30, 0.80, edge);
-                made *= after / before;
+                made *= mix(1.0, after / before, 1.0 - paved);
                 vec3 fresh = yellow ? vec3(1.0, 0.78, 0.10) : vec3(0.96, 0.96, 0.93);
                 float lit = max(dot(c.rgb, vec3(0.299, 0.587, 0.114)) / max(glum, 0.05), 0.0); // the game's light here
                 made = mix(made, fresh * min(lit, 1.6) * (0.92 + 0.16 * patches(gp * 37.0)), on * 0.85);
