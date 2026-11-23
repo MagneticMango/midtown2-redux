@@ -59,23 +59,31 @@ class PatchSites(unittest.TestCase):
         for f in sorted((ROOT / "src/modules").glob("*.c")):
             lines = f.read_text().splitlines()
             for i, line in enumerate(lines):
-                m = re.search(r"expect\[[^\]]*\]\s*=\s*\{([^}]*)\}", line)
+                m = re.search(r"expect\w*\[[^\]]*\]\s*=\s*\{([^}]*)\}", line)
                 if not m:
                     continue
                 want = bytes(int(x, 0) for x in m[1].replace(" ", "").split(",") if x)
                 # the address: a GAME_ macro (not the array's size) in the lines around it
-                near = " ".join(lines[max(0, i - 2):i + 4]).replace(line, re.sub(r"expect\[[^\]]*\]", "", line))
-                same_line = re.sub(r"expect\[[^\]]*\]", "", line)
+                near = " ".join(lines[max(0, i - 2):i + 4]).replace(line, re.sub(r"expect\w*\[[^\]]*\]", "", line))
+                same_line = re.sub(r"expect\w*\[[^\]]*\]", "", line)
                 names = [n for n in re.findall(r"GAME_\w+", same_line) + re.findall(r"GAME_\w+", near) if n in defines and defines[n] >= 0x400000]
                 self.assertTrue(names, f"{f.name}:{i + 1}: no address macro next to expect[]")
                 found.append((f.name, names[0], defines[names[0]], want))
         return found
+
+    def unchecked(self):
+        """How many lines declare an array of expected bytes, however it is named or laid out."""
+        n = 0
+        for f in sorted((ROOT / "src/modules").glob("*.c")):
+            n += sum(1 for line in f.read_text().splitlines() if re.search(r"\bBYTE\s+\w*expect\w*\s*\[[^=]*=\s*\{", line))
+        return n
 
     def test_expected_bytes_are_in_the_exe(self):
         need_game()
         exe = Exe()
         sites = self.sites()
         self.assertGreaterEqual(len(sites), 6)
+        self.assertEqual(self.unchecked(), len(sites), "an expect...[] array the pattern above does not read: its bytes are not compared")
         for fname, macro, va, want in sites:
             with self.subTest(module=fname, site=macro):
                 self.assertEqual(exe.section_of(va), ".text", f"{macro} = {va:#x} is not in the code section")
@@ -166,6 +174,30 @@ class Map(unittest.TestCase):
         text = (ROOT / "map/functions.tsv").read_text()
         missing = [r[1] for r in self.rows() if not r[2].startswith("data:") and f"{r[0]}\t" not in text]
         self.assertEqual(missing, [], "run tools/buildmap.py")
+
+
+class HostUnits(unittest.TestCase):
+    """tests/host/*.c: the plain logic of our code, built for this machine with the address
+    and undefined-behaviour checkers and run. Each file names the sources it needs in a
+    line "sources: a.c b.c" of its first comment and prints "ok"."""
+
+    def test_units(self):
+        out = ROOT / "build/host"
+        out.mkdir(parents=True, exist_ok=True)
+        tests = sorted((ROOT / "tests/host").glob("test_*.c"))
+        self.assertGreaterEqual(len(tests), 1)
+        for t in tests:
+            with self.subTest(unit=t.name):
+                m = re.search(r"sources:([^\n]*)", t.read_text())
+                self.assertTrue(m, "no sources: line")
+                exe = out / t.stem
+                r = subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DHOST_TEST",
+                                    "-o", str(exe), str(t)] + [str(ROOT / x) for x in m[1].split()] + ["-lm"], capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stderr.strip()), (0, ""), r.stderr[-3000:])
+                r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
+                self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+                self.assertIn("ok", r.stdout)
+                self.assertNotIn("Sanitizer", r.stderr)
 
 
 class Repository(unittest.TestCase):

@@ -3,7 +3,6 @@
 #define VKR_GROUND_H
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 
 /* rgba: the picture, w x h, 4 bytes per pixel. name: the game's name for it. Returns a map
  * (r, g lean; b height; a wheel tracks) of *mw x *mh to be freed by the caller, or NULL

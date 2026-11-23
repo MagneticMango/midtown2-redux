@@ -16,6 +16,7 @@
  * two of them is a lane, and wheels run a quarter of its width either side of its middle. */
 #include "vkr_ground.h"
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,7 +42,7 @@ static float smooth(float a, float b, float x)
  * line. The owner disliked both. The picture's fainter joints stay as they are painted.) */
 static int find_joints(const float *l, int w, int h, int rows, unsigned char *mark)
 {
-    int n = rows ? h : w, len = rows ? w : h, i, j, found = 0;
+    int n = rows ? h : w, len = rows ? w : h, i, j, k, start, found = 0;
     float *depth = calloc((size_t)n, sizeof(float));
     if (!depth) return 0;
 #define L(i, j) (rows ? l[(((i) + n) % n) * w + (j)] : l[(j) * w + (((i) + n) % n)])
@@ -55,18 +56,23 @@ static int find_joints(const float *l, int w, int h, int rows, unsigned char *ma
         }
         if (darker * 10 >= len * 7 && sum / (float)len >= 0.045f) depth[i] = sum / (float)len;
     }
-    for (i = 0; i < n; i++)
+    /* (the picture repeats: its last row and its first are neighbours, and a joint lying on
+     * the edge is one joint. So the walk starts behind a row that is none.) */
+    for (start = 0; start < n && depth[start] > 0.0f; start++) {}
+    if (start == n) { free(depth); return 0; } /* every row "a joint": none */
+    for (k = 1; k <= n; k++) {
+        i = (start + k) % n;
         if (depth[i] > 0.0f) {
             int e = i, best = i;
-            while (e + 1 < n && depth[e + 1] > 0.0f) { e++; if (depth[e] > depth[best]) best = e; }
+            while (k < n && depth[(e + 1) % n] > 0.0f) { e = (e + 1) % n; k++; if (depth[e] > depth[best]) best = e; }
             {   /* how strong: the picture's clearest joints full, a faint one a sixth of that */
                 float t = (depth[best] - 0.05f) / 0.20f;
                 unsigned char strength = (unsigned char)(255.0f * (t < 0.16f ? 0.16f : t > 1.0f ? 1.0f : t));
                 for (j = 0; j < len; j++) mark[rows ? best * w + j : j * w + best] = strength;
             }
             found++;
-            i = e;
         }
+    }
 #undef L
     free(depth);
     return found;
@@ -101,38 +107,51 @@ uint8_t *ground_map(const uint8_t *rgba, int w, int h, const char *name, int *mw
             ncol = find_joints(l, w, h, 0, colline);
         }
         if (nrow + ncol > 0) {
-            /* a groove 0.4 texels wide with slanting sides, along each line's middle */
+            /* A groove 0.4 texels wide with slanting sides, along each line's middle. The
+             * groove's shape is laid out on a grid four times as fine as the picture; a map
+             * texel that covers several places of that grid takes the deepest of them, so a
+             * joint is cut as deep in a large picture (a coarser map) as in a small one.
+             * (Before, a 256-pixel picture's joints came out a quarter as deep: every one of
+             * its map texels lay a quarter texel from the line. tests/host/test_ground.c) */
+            int sub = 4 / scale, a, b;
             for (y = 0; y < H; y++)
                 for (x = 0; x < W; x++) {
-                    float deepest = 0.0f, v = ((float)y + 0.5f) / (float)scale, u = ((float)x + 0.5f) / (float)scale;
-                    int ty = (int)v, tx = (int)u, k;
-                    for (k = -1; k <= 1; k++) {
-                        int r = (ty + k + h) % h, c = (tx + k + w) % w;
-                        float dr = fabsf(v - ((float)(ty + k) + 0.5f)), dc = fabsf(u - ((float)(tx + k) + 0.5f));
-                        float gr = (1.0f - smooth(0.10f, 0.32f, dr)) * (float)rowline[r * w + tx] / 255.0f;
-                        float gc = (1.0f - smooth(0.10f, 0.32f, dc)) * (float)colline[ty * w + c] / 255.0f;
+                    float deepest = 0.0f;
+                    int ty = y / scale, tx = x / scale;
+                    for (a = 0; a < sub; a++) {
+                        float dr = fabsf(((float)(y * sub + a) + 0.5f) / 4.0f - ((float)ty + 0.5f));
+                        float gr = (1.0f - smooth(0.10f, 0.32f, dr)) * (float)rowline[ty * w + tx] / 255.0f;
                         if (gr > deepest) deepest = gr;
+                    }
+                    for (b = 0; b < sub; b++) {
+                        float dc = fabsf(((float)(x * sub + b) + 0.5f) / 4.0f - ((float)tx + 0.5f));
+                        float gc = (1.0f - smooth(0.10f, 0.32f, dc)) * (float)colline[ty * w + tx] / 255.0f;
                         if (gc > deepest) deepest = gc;
                     }
                     height[y * W + x] = 1.0f - deepest;
                 }
         } else if (stone && w >= 128) {
             /* irregular joints: darker than the surroundings (the mean of 9 x 9 around) */
-            for (y = 0; y < H; y++)
-                for (x = 0; x < W; x++) {
-                    int sx = x / scale, sy = y / scale, dx, dy;
-                    float mean = 0;
-                    for (dy = -4; dy <= 4; dy++)
-                        for (dx = -4; dx <= 4; dx++) mean += l[((sy + dy + h) % h) * w + (sx + dx + w) % w];
-                    mean /= 81.0f;
-                    height[y * W + x] = 1.0f - smooth(0.05f, 0.14f, mean - l[sy * w + sx]);
-                }
-            nrow = -1;
+            float *deep = malloc(sizeof(float) * (size_t)w * h); /* per texel of the picture, once */
+            if (deep) {
+                int sx, sy, dx, dy;
+                for (sy = 0; sy < h; sy++)
+                    for (sx = 0; sx < w; sx++) {
+                        float mean = 0;
+                        for (dy = -4; dy <= 4; dy++)
+                            for (dx = -4; dx <= 4; dx++) mean += l[((sy + dy + h) % h) * w + (sx + dx + w) % w];
+                        deep[sy * w + sx] = smooth(0.05f, 0.14f, mean / 81.0f - l[sy * w + sx]);
+                    }
+                for (y = 0; y < H; y++)
+                    for (x = 0; x < W; x++) height[y * W + x] = 1.0f - deep[(y / scale) * w + x / scale];
+                free(deep);
+                nrow = -1;
+            }
         }
     }
     if (road) {
         /* painted lines: rows whose brightest tenth stands out from the road's usual grey */
-        float *row = malloc(sizeof(float) * (size_t)w), *all = malloc(sizeof(float) * (size_t)h), usual;
+        float *row = malloc(sizeof(float) * (size_t)(w > h ? w : h)), *all = malloc(sizeof(float) * (size_t)h), usual;
         int bounds[40], nb = 0;
         if (row && all) {
             for (y = 0; y < h; y++) {
@@ -140,9 +159,9 @@ uint8_t *ground_map(const uint8_t *rgba, int w, int h, const char *name, int *mw
                 qsort(row, (size_t)w, sizeof(float), cmp_float);
                 all[y] = row[w * 9 / 10];
             }
-            memcpy(row, all, sizeof(float) * (size_t)(h < w ? h : w));
-            qsort(row, (size_t)(h < w ? h : w), sizeof(float), cmp_float);
-            usual = row[(h < w ? h : w) / 2];
+            memcpy(row, all, sizeof(float) * (size_t)h); /* (of all rows: a picture taller than wide used to be judged by its first `width` rows) */
+            qsort(row, (size_t)h, sizeof(float), cmp_float);
+            usual = row[h / 2];
             bounds[nb++] = 0;
             for (y = 0; y < h && nb < 38; y++)
                 if (all[y] > usual + 0.18f) {
