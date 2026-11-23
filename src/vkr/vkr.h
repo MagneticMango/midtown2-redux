@@ -25,6 +25,9 @@ enum {
     VKR_CULL_CCW = 256,
     VKR_CLAMP_U = 512,
     VKR_CLAMP_V = 1024,
+    VKR_PLANT = 16384,    /* a palm or tree: sways in the wind (modern mode). In the modern mode its world matrix carries, in the
+                           * two places that are otherwise 0 (elements 3 and 7), the height of the tree's foot and the tree's full
+                           * height, both in the tree's own coordinates: the shaders take them out again */
     VKR_LINES = 4096,     /* the indices are pairs: line segments one pixel wide (the game's sparks) */
     VKR_FOG = 2048,       /* fade to the frame's fog colour with distance */
     VKR_VERTEX_DIFFUSE = 8192, /* with VKR_LIT: the vertex colour takes the place of the material's diffuse colour */

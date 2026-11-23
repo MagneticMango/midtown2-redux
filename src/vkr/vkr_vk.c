@@ -1202,7 +1202,7 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
             memcpy(e->world, d->world, 64);
             {
                 static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-                e->plain = !(d->flags & VKR_ALPHATEST) && !memcmp(d->world, ident, 64);
+                e->plain = !(d->flags & (VKR_ALPHATEST | VKR_PLANT)) && !memcmp(d->world, ident, 64);
             }
             e->seen = g_keep_frame;
             g_keep_list[g_keep_n] = slot_of_e;
@@ -1461,7 +1461,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                     push.depth[0] = 0.0f; push.depth[1] = 1.0f; push.depth[3] = (float)d->kind;
                     /* blended cut-outs are drawn solid here: only their clearly solid parts (a faint layer over a wall would cover it) */
                     if ((d->flags & VKR_BLEND_ALPHA) && push.ambient_ref[3] < 0.5f) push.ambient_ref[3] = 0.5f;
-                    push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0));
+                    push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
                     vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
                     vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
                 }
@@ -1503,7 +1503,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 memcpy(push.world, d->world, 64);
                 push.ambient_ref[3] = d->alpha_ref;
                 push.diffuse[3] = 1.0f;
-                push.emissive_flags[3] = (float)(((d->flags & VKR_TEXTURED) ? 2 : 0) | ((d->flags & VKR_ALPHATEST) ? 4 : 0) | ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0));
+                push.emissive_flags[3] = (float)(((d->flags & VKR_TEXTURED) ? 2 : 0) | ((d->flags & VKR_ALPHATEST) ? 4 : 0) | ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
                 vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
                 vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
                 g_shadow_info[2]++;
@@ -1535,7 +1535,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                         memcpy(push.world, e->world, 64);
                         push.ambient_ref[3] = e->alpha_ref;
                         push.diffuse[3] = 1.0f;
-                        push.emissive_flags[3] = plain ? 0.0f : (float)(((e->flags & VKR_TEXTURED) ? 2 : 0) | ((e->flags & VKR_ALPHATEST) ? 4 : 0) | ((e->flags & VKR_BLEND_ALPHA) ? 32 : 0));
+                        push.emissive_flags[3] = plain ? 0.0f : (float)(((e->flags & VKR_TEXTURED) ? 2 : 0) | ((e->flags & VKR_ALPHATEST) ? 4 : 0) | ((e->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((e->flags & VKR_PLANT) ? 4096 : 0));
                         vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
                         plain_unset = 0;
                     }

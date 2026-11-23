@@ -23,7 +23,8 @@ int menu_open(void) { return g_open; }
 
 static int key_hit(int vk, int *was)
 {
-    int down = (GetAsyncKeyState(vk) & 0x8000) != 0, hit = down && !*was;
+    SHORT state = GetAsyncKeyState(vk);
+    int down = (state & 0x8000) != 0, hit = (down || (state & 1)) && !*was; /* (the low bit: pressed and let go between two looks) */
     *was = down;
     return hit;
 }

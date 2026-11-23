@@ -28,6 +28,8 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 vp;
     vec4 local;        // x = number of lights at places for this view, y = their strength, z = rain rings on standing water (0 = none), w = surface detail (0 = none)
     vec4 relief;       // x = metres the windows marked in the maps sit back in the wall (0 = flat), y = grain on the ground (0 = none)
+    vec4 ground;       // x = metres the joints between pavement slabs are deep, y = wheel tracks on roads, z = rain water gathers in tracks and joints, w = grass blades' height
+    vec4 plants;       // x = wind, y = made-up detail on trunks, z = time in seconds
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
@@ -192,7 +194,7 @@ void main()
     vec2 uv = vuv;
     vec2 uvdx = dFdx(vuv), uvdy = dFdy(vuv);
     float sunk = 0.0; // how deep the ray went, 0..1 of the full depth
-    if (fr.relief.x > 0.0 && fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & (64 | 1024)) == 0) {
+    if (fr.relief.x > 0.0 && fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & (64 | 1024 | 2048)) == 0) {
         vec3 rp1 = dFdx(vworld), rp2 = dFdy(vworld);
         vec3 rn = normalize(cross(rp1, rp2));
         vec3 rv = normalize(vworld - fr.cam.xyz);
@@ -224,6 +226,43 @@ void main()
             }
         }
     }
+    // The ground's own map (made from the game's picture: vkr_ground.c): b = height, with
+    // the joints between pavement slabs cut in as narrow grooves; r, g = how the surface
+    // leans there; a = the lanes' wheel tracks. Seen at an angle the bottom of a joint
+    // shifts against its edges: the ray of sight is followed down, as for the windows.
+    float joint = 0.0, tracks = 0.0; // how deep in a joint (0..1), how much run over (0..1)
+    vec2 jtilt = vec2(0.0);
+    if ((flags & 2048) != 0 && (flags & 2) != 0 && (fr.ground.x > 0.0 || fr.ground.y > 0.0 || fr.ground.z > 0.0)) {
+        if (fr.ground.x > 0.0) {
+            vec3 rp1 = dFdx(vworld), rp2 = dFdy(vworld);
+            vec3 rn = normalize(cross(rp1, rp2));
+            vec3 rv = normalize(vworld - fr.cam.xyz);
+            if (dot(rn, rv) > 0.0) rn = -rn;
+            vec3 rc2 = cross(rp2, rn), rc1 = cross(rn, rp1);
+            float det = dot(rp1, rc2);
+            vec3 along = (rv - rn * dot(rv, rn)) / max(-dot(rv, rn), 0.25);
+            if (abs(det) > 1e-12) {
+                vec2 shift = vec2(dot(rc2 * uvdx.x + rc1 * uvdy.x, along), dot(rc2 * uvdx.y + rc1 * uvdy.y, along)) / det * fr.ground.x;
+                const int JSTEPS = 6;
+                float layer = 1.0 / float(JSTEPS), at = 0.0, last = 0.0;
+                float deep = 1.0 - textureGrad(maps, uv, uvdx, uvdy).b, before = deep;
+                vec2 here = uv;
+                for (int i = 0; i < JSTEPS && at < deep; i++) {
+                    last = at; before = deep;
+                    at += layer; here += shift * layer;
+                    deep = 1.0 - textureGrad(maps, here, uvdx, uvdy).b;
+                }
+                if (at > 0.0) {
+                    float a0 = before - last, a1 = at - deep;
+                    here -= shift * layer * (a0 + a1 > 1e-5 ? clamp(a1 / (a0 + a1), 0.0, 1.0) : 0.0);
+                }
+                uv = here;
+            }
+        }
+        vec4 gm = textureGrad(maps, uv, uvdx, uvdy);
+        if (fr.ground.x > 0.0) { joint = 1.0 - gm.b; jtilt = (gm.rg - 128.0 / 255.0) * 2.0; }
+        tracks = gm.a;
+    }
     if ((flags & 2) != 0) { vec4 texel = textureGrad(tex, uv, uvdx, uvdy); c *= texel; own *= texel.rgb; }
     c.rgb *= 1.0 - 0.18 * sunk; own *= 1.0 - 0.18 * sunk; // a recess takes a little less of the sky's light
     // Detail on the ground. The game's road, pavement and grass pictures cover metres with
@@ -236,7 +275,7 @@ void main()
     // surface has a height, and the sun lights its slopes.
     vec3 ground_n = vec3(0.0);
     float ground_paint = 0.0; // road paint at this place, 0..1
-    if (fr.relief.y > 0.0 && (flags & 2048) != 0 && (flags & 2) != 0) {
+    if ((fr.relief.y > 0.0 || joint > 0.0 || tracks > 0.0) && (flags & 2048) != 0 && (flags & 2) != 0) {
         vec2 gp = vworld.xz;
         float px = max(length(fwidth(vworld)), 1e-4); // metres across one screen pixel here
         #define FADE(f) clamp(1.0 - px * (f) * 1.2, 0.0, 1.0)
@@ -257,7 +296,10 @@ void main()
             // the camera and were gone further out, and cracks as dark curves: the owner
             // found the first a pattern that appears and vanishes, the second unnatural.
             float fine = min(length(dFdx(vworld)), length(dFdy(vworld))); // the pixel's short side: at a flat angle its long side is many times that
-            float a_shade = 1.0 + 0.30 * pixgrain(gp, fine);
+            // Wheel tracks along the lanes (from the ground's map): run smooth and a little
+            // darker with rubber, more in some stretches than in others.
+            float wear = tracks * fr.ground.y * (1.0 - paved) * (0.6 + 0.8 * patches(gp * 0.021 + 3.0));
+            float a_shade = (1.0 + 0.30 * (1.0 - 0.6 * min(wear, 1.0)) * pixgrain(gp, fine));
             float a_height = 0.0;
             float c_shade = 1.0 + 0.17 * pixgrain(gp + 53.0, fine);
             float c_height = 0.0;
@@ -270,12 +312,14 @@ void main()
             // chips. The ramp is made steep, the paint brightened, chipped and raised.
             if (paved < 0.999) { // on asphalt only
                 bool yellow = own.r - own.b > 0.16;
-                float ramp = yellow ? clamp((own.r - own.b - 0.10) / 0.30, 0.0, 1.0) : clamp((glum - 0.34) / 0.42, 0.0, 1.0);
+                // (white: how far the place stands out from the picture around it, so that a plain grey surface, however light, is no line)
+                float ramp = yellow ? clamp((own.r - own.b - 0.10) / 0.30, 0.0, 1.0) : clamp((glum - around - 0.05) / max(0.74 - around, 0.12), 0.0, 1.0);
                 float edge = smoothstep(0.38, 0.62, ramp);
                 float chips = clamp(0.5 - 1.6 * pixgrain(gp + 23.0, fine), 0.0, 1.0) * 0.35; // worn a little, evenly
                 float on = edge * (1.0 - 0.75 * clamp(chips, 0.0, 1.0)) * (1.0 - paved);
                 // where the ramp says "between", the picture's colour is a mix: pull it to one side
-                float before = mix(0.30, 0.80, ramp), after = mix(0.30, 0.80, edge);
+                float low = yellow ? 0.30 : max(around, 0.05);
+                float before = mix(low, 0.80, ramp), after = mix(low, 0.80, edge);
                 made *= mix(1.0, after / before, 1.0 - paved);
                 vec3 fresh = yellow ? vec3(1.0, 0.78, 0.10) : vec3(0.96, 0.96, 0.93);
                 float lit = max(dot(c.rgb, vec3(0.299, 0.587, 0.114)) / max(glum, 0.05), 0.0); // the game's light here
@@ -309,6 +353,8 @@ void main()
             height = mix(height, top * 30.0 * fb, green);
         }
         made = mix(own, made, min(fr.relief.y, 1.5));
+        if (green < 0.999) made *= 1.0 - 0.11 * min(tracks * fr.ground.y * (1.0 - paved) * (0.6 + 0.8 * patches(gp * 0.021 + 3.0)), 1.5) * (1.0 - green) * (1.0 - paint);
+        made *= 1.0 - 0.6 * joint; // little light reaches the bottom of a joint
         // the light on the made-up surface: its slope from how the height changes across the screen
         vec2 ax = dFdx(gp), ay = dFdy(gp);
         float hx = dFdx(height), hy = dFdy(height), gdet = ax.x * ay.y - ax.y * ay.x;
@@ -320,6 +366,19 @@ void main()
                 vec3 toward = -fr.sun.xyz;
                 float flatlit = max(toward.y, 0.2);
                 made *= mix(1.0, clamp(max(dot(ground_n, toward), 0.0) / flatlit, 0.35, 1.8), 0.75 * sun);
+            }
+        }
+        if (dot(jtilt, jtilt) > 0.0004) { // the sides of a joint: one takes the sun, the other is in shade
+            vec3 n0 = normalize(cross(dFdx(vworld), dFdy(vworld)));
+            if (dot(n0, fr.cam.xyz - vworld) < 0.0) n0 = -n0;
+            vec3 p1 = dFdx(vworld), p2 = dFdy(vworld);
+            vec3 c2 = cross(p2, n0), c1 = cross(n0, p1);
+            vec3 tu = c2 * uvdx.x + c1 * uvdy.x, tv = c2 * uvdx.y + c1 * uvdy.y;
+            float scale = inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-12));
+            ground_n = normalize(n0 + (tu * jtilt.x + tv * jtilt.y) * scale * min(fr.ground.x * 100.0, 3.0));
+            if (fr.sun.w > 0.0) {
+                vec3 toward = -fr.sun.xyz;
+                made *= mix(1.0, clamp(max(dot(ground_n, toward), 0.0) / max(dot(n0, toward), 0.2), 0.45, 1.6), 0.8 * sun);
             }
         }
         vec3 factor = made / max(own, vec3(0.004));
@@ -454,6 +513,8 @@ void main()
             float wet = fr.misc.x * smoothstep(0.75, 0.95, flat_normal.y);
             float level = smoothstep(0.955, 0.985, flat_normal.y);
             float water = 0.5 * patches(vworld.xz * 0.07) + 0.3 * patches(vworld.xz * 0.23 + 7.3) + 0.2 * patches(vworld.xz * 0.9 + 3.1);
+            // rain water runs to where the ground is lowest: the lanes' wheel tracks, the joints between slabs
+            water += fr.ground.z * (0.085 * tracks + 0.3 * joint - 0.02);
             float puddle = smoothstep(0.555, 0.60, water) * level;
             bool grass = c.g > c.r * 1.15 && c.g > c.b * 1.15;
             float bright = dot(c.rgb, vec3(0.299, 0.587, 0.114));
@@ -495,11 +556,28 @@ void main()
         c.a = mix(c.a, 1.0, 0.7 * gamount);
         c.rgb *= 1.0 - 0.5 * gamount;
     }
+    // Palms and trees (told by the game's names for their textures): the trunk gets the
+    // rings old leaf bases leave, each with a lit lip and a shaded underside, and fibres
+    // running up it; leaves get a fine grain. All of it fades where it would be finer
+    // than the screen's pixels.
+    if (fr.plants.y > 0.0 && (flags & 4096) != 0 && (flags & 2) != 0) {
+        float tpx = max(length(fwidth(vworld)), 1e-4);
+        float fine = min(length(dFdx(vworld)), length(dFdy(vworld)));
+        float leaf = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
+        vec2 round_ = vec2(vworld.x + vworld.z, vworld.x - vworld.z);
+        float ring = fract(vworld.y / 0.16 + 0.35 * patches(round_ * 2.3));
+        float rings = (smoothstep(0.0, 0.18, ring) * (1.0 - smoothstep(0.55, 1.0, ring)) - 0.45) * clamp(1.0 - tpx / 0.16 * 2.5, 0.0, 1.0);
+        float fibres = (patches(vec2(round_.x * 55.0, vworld.y * 3.0)) - 0.5) * clamp(1.0 - tpx * 55.0 * 1.2, 0.0, 1.0);
+        float bark = 1.0 + (0.55 * rings + 0.35 * fibres + 0.3 * pixgrain(round_ + vworld.y, fine)) * fr.plants.y;
+        float blade = 1.0 + 0.45 * pixgrain(round_ * 1.3 + vworld.y * 0.7, fine) * fr.plants.y;
+        float f = mix(bark, blade, leaf);
+        c.rgb *= f; own *= f;
+    }
     // Surface detail (the city's walls and objects that stand still): where the texture's
     // map says glass, the surface mirrors the surroundings like a window; where it says
     // the surface turns away from flat, it takes more or less of the sun.
     vec3 detail_n = vec3(0.0); // the direction with the map's relief, where there is a map
-    if (fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & 64) == 0 && !water) {
+    if (fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & (64 | 2048)) == 0 && !water) {
         vec4 mp = textureGrad(maps, uv, uvdx, uvdy);
         vec2 tilt = (mp.rg - 128.0 / 255.0) * 2.0;
         if (mp.a > 0.01 || dot(tilt, tilt) > 0.0004) {

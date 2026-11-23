@@ -19,6 +19,7 @@
 #include "../core/game.h"
 #include "../vkr/vkr.h"
 #include "vkr_menu.h"
+#include "vkr_ground.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -130,6 +131,7 @@ typedef struct {
     void *last_src;
     /* what the game calls it, asked from module scene: decides the material */
     int named, name_tries; unsigned long name_frame; uint32_t material; int glow; /* GLOW_: which light its glow belongs to */ int glow_told; uint32_t name;
+    int ground_map; uint32_t ground_name; /* its map is made from its own pixels (vkr_ground.c); the name that was tried for */
     uint32_t maps; int maps_state; /* the surface-detail map: its texture; 0 = not looked for, 1 = none, 2 = loaded, 3 = there, to be loaded */ /* (a number made of the name, only to tell a change by; 0 = none) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;
@@ -316,6 +318,9 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 static float g_relief = 0.0f;
 static float g_ground_detail = 1.0f; /* [vkr] GroundDetail, percent */
 static float g_joints = 0.01f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 1.0f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
+static long st_ground_maps;
+static int g_ground_on = 1; /* the file mm2fix.ground: all of the ground's detail off or on, for with/without pictures */
+static void plant_extents(void);
 static int g_plain; /* F8: the original look for the moment, whatever is switched on */
 static void menu_over(void);
 static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
@@ -440,6 +445,14 @@ static void upload_pixels(tex_entry *e, const BYTE *pixels, DWORD pitch, DWORD w
         e->texture = vkr_texture_set(e->texture, (int)w, (int)h, rgba);
         if (e->texture && e->maps_state == 3) { /* its map: loaded once, tied to the texture while that is new */
             const char *name = scene_texture_name(e->key, e->last_src, (unsigned long)g_frame_no);
+            if (!e->maps && name && e->ground_map) { /* road or pavement: joints and wheel tracks, found in the picture itself */
+                int mw = 0, mh = 0;
+                char what[64];
+                uint8_t *m = ground_map(rgba, (int)w, (int)h, name, &mw, &mh, what, sizeof(what));
+                static int told;
+                if (m) { e->maps = vkr_texture_set(0, mw, mh, m); free(m); st_ground_maps++; }
+                if (told < 40) { told++; log_printf("vkr: ground map for %s (%lux%lu): %s", name, (unsigned long)w, (unsigned long)h, m ? what : "nothing found"); }
+            } else
             if (!e->maps && name) e->maps = load_maps(name);
             if (e->maps && vkr_texture_maps(e->texture, e->maps)) { e->maps_state = 2; st_maps_loaded++; }
             else if (!e->maps) e->maps_state = 1;
@@ -499,7 +512,11 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? VKR_MAT_PLANT : VKR_MAT_NONE;
             if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
                 char path[MAX_PATH];
-                if (maps_path(path, sizeof(path), name)) {
+                int from_file = maps_path(path, sizeof(path), name);
+                int try_ground = !from_file && ground && e->ground_name != id; /* once per name */
+                if (try_ground) e->ground_name = id;
+                e->ground_map = try_ground;
+                if (from_file || try_ground) {
                     e->maps_state = 3;
                     if (e->texture) { vkr_texture_free(e->texture); e->texture = 0; } /* made again with its map */
                     e->stale = 1;
@@ -1009,6 +1026,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     {
         tex_entry *te = s_tex0 && dr->texture ? tex_find(s_tex0, 0) : NULL;
         dr->material = te && te->material ? te->material : scene_detailed_car() ? VKR_MAT_LACQUER : VKR_MAT_NONE;
+        if (dr->material == VKR_MAT_PLANT) dr->flags |= VKR_PLANT;
         if (dr->kind == VKR_KIND_GLOW && te && te->glow && f_nglows < MAX_FRAME_GLOWS) { f_glows[f_nglows].draw = (uint32_t)(dr - f_draws); f_glows[f_nglows].cls = te->glow; f_nglows++; }
         if (dr->kind == VKR_KIND_GLOW && te && te->named && !te->glow && !te->glow_told && g_lights) {
             /* a glow whose texture is not one of the lights we know: named once, so that it can be added */
@@ -1690,7 +1708,8 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
     f_frame.relief = g_relief;
     f_frame.ground_detail = g_ground_detail;
-    f_frame.joints = g_joints; f_frame.tyre_wear = g_tyre_wear; f_frame.puddles = g_puddles; f_frame.grass_depth = g_grass_depth;
+    if (!g_ground_on) f_frame.ground_detail = 0.0f;
+    f_frame.joints = g_ground_on ? g_joints : 0.0f; f_frame.tyre_wear = g_ground_on ? g_tyre_wear : 0.0f; f_frame.puddles = g_ground_on ? g_puddles : 0.0f; f_frame.grass_depth = g_ground_on ? g_grass_depth : 0.0f;
     f_frame.wind = g_wind; f_frame.plant_detail = g_plant_detail;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
@@ -1713,6 +1732,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
             }
         }
     }
+    plant_extents();
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     {   /* say when the sun's shadows start or stop being drawn */
         static int was = -1;
@@ -1908,6 +1928,60 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
     return hr;
 }
 
+/* Trees for the wind: the game draws a tree in several pieces (trunk, crown, leaves) about
+ * the tree's own middle. All pieces placed at the same spot are one tree; its lowest point
+ * and its height go into the pieces' world matrices (see VKR_PLANT). Modern mode only: the
+ * original shaders take the matrix as it is. */
+static void plant_extents(void)
+{
+    static struct { float at[3], lo, hi; } trees[256];
+    static float lo_of[4096], hi_of[4096]; static uint32_t draw_of[4096];
+    int ntrees = 0, nplants = 0, i, t;
+    uint32_t k, j;
+    if (!f_frame.modern) return;
+    for (k = 0; k < f_ndraws && nplants < 4096; k++) {
+        const vkr_draw *d = &f_draws[k];
+        float lo = 1e9f, hi = -1e9f;
+        if (!(d->flags & VKR_PLANT)) continue;
+        for (j = 0; j < d->index_count; j++) { float y = f_verts[f_idx[d->first_index + j]].pos[1]; if (y < lo) lo = y; if (y > hi) hi = y; }
+        if (lo > hi) continue;
+        draw_of[nplants] = k; lo_of[nplants] = lo; hi_of[nplants] = hi; nplants++;
+        for (t = 0; t < ntrees; t++) if (!memcmp(trees[t].at, &d->world[12], 12)) break;
+        if (t == ntrees) { if (ntrees == 256) continue; memcpy(trees[t].at, &d->world[12], 12); trees[t].lo = lo; trees[t].hi = hi; ntrees++; }
+        if (lo < trees[t].lo) trees[t].lo = lo;
+        if (hi > trees[t].hi) trees[t].hi = hi;
+    }
+    for (i = 0; i < nplants; i++) {
+        vkr_draw *d = &f_draws[draw_of[i]];
+        float lo = lo_of[i], hi = hi_of[i];
+        for (t = 0; t < ntrees; t++) if (!memcmp(trees[t].at, &d->world[12], 12)) { lo = trees[t].lo; hi = trees[t].hi; break; }
+        d->world[3] = lo; d->world[7] = hi - lo;
+        /* A trunk is a prism of a few flat sides: its corners get the mean direction of the
+         * sides meeting there, so that light runs round it smoothly. */
+        if (!(d->flags & VKR_ALPHATEST) && d->index_count <= 600 && d->index_count % 3 == 0) {
+            static float sum[600][3];
+            uint32_t a, b;
+            memset(sum, 0, sizeof(float) * 3 * d->index_count);
+            for (a = 0; a + 2 < d->index_count; a += 3) {
+                const float *p0 = f_verts[f_idx[d->first_index + a]].pos, *p1 = f_verts[f_idx[d->first_index + a + 1]].pos, *p2 = f_verts[f_idx[d->first_index + a + 2]].pos;
+                float e1[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] }, e2[3] = { p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2] };
+                float fn[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+                const float *old = f_verts[f_idx[d->first_index + a]].normal;
+                if (fn[0] * old[0] + fn[1] * old[1] + fn[2] * old[2] < 0.0f) { fn[0] = -fn[0]; fn[1] = -fn[1]; fn[2] = -fn[2]; } /* the way the game's own normal points */
+                for (b = 0; b < d->index_count; b++) { /* every corner at one of this side's three places */
+                    const float *q = f_verts[f_idx[d->first_index + b]].pos;
+                    if (!memcmp(q, p0, 12) || !memcmp(q, p1, 12) || !memcmp(q, p2, 12)) { sum[b][0] += fn[0]; sum[b][1] += fn[1]; sum[b][2] += fn[2]; }
+                }
+            }
+            for (b = 0; b < d->index_count; b++) {
+                float len = (float)sqrt(sum[b][0] * sum[b][0] + sum[b][1] * sum[b][1] + sum[b][2] * sum[b][2]);
+                float *nrm = f_verts[f_idx[d->first_index + b]].normal;
+                if (len > 1e-9f && (nrm[0] != 0.0f || nrm[1] != 0.0f || nrm[2] != 0.0f)) { nrm[0] = sum[b][0] / len; nrm[1] = sum[b][1] / len; nrm[2] = sum[b][2] / len; }
+            }
+        }
+    }
+}
+
 /* ---- the settings menu (F9; vkr_menu.c) ---- */
 static menu_item g_menu[] = {
     { "MODERN LOOK", MENU_SWITCH, &g_modern, "Modern", 0, 0 },
@@ -1997,7 +2071,7 @@ static void tick(void)
         {
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.ground", game_dir());
-            if (DeleteFileA(file)) { static float kept; float t = g_ground_detail; g_ground_detail = kept; kept = t; log_printf("vkr: ground detail %s (modern mode only)", g_ground_detail > 0.0f ? "on" : "off"); }
+            if (DeleteFileA(file)) { g_ground_on = !g_ground_on; log_printf("vkr: ground detail (grain, joints, wheel tracks, grass) %s (modern mode only)", g_ground_on ? "on" : "off"); }
             snprintf(file, sizeof(file), "%smm2fix.relief", game_dir());
             if (DeleteFileA(file)) { static float kept = 0.2f; float t = g_relief; g_relief = kept; kept = t; log_printf("vkr: relief %s (modern mode only)", g_relief > 0.0f ? "on" : "off"); }
             snprintf(file, sizeof(file), "%smm2fix.detail", game_dir());
