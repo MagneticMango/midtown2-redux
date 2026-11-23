@@ -1894,6 +1894,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       one piece for the compiler. The DLL without its debug information is the same
       byte for byte before and after. Still over the 800 lines: `src/vkr/vkr_vk.c`
       (1,861), not split.
+    - **The whole level on the kit's build (895f196):** static 41, smoke 10, race 52 of
+      its tests with one failure, after which the level stops: `TrafficRemoval` found
+      no car removed in the faulting state in its drive ("nothing shown"). Run again
+      together with the two validation classes that had not had their turn: 9 tests
+      pass. So that class depends on what the drive meets; it failed once in the three
+      whole-level runs of this day. Its failing log was overwritten by the second run
+      (my mistake against rule 8), so why the state did not come up is not known.
     - **Reported by the owner, open: nothing but the key colour on the Nvidia machine**
       (kit 56cb399 at 2560x1440, RTX 4090 laptop card, present mode immediate; F10
       brings the game's own picture; with a race resolution of 1920x1080 set it "works
