@@ -1633,6 +1633,45 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       whiter with a cleaner edge. Night not looked at.
     - `[vkr] GroundDetail` (percent, 0 = none), `scripts/ctl.sh <run> ground`.
 
+60. **Menu, pavement joints, wheel tracks, wind** (asked for by the owner 2026-11-23;
+    pictures under Wine 11 in gamescope: `work/report/detail/ground-joints-palms.png`;
+    the owner's judgement of the last state is still out).
+    - Fault, reproduced and fixed: the road-line sharpening of finding 59 pulled every
+      mid-grey pixel towards asphalt grey or white. Concrete is mid-grey: the plaza
+      came out dark and the pavement harsh (the owner's report, seen in their
+      session). The pull is now measured against the picture around the place, so a
+      plain grey surface is no line. Seen at the owner's spot: light concrete again.
+    - Keys: F10 our renderer or the game's, F9 a settings menu drawn into the 2D
+      layer (`src/modules/vkr_menu.c`; Page Up/Down, Home/End, since the arrows
+      steer), F8 all effects off for the moment (the original look; settings stay).
+      The menu's last line saves everything to `mm2fix-graphics.ini` beside the game,
+      which is read after `mm2fix.ini` and wins. Seen: menu drawn, a value changed by
+      key. Not yet seen: saving and reading back, F8.
+    - Ground maps (`src/modules/vkr_ground.c`): made from the game's own road and
+      pavement pictures when the renderer gets them. Pavement joints: three ways were
+      tried. Every faintly darker row put joints where the picture has half of one;
+      texel by texel gave broken pieces of line; the owner disliked both ("only where
+      they originally were", "weird lines"). In use: only clear joints running right
+      across the picture, cut as straight narrow grooves (`[vkr] Joints`, cm) with the
+      ray of sight followed into them and the sun on their sides; the fainter joints
+      stay as painted. Roads: painted lines found as bright rows, lanes between them,
+      wheel tracks a quarter lane either side of a lane's middle (`TyreWear`): seen
+      as two faintly darker bands per lane. The small far-away road pictures are left
+      out (their lines are blurred away and lanes were miscounted).
+    - Rain water is drawn towards tracks and joints (`Puddles`). Ran in rain without
+      fault; that the puddles follow them was not made out in the picture.
+    - Palms and trees (textures `palm...`, `tree...`, `p_tree...`): measured, a palm
+      is drawn in four pieces about its own middle (y -6.83 to 6.83). The module finds
+      each tree's foot and height and passes them in two unused places of the world
+      matrix; the vertex stages of the picture and of the shadow map bend the trunk
+      and move the leaves (`Wind`; made stronger at the owner's request). Trunk
+      corners get the mean direction of their sides (the owner: "shade the trunks
+      smooth"); the shader adds rings and fibres (`PlantDetail`). Seen: fronds bent
+      differently in two pictures a moment apart, rings on trunks. Motion itself not
+      seen by us.
+    - `GrassDepth` scales the grass blades' layering of finding 59. Grass standing up
+      as real geometry at lawn edges (the owner's item 8) is not done.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

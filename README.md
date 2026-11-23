@@ -117,7 +117,7 @@ Next:
 ### The graphics mode, step by step
 
 Our own renderer (module `vkr`, Vulkan) draws the game's frames; its "modern" mode is
-switched with F6 and must look like the original wherever a step has not changed it on
+switched in the menu (F9) and must look like the original wherever a step has not changed it on
 purpose. Evidence for each step is in `docs/research.md` under the finding named.
 
 | Step | What | State |

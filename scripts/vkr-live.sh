@@ -1,6 +1,6 @@
 #!/bin/sh
 # A live session for the owner to drive: free roam without police, the experimental
-# renderer on, the position overlay on (F8 wall layering, F9 mark, F10 renderer).
+# renderer on, the position overlay on (F8 effects off, F9 menu, F10 renderer, F11 mark).
 # Capped at 60 fps, ends by itself. Run inside `nix develop`.
 #   scripts/vkr-live.sh [minutes, default 40]
 set -u

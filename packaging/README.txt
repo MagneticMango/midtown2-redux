@@ -24,8 +24,10 @@ Modern graphics (experimental)
   The kit also holds mm2fix-modern.ini: the same settings with our own renderer switched
   on (sun shadows, ambient occlusion, reflections on wet roads, cars and water) in a
   borderless window with an enlarged HUD. To try it, copy it into the game folder under
-  the name mm2fix.ini. It needs a graphics card with Vulkan. F6 switches between the
-  modern and the original look, F10 between our renderer and the game's own.
+  the name mm2fix.ini. It needs a graphics card with Vulkan. F9 opens a
+  menu with every graphics setting (Page Up / Page Down, Home / End; its last line saves
+  them as your default), F8 switches all effects off for the moment, F10 switches
+  between our renderer and the game's own.
   Tested under Wine on Linux only; nothing of it has run on Windows yet.
 
 Remove

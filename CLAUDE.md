@@ -145,17 +145,17 @@ Things that will trip you:
   through our renderer and the game's; `scripts/vkr-menu.sh` goes race, menu, race.
   "STATE NOT REPRODUCED" in `mm2fix.log` names a drawing state our shaders lack.
 - Module `scene` (off by default, `[scene] Enabled=1`) tells `vkr` what each draw
-  belongs to (research 45); `[vkr] ShowKinds=1`, F7 or the file `mm2fix.kinds` tints the
+  belongs to (research 45); `[vkr] ShowKinds=1`, the file `mm2fix.kinds` tints the
   picture by kind. A class of moving objects it does not know is logged as
   "NOT IN THE TABLE": add its draw function to `g_known` in `src/modules/scene.c`.
   `scripts/sites.sh` dumps a frame with the code addresses behind every draw and prints
   the call tree (`tools/drawsites.py`): the way to find where the game draws something.
-- `[vkr] Modern=1`, F6 or `scripts/ctl.sh <run> modern` switches our renderer to its
+- `[vkr] Modern=1`, the menu or `scripts/ctl.sh <run> modern` switches our renderer to its
   modern mode (research 46: linear light, floating-point target, tone curve; shaders
   `modern.*`, `post.*`). It must keep looking like the original until an effect changes
   that on purpose: compare with `VKR_MODERN=1 scripts/vkr-compare.sh 1 <name>`. New
   effects go into the modern mode only; the original shaders stay as they are.
-- The modern mode casts sun shadows (research 47; `[vkr] Shadows=0`, F5 or
+- The modern mode casts sun shadows (research 47; `[vkr] Shadows=0` or
   `scripts/ctl.sh <run> shadows` turns them off; they need `[scene] Enabled=1` and are
   absent in rain). `scripts/vkr-shadows.sh <name> [seconds ...]` shows them beside the
   game's flat ones at several stops. `vkr-compare.sh` turns them off for its
@@ -164,17 +164,17 @@ Things that will trip you:
   renderer keeping the city's pieces for the shadow map, `[scene] Survey=0` stops module
   scene having nearby out-of-sight blocks drawn once. The line "shadow casters kept" in
   `mm2fix.log` has the numbers.
-- The modern mode also has ambient occlusion (research 48; `[vkr] AmbientOcclusion=0`, F4
+- The modern mode also has ambient occlusion (research 48; `[vkr] AmbientOcclusion=0`
   or `scripts/ctl.sh <run> ao`; `[vkr] AoShow=1` shows it alone).
   `VKR_TOGGLE=ao scripts/vkr-shadows.sh <name> [seconds ...]` takes with/without pictures;
   `vkr-compare.sh` turns it off together with the shadows.
-- The modern mode's reflections (research 49; `[vkr] Reflections=0`, F3 or
+- The modern mode's reflections (research 49; `[vkr] Reflections=0` or
   `scripts/ctl.sh <run> reflections`; `[vkr] ReflShow=1` shows them alone): wet roads
   only in rain (`MM2_WEATHER=3`), car paint and water always (from a probe of the
   surroundings, `[vkr] ReflShow=2` shows its six views); the game's painted-on car shine is
   left out with them (`[vkr] GameShine=1` keeps it). `VKR_TOGGLE=reflections
   scripts/vkr-shadows.sh` for with/without; off in `vkr-compare.sh` like the others.
-- The modern mode's night lights (research 50; `[vkr] Lights=0`, F2 or
+- The modern mode's night lights (research 50; `[vkr] Lights=0` or
   `scripts/ctl.sh <run> lights`; `LightStrength` and `HeadlightStrength` in percent, `Headlights=0`, `DuskHeadlights`
   for the beams while the street lamps are not lit): street lamps (found through the game's
   glow draws and kept once seen) and headlight beams (the `c` key switches to the
@@ -206,6 +206,17 @@ Things that will trip you:
 - Ground grain (research 59; `[vkr] GroundDetail=0`, `scripts/ctl.sh <run> ground`):
   made-up fine detail on roads, pavements and grass in the modern mode;
   `VKR_TOGGLE=ground scripts/vkr-shadows.sh` for with/without.
+- Keys of our renderer (research 60): F10 renderer on or off, F9 the settings menu
+  (Page Up/Down choose, Home/End change; last line saves to `mm2fix-graphics.ini` in
+  the game folder, which wins over `mm2fix.ini`: a run folder that has one does not
+  follow `work/mm2fix.ini` for those settings), F8 all effects off for the moment
+  (file `mm2fix.plain`). F2 to F7 no longer do anything; the files `mm2fix.<name>`
+  (`scripts/ctl.sh`) still switch single parts. Module `where` marks with F11.
+- Ground maps and plants (research 60): `src/modules/vkr_ground.c` makes joints and
+  wheel tracks from the game's ground pictures ("ground map for" in `mm2fix.log`);
+  `[vkr] Joints` (cm), `TyreWear`, `Puddles`, `GrassDepth`, `Wind`, `PlantDetail`.
+  The file `mm2fix.ground` switches all ground detail. `vkr-compare.sh` turns wind,
+  joints and tracks off.
 - `[vkr] Relief=20` (off by default, research 58; `scripts/ctl.sh <run> relief`): the
   marked windows sit back in the wall. Wavy edges with the game's 64-pixel textures.
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car

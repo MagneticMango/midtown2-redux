@@ -57,6 +57,11 @@ gamescope session. **Nothing has been run on Windows yet.**
   the game's traffic update read through a null pointer and the game ended. The lane is
   now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
   the long-standing crash is not known. [56]
+- **Graphics menu**: F9 opens a menu with every setting of our renderer, its last line
+  saves them as the default; F8 switches all effects off for the moment; F10 switches
+  the renderer. The F2 to F7 keys are gone. [60]
+- **Pavement joints, wheel tracks, wind in palms and trees, ringed trunks** in the
+  modern mode (`[vkr] Joints`, `TyreWear`, `Puddles`, `Wind`, `PlantDetail`). [60]
 - **Roads, pavements and grass have fine grain near the camera** in the modern mode,
   made up by the renderer over the game's blurry ground pictures (`[vkr] GroundDetail`). [59]
 - **See-through glass on buildings** is plain glass in the modern mode, softly mirroring

@@ -339,7 +339,7 @@ void main()
             float cover = 0.0, top = 0.0;
             for (int k = 3; k >= 0; k--) {
                 float up = float(k + 1) * 0.25;
-                vec2 q = gp - slide * up * 0.06; // blades up to 6 cm
+                vec2 q = gp - slide * up * 0.06 * fr.ground.w; // blades up to 6 cm
                 float bend = patches(q * 2.3 + float(k) * 5.0) * 6.0;
                 float b = max(patches(vec2(q.x * 67.0 + bend, q.y * 11.0 + float(k) * 3.0)), patches(vec2(q.y * 59.0 - q.x * 13.0 + bend, q.x * 9.0 + q.y * 5.0 + float(k) * 7.0)));
                 float m = smoothstep(0.50 + 0.22 * up, 0.58 + 0.22 * up, b) * (1.0 - cover);
@@ -348,6 +348,7 @@ void main()
                 cover += m;
             }
             lawn += own * vec3(0.5, 0.42, 0.3) * (1.0 - cover); // the earth between
+            fb *= min(fr.ground.w, 1.0); // (0: no blades, the grain alone)
             lawn = mix(own * tint * (1.0 + 0.5 * pixgrain(gp + 91.0, min(length(dFdx(vworld)), length(dFdy(vworld))))), lawn, fb); // further out: the same kind of grain as the road's, stronger
             made = mix(made, lawn, green);
             height = mix(height, top * 30.0 * fb, green);
