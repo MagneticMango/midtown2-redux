@@ -14,9 +14,16 @@ Read both before starting work.
 - **The public patch contains no game bytes.** It is our own code and config, plus (if exe
   edits are ever needed) binary deltas that only apply to the known exe hash. The patcher
   verifies inputs by sha256 and refuses anything unknown.
+  One file is derived from the game and ships all the same, by the owner's decision
+  (2026-11-23): `packaging/mm2fix-masks.bin`, the hand-corrected glass masks (texture
+  names and, per pixel, "glass or not"; no colour of the game's). It is committed. Every
+  document that says what the kit holds names it; nothing else game-derived is added
+  without the owner deciding it the same way.
 - **We do our own work and depend on no other project.** The exe is mapped here, the hooks
   and fixes are written here. mm2hook (`work/ref/mm2hook`) has no licence: it may be read to
-  cross-check a name or an address, never copied, fetched at install time or bundled. The
+  cross-check an address or what a function does, never copied, fetched at install time or
+  bundled. Its names are not taken either (the owner, 2026-11-23): functions get names of
+  our own, and its name for the same address is mentioned in the map's note only. The
   same goes for wrappers such as dgVoodoo2 and DDrawCompat: test against them, do not ship
   or require them.
 - **Modular.** Each fix or feature is its own module with its own switch. Keep Win32 and
@@ -76,8 +83,8 @@ scripts/run-wine.sh baseline -nomovie   # headless run, screenshots at 40/80/120
 
 `run-wine.sh` runs in Xvfb inside a Wine virtual desktop, accepts the EULA, takes timed
 screenshots and writes the game's own debug output to `work/run/<name>/game.log`. Options are
-environment variables listed at the top of the script (`MM2_HEADLESS=0` shows the game on the
-real desktop, untried so far, `MM2_KEYS` sends key presses, `MM2_OVERRIDES` sets DLL overrides,
+environment variables listed at the top of the script (`MM2_DISPLAY=gamescope` shows the game in a
+window on the real desktop, `MM2_KEYS` sends key presses, `MM2_OVERRIDES` sets DLL overrides,
 `MM2_DESKTOP=off` drops the virtual desktop).
 
 Live sessions on the real GPU, visible on the desktop (the owner watches it remotely):
@@ -253,11 +260,11 @@ Things that will trip you:
   untested.
 - A killed run leaves `MM2.lock` in the game folder. Its effect is not isolated yet; the
   script deletes it before each run to keep runs comparable.
-- `MM2_HEADLESS=0` has never been tried. Key presses and screenshots are headless-only so
-  they cannot hit the user's own windows.
+- Key presses and clicks go to the run's own display (Xvfb, or the nested gamescope
+  window), never to the user's own windows; `run-wine.sh` refuses a display it does not know.
 - `.ar` archives are Angel's `DAVE` format, not zip.
 - Xvfb renders with llvmpipe. It is fine for "does it start, does it crash", useless for frame
-  rate numbers. Measure performance on the real GPU (`MM2_HEADLESS=0`, or gamescope).
+  rate numbers. Measure performance on the real GPU (`MM2_DISPLAY=gamescope`).
 - Screenshots are the only proof of what is on screen. Look at them before claiming a state.
 
 ## Our code (mm2fix)
@@ -290,9 +297,9 @@ Things that will trip you:
 The suite is a pyramid; run the cheapest level that can show what you changed.
 
 ```sh
-scripts/test.sh          # static: about 6 s, no game run. After every change
+scripts/test.sh          # static: about 25 s, no game run. After every change
 scripts/test.sh smoke    # + headless start to the menu in Xvfb: about 1.5 min. Before handing over
-scripts/test.sh race     # + two 3-minute drives in a gamescope window: about 10 min. On demand
+scripts/test.sh race     # + the drives in a gamescope window, one class after another: about 25 min. On demand
 scripts/test.sh soak     # the 30-minute drive alone. Only on request, with a reason
 scripts/test.sh race -k TrafficRemoval   # one class or test
 ```
@@ -315,6 +322,59 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - Test switches and test-aid modules are off by default and stay out of
   `packaging/mm2fix.ini` (the static level checks both).
 
+## How we work (revised 2026-11-23, after the review in research 63)
+
+The first four days showed where the method leaked. These rules close the leaks; they
+rank above habit.
+
+1. **Test first.** Before a fix or a feature: the test that fails without it. Order of
+   preference: a host unit test of the plain logic (static level: `tests/host/`, built
+   and run by `test_static.py`), a log line a race class asserts, a picture compared by
+   numbers. Only then the change. A thing that cannot be tested gets a test switch that
+   sets its state up (the `[traffic] TestOnRoad` pattern), not a longer drive.
+2. **A feature is not done until it has its safety net**: a switch, a default in
+   `packaging/mm2fix.ini`, a line in the kit's readme, and a test that would notice it
+   breaking. No next feature before that. Skipped tests are not passes: a race class
+   that could not reach its state fails.
+3. **Guard first when touching the game.** Any read through a pointer of the game's goes
+   through `mem_read` from the first line written, hooks are installed through
+   `patch_vtable` (which stores the original before the slot goes live), and every new
+   patch site has its `expect...[]` bytes beside a `GAME_` address so the static level
+   checks it.
+4. **Pictures: agree on the target before building.** For anything judged by eye, first
+   show the owner two or three stills of different approaches (or ask for a reference
+   picture) and build the one chosen. Never tune by live trial with the owner watching
+   more than once per effect.
+5. **More than one graphics card sees every shader change.** The owner's second machine
+   has an Nvidia card; this one AMD. Before a shader change is called done: the Vulkan
+   validation layer is clean for our renderer (`scripts/test.sh race -k Validation`),
+   and the change is in a kit the owner has tried on the Nvidia machine, or it is said
+   plainly that this is still owed. In shaders: screen differences only at the top of
+   `main`, no sine-based hashes for places in the world (whole-number hashes), no
+   normalising of a vector that can be zero.
+6. **Measure cost on the graphics card, not only on the processor.** Every effect's entry
+   in research says what it costs in GPU load at a named place and size
+   (`scripts/gpu-cost.sh`), next to the CPU milliseconds.
+7. **One cheap experiment before a workaround.** When a fault has a hypothesis that one
+   setting can test (a depth format, a switch), run that first and record it, before
+   writing code around the fault.
+8. **Evidence is kept.** Every run that shows something gets a name of its own; nothing
+   that is cited in research is overwritten by a later run. Logs that show a fault are
+   copied to `work/report/` at once.
+9. **Documents move with the code, in the same commit**: `CHANGELOG.md`, the README's
+   status and step table, `packaging/README.txt` and `mm2fix.ini`, this file, and the
+   finding in `docs/research.md`. A statement that became false is corrected where it
+   stands, not only contradicted further down. The static level checks the ones it can
+   (keys, defaults, counts).
+10. **Say what a step displaces.** When the owner sets a priority, say in one line what
+    waits because of it, and keep the README's "Next" list true.
+11. **Files stay small enough to read.** A module file over about 800 lines is split by
+    job (as `vkr_menu.c`, `vkr_ground.c`); the seam `src/vkr/vkr.h` gets a field for what
+    it carries, never a value hidden in another field.
+12. **Nothing personal in the repository**: no description of the owner's machines beyond
+    what a finding needs (graphics card vendor, operating system), no network or remote
+    access set-up, no names.
+
 ## The map
 
 `map/functions.tsv` is our map of the exe: address, size, name, provenance, note. It is
@@ -325,9 +385,10 @@ stay under `work/`.
 
 ## Working method
 
-- The headline bug is a crash after minutes of driving, not a start-up failure. Reaching the
-  menu or the start of a race proves nothing about stability; only a long unattended in-race
-  run does. The plan for chasing it is in `docs/research.md`.
+- The crash after minutes of driving that started the project was never reproduced here.
+  The owner has not had it since the first kit and takes it as solved (reported,
+  2026-11-23; their guess: the enlarged heap). Reaching the menu or the start of a race
+  still proves nothing about stability; a drive does.
 - Keep tests short: a few minutes aimed at one question. Four 30-minute soaks (see
   research) showed no crash; run another long one only for a concrete reason and say why.
 - Reproduce first. For each problem: a named run that shows it, then the fix, then the same
@@ -339,10 +400,13 @@ stay under `work/`.
 - A later goal is upgraded textures and models (see `docs/research.md`, Assets). Keep the
   original assets extractable and never rewrite the original archives; replacements go in as
   overrides.
-- Both platforms count: every fix must keep working on Windows 10/11, not only on Wine.
+- Both platforms count in the code: nothing may be written so that it only works under
+  Wine. But nothing is tested on real Windows for now (the owner, 2026-11-23): both of the
+  owner's machines run NixOS (this one with an AMD card, the other with an Nvidia card),
+  and the Steam Deck runs Proton. Do not write that something works on Windows.
 - For parallel work packages use the herdr skill as described in the user's global
   instructions.
-- Commit only when asked.
+- Commit after each finished step, with its tests. Push only when the owner says so.
 - Commits in this repository use the owner's GitHub no-reply address, set in the local git
   config (`git config user.email` must end in `@users.noreply.github.com`). Check it before
   the first commit in a fresh clone or worktree; never commit with any other address.
