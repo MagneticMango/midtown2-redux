@@ -138,6 +138,15 @@ static void __thiscall w_terrain(void *self, DWORD a, DWORD b) { ENTER(VKR_KIND_
  * they change nothing (they are out of sight); module vkr keeps what it is handed, so their
  * buildings cast shadows into the picture from then on. */
 static int g_survey = 1;
+/* The renderer says whether it casts sun shadows right now: only then are blocks out of
+ * sight drawn (it is the one part of this module that calls a draw routine of the game's
+ * by itself; nothing else should pay for it or risk it). */
+static volatile LONG g_survey_wanted;
+void scene_want_survey(int wanted)
+{
+    if (wanted && !InterlockedExchange(&g_survey_wanted, 1) && g_survey) log_printf("scene: blocks out of sight are drawn once from now on (the renderer casts sun shadows)");
+    if (!wanted) g_survey_wanted = 0;
+}
 static BYTE g_surveyed[GAME_LEVEL_MAX_ROOMS / 8];
 static DWORD g_survey_level, g_survey_next;
 static LONG g_survey_count;
@@ -200,7 +209,7 @@ static void survey(void)
         g_test_guard = 2;
         log_printf("scene: guarded read self-test: %d of 5 unreadable addresses refused, a readable one %s; faults caught so far %ld", refused, good ? "read" : "REFUSED", mem_read_refused());
     }
-    if (!load_rooms() || !g_survey) return;
+    if (!g_survey || !g_survey_wanted || !load_rooms()) return;
     n = g_rooms_n;
     telemetry_camera(cam, fwd);
     for (tried = 0; tried < n && budget > 0; tried++) {

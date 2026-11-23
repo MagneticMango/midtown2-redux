@@ -19,12 +19,9 @@ cp "$ROOT/packaging/mm2fix.ini" "$ROOT/packaging/README.txt" "$ROOT/packaging/in
 # tools/maskpack.py <archive> <maps folder> packaging/mm2fix-masks.bin, and committed.)
 cp "$ROOT/packaging/mm2fix-masks.bin" "$OUT/"
 cp "$ROOT/LICENSE" "$OUT/LICENSE.txt"
-# The same settings with the modern graphics switched on: borderless window, enlarged
-# HUD, our renderer in its modern mode. To try it, copy it over mm2fix.ini.
-awk '/^\[/ { sec = $0 }
-     /^Enabled=0/ && (sec == "[display]" || sec == "[hud]" || sec == "[scene]" || sec == "[vkr]") { print "Enabled=1"; next }
-     /^Modern=0/ && sec == "[vkr]" { print "Modern=1"; next }
-     { print }' "$ROOT/packaging/mm2fix.ini" > "$OUT/mm2fix-modern.ini"
+# The same settings with every part of the modern look switched on. To try it, copy it
+# over mm2fix.ini.
+"$ROOT/scripts/modern-ini.sh" "$ROOT/packaging/mm2fix.ini" > "$OUT/mm2fix-modern.ini"
 # Windows tools expect CRLF in .bat, .ini and .txt
 for f in install.bat mm2fix.ini mm2fix-modern.ini README.txt LICENSE.txt; do sed -i 's/\r$//; s/$/\r/' "$OUT/$f"; done
 i686-w64-mingw32-strip "$OUT/mm2fix.dll" "$OUT/mm2launch.exe"

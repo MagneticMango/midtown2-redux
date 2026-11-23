@@ -8,7 +8,7 @@ game's.
 What is in this kit
   mm2fix.dll, mm2launch.exe   our code (source: see LICENSE.txt, MIT)
   mm2fix.ini                  the settings, with a comment on each
-  mm2fix-modern.ini           the same with the modern graphics switched on (see below)
+  mm2fix-modern.ini           the same with every part of the modern look switched on (see below)
   install.sh, install.bat     the installers
   mm2fix-masks.bin            where the windows are in 430 of the game's wall pictures,
                               marked by hand. It is the one file here worked out from the
@@ -31,15 +31,25 @@ Play
 Settings are in mm2fix.ini next to the game, with a comment on each. What happened during
 a session is in mm2fix.log.
 
-Modern graphics (experimental)
-  The kit also holds mm2fix-modern.ini: the same settings with our own renderer switched
-  on (sun shadows, ambient occlusion, reflections on wet roads, cars and water) in a
-  borderless window with an enlarged HUD. To try it, copy it into the game folder under
-  the name mm2fix.ini. It needs a graphics card with Vulkan. F9 opens a
-  menu with every graphics setting (arrow keys or the mouse; its last line saves
-  them as your default), F8 switches all effects off for the moment, F10 switches
-  between our renderer and the game's own.
-  Tested under Wine on Linux only; nothing of it has run on Windows yet.
+What you see after installing
+  The game in a borderless window at your desktop's resolution, menus scaled up, the
+  speed and damage display enlarged, and the race drawn by a renderer of our own
+  (Vulkan) in the game's original look. If the graphics card has no Vulkan, the game's
+  own renderer draws instead. To go back to the game's own 640x480 mode, set Enabled=0
+  under [display] in mm2fix.ini; F10 switches between our renderer and the game's
+  while playing.
+
+Modern look (experimental)
+  Off as installed. In a race press F9: a menu with every graphics setting and the
+  frame rate. Switch on MODERN LOOK, then the parts you like, one at a time (sun
+  shadows, ambient occlusion, night lights, reflections, window glass, ground detail,
+  plants), and watch the frame rate. Arrow keys or the mouse choose and change, Enter
+  switches a switch over; the last line saves the settings as your default
+  (mm2fix-graphics.ini). F8 switches all effects off for the moment.
+  mm2fix-modern.ini is the same settings file with every part switched on: to use it,
+  copy it into the game folder under the name mm2fix.ini.
+  Tested under Wine and Proton on Linux with an AMD and an Nvidia card; nothing of it
+  has run on Windows yet.
 
 Remove
   Delete mm2fix.dll, mm2launch.exe, mm2fix.ini, mm2fix-graphics.ini, mm2fix-masks.bin, mm2fix.log,

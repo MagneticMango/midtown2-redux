@@ -18,7 +18,8 @@ class Smoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        with TestIni("[display]\nEnabled=1\n[hud]\nEnabled=1\n[crashlog]\nSelfTest=1\n"):
+        # the settings a player gets (packaging/mm2fix.ini: full window, HUD, our renderer), plus the crash record's self-test
+        with TestIni((ROOT / "packaging/mm2fix.ini").read_text() + "\n[crashlog]\nSelfTest=1\n"):
             proc = start_game(NAME, RUN_SECONDS, display="xvfb")
             deadline = time.time() + RUN_SECONDS - 12
             while time.time() < deadline and "Just before GameLoop" not in fixlog(NAME):
@@ -46,7 +47,8 @@ class Smoke(unittest.TestCase):
 
     def test_modules_switch_as_configured(self):
         for name, (_, _, default_on) in modules_in_source().items():
-            want = "on" if default_on or name in ("display", "hud") else "off"
+            # the shipped settings switch these on over the code's default (test aids stay off)
+            want = "on" if default_on or name in ("display", "hud", "vkr", "scene") else "off"
             with self.subTest(module=name):
                 self.assertRegex(self.log, rf"module {name}: {want}\b")
 

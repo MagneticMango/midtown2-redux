@@ -32,6 +32,7 @@ void *hook_function(void *target, void *replacement, size_t stolen);
 /* 1 = installed now, 0 = was installed already, below 0 = not installed (logged). The slot's previous content goes to
  * *original (a `real_...` function pointer; NULL: not wanted) before the slot is changed. A NULL vtable is refused. */
 int hook_vtable(void **vtable, int index, void *replacement, void *original);
+int game_has_focus(void); /* a window of the game's process is in front: only then are keys read from the system's state ours */
 void **com_vtable(void *object); /* a COM object's vtable, read with the guard; NULL when it cannot be read */
 
 /* Describe an address as "module+offset" for logs. */
@@ -66,6 +67,7 @@ const char *scene_texture_name(const void *surface, const void *source, unsigned
 void scene_current(unsigned int *kind, unsigned int *object);
 void scene_pages_info(int *last_frame, int *ever);
 void scene_walk_info(long *walks, long *nodes, long *refused); /* the texture list: times walked, objects read, reads refused */
+void scene_want_survey(int wanted);   /* the renderer casts sun shadows now: blocks out of sight are drawn once (not otherwise) */
 int scene_survey_count(void);          /* blocks out of sight that module scene had drawn once */
 unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */

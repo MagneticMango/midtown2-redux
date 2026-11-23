@@ -250,6 +250,54 @@ class SunShadows(unittest.TestCase):
         self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
 
 
+class ShippedDefaults(unittest.TestCase):
+    """The settings a player gets (packaging/mm2fix.ini, unchanged but for the pad's
+    automatic set-up, which would take the keys from the driver): until research 63 no
+    test ran them. Our renderer draws the original look; nothing of the modern look runs
+    and module scene does not have blocks out of sight drawn. Then, as a player would in
+    the menu, the modern look and the sun shadows are switched on: both start."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        game = run_dir("test-shipped") / "game"
+        (game / "mm2fix-graphics.ini").unlink(missing_ok=True)   # a player's first start: nothing saved
+        timers = [threading.Timer(95, lambda: (game / "mm2fix.modern").touch()), threading.Timer(100, lambda: (game / "mm2fix.shadows").touch())]
+        for x in timers:
+            x.start()
+        try:
+            cls.line = drive("test-shipped", ini, 1.5)
+        finally:
+            for x in timers:
+                x.cancel()
+        cls.log = fixlog("test-shipped")
+        cut = cls.log.find("vkr: modern mode")
+        cls.before, cls.after = (cls.log[:cut], cls.log[cut:]) if cut >= 0 else (cls.log, "")
+
+    def test_our_renderer_draws_the_original_look(self):
+        frames = [int(n) for n in re.findall(r"vkr: (\d+) frames, \d+ draws per frame", self.before)]
+        self.assertTrue(len(frames) >= 3 and min(frames[1:]) > 300, f"frames per statistics line: {frames}")
+        for word in ("sun shadows drawn,", "ambient occlusion drawn", "reflections drawn"):
+            self.assertNotIn(word, self.before, "a part of the modern look ran with the shipped settings")
+        self.assertNotIn("scene: blocks out of sight are drawn", self.before, "the survey ran although nothing needs it")
+        self.assertNotIn("STATE NOT REPRODUCED", self.log)
+
+    def test_the_player_switches_the_look_on(self):
+        self.assertTrue(self.after, "the modern mode was not switched on")
+        self.assertIn("sun shadows drawn,", self.after)
+        self.assertIn("scene: blocks out of sight are drawn", self.after)
+        self.assertNotIn("ambient occlusion drawn", self.after, "a part nobody switched on")
+        self.assertNotIn("reflections drawn", self.after, "a part nobody switched on")
+
+    def test_no_fault_and_frame_rate(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+")
+        self.assertTrue(result(self.line)["survived"], self.line)
+        fps = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", self.log))
+        self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
+
+
 class Validation(unittest.TestCase):
     """Our renderer under the Vulkan validation layer, every effect of the modern mode on,
     at night in rain (lamps, headlights, wet roads, rain rings). How we work, rule 5: a

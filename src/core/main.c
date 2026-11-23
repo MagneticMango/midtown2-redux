@@ -125,6 +125,17 @@ int hook_vtable(void **vtable, int index, void *replacement, void *original)
     return r;
 }
 
+/* The game's window is the one in front: keys and buttons read from the system's state
+ * (GetAsyncKeyState, XInput) are meant for us only then. */
+int game_has_focus(void)
+{
+    HWND front = GetForegroundWindow();
+    DWORD pid = 0;
+    if (!front) return 0;
+    GetWindowThreadProcessId(front, &pid);
+    return pid == GetCurrentProcessId();
+}
+
 /* The vtable of a COM object the game holds, read with the guard: NULL when the object is
  * gone (asked from the watcher thread while the game takes its device or surface down). */
 void **com_vtable(void *object)

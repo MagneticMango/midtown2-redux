@@ -176,6 +176,49 @@ class Map(unittest.TestCase):
         self.assertEqual(missing, [], "run tools/buildmap.py")
 
 
+class ShippedSettings(unittest.TestCase):
+    """packaging/mm2fix.ini, as a player gets it (the owner, 2026-11-23): full window, enlarged
+    HUD and our renderer on, in the original look; every part of the modern look off and
+    switched on by the player in the menu, one by one. mm2fix-modern.ini: all of it on."""
+
+    PARTS = ("Shadows", "AmbientOcclusion", "Reflections", "Lights", "Headlights", "Detail", "Ground", "Plants")
+
+    @staticmethod
+    def read(text):
+        ini = configparser.ConfigParser(strict=True)
+        ini.optionxform = str
+        ini.read_string(text)
+        return ini
+
+    def test_defaults(self):
+        ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
+        for section in ("display", "hud", "vkr", "scene"):
+            self.assertEqual(ini[section]["Enabled"], "1", f"[{section}]")
+        self.assertEqual(ini["vkr"]["Modern"], "0")
+        for part in self.PARTS:
+            self.assertEqual(ini["vkr"][part], "0", part)
+        for strength in ("ShadowStrength", "AoStrength", "ReflectionStrength", "LightStrength", "HeadlightStrength", "GroundDetail", "Joints", "Wind", "Relief"):
+            self.assertGreater(int(ini["vkr"][strength]), 0, f"{strength}: a part switched on in the menu must show something")
+
+    def test_every_menu_line_is_a_documented_setting(self):
+        """The menu's keys (vkr.c) are the keys of [vkr] in the shipped file: each has a default and a comment there."""
+        keys = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM), &\w+, "(\w+)"', (ROOT / "src/modules/vkr.c").read_text())
+        self.assertGreaterEqual(len(keys), 20)
+        ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
+        self.assertEqual([k for k in keys if k not in ini["vkr"]], [])
+        self.assertEqual([p for p in self.PARTS if p not in keys], [], "a part of the look without a line in the menu")
+
+    def test_modern_preset(self):
+        r = subprocess.run(["sh", str(ROOT / "scripts/modern-ini.sh"), str(ROOT / "packaging/mm2fix.ini")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ini = self.read(r.stdout)
+        for key in ("Enabled", "Modern") + self.PARTS:
+            self.assertEqual(ini["vkr"][key], "1", key)
+        base = self.read((ROOT / "packaging/mm2fix.ini").read_text())
+        differ = {k for k in base["vkr"] if base["vkr"][k] != ini["vkr"][k]}
+        self.assertEqual(differ, {"Modern"} | set(self.PARTS), "the preset differs from the shipped file in more than the switches")
+
+
 class Shaders(unittest.TestCase):
     """The rules for shaders (CLAUDE.md, how we work, 5), as far as reading can check them.
     They exist because of two faults the owner found on a second graphics card (research

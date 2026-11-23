@@ -317,10 +317,12 @@ static float g_relief = 0.05f;
 static float g_ground_detail = 0.5f; /* [vkr] GroundDetail, percent */
 static float g_joints = 0.02f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 0.5f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
 static long st_ground_maps, st_maps_changed; /* (changed: a surface that had a map got another picture) */
-static int g_ground_on = 1; /* the file mm2fix.ground: all of the ground's detail off or on, for with/without pictures */
+static int g_ground_on = 1; /* [vkr] Ground, the menu, the file mm2fix.ground: all of the ground's detail (grain, joints, tracks, grass) */
+static int g_plants_on = 1; /* [vkr] Plants, the menu: wind in palms and trees, detail on trunks and leaves */
 static void plant_extents(void);
 static int g_plain; /* F8: the original look for the moment, whatever is switched on */
 static void menu_over(void);
+static int g_fps; /* frames shown in the last full second: the menu says it */
 static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
 static long st_maps_loaded, st_maps_missing;
 static int g_make_maps = 1; /* [vkr] MakeMaps: make the maps from the game's own texture archive at the first start */
@@ -1691,6 +1693,12 @@ static int present_frame(IDirectDrawSurface7 *rend)
         return 0;
     }
     t0 = now_us();
+    {   /* frames in each full second, for the menu */
+        static LONGLONG since; static int n;
+        n++;
+        if (!since) since = t0;
+        if (t0 - since >= 1000000) { g_fps = (int)((LONGLONG)n * 1000000 / (t0 - since)); n = 0; since = t0; }
+    }
     read_overlay(rend);
     menu_over();
     t1 = now_us();
@@ -1721,7 +1729,8 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.render_w = g_pic_w; f_frame.render_h = g_pic_h;
     if (!g_ground_on) f_frame.ground_detail = 0.0f;
     f_frame.joints = g_ground_on ? g_joints : 0.0f; f_frame.tyre_wear = g_ground_on ? g_tyre_wear : 0.0f; f_frame.puddles = g_ground_on ? g_puddles : 0.0f; f_frame.grass_depth = g_ground_on ? g_grass_depth : 0.0f;
-    f_frame.wind = g_wind; f_frame.plant_detail = g_plant_detail;
+    scene_want_survey(g_modern && g_shadows && !g_plain);
+    f_frame.wind = g_plants_on ? g_wind : 0.0f; f_frame.plant_detail = g_plants_on ? g_plant_detail : 0.0f;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -2016,11 +2025,14 @@ static menu_item g_menu[] = {
     { "SURFACES", MENU_HEADING, NULL, NULL, 0, 0 },
     { "WINDOW GLASS FROM MAPS", MENU_SWITCH, &g_detail, "Detail", 0, 0 },
     { "WINDOW RELIEF", MENU_CM, &g_relief, "Relief", 5, 60 },
+    { "GROUND", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "GROUND DETAIL", MENU_SWITCH, &g_ground_on, "Ground", 0, 0 },
     { "GROUND GRAIN", MENU_PERCENT, &g_ground_detail, "GroundDetail", 10, 200 },
     { "PAVEMENT JOINTS", MENU_CM, &g_joints, "Joints", 1, 6 },
     { "TYRE WEAR ON ROADS", MENU_PERCENT, &g_tyre_wear, "TyreWear", 10, 200 },
     { "GRASS BLADES", MENU_PERCENT, &g_grass_depth, "GrassDepth", 25, 200 },
     { "PLANTS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "WIND AND PLANT DETAIL", MENU_SWITCH, &g_plants_on, "Plants", 0, 0 },
     { "WIND IN PALMS AND TREES", MENU_PERCENT, &g_wind, "Wind", 10, 300 },
     { "TRUNK AND LEAF DETAIL", MENU_PERCENT, &g_plant_detail, "PlantDetail", 10, 200 },
     { "SETTINGS", MENU_HEADING, NULL, NULL, 0, 0 },
@@ -2055,7 +2067,11 @@ static void menu_over(void)
             pt.x >= 0 && pt.y >= 0 && pt.x < rc.right && pt.y < rc.bottom) { mx = (int)((long long)pt.x * g_ov_w / rc.right); my = (int)((long long)pt.y * g_ov_h / rc.bottom); }
         menu_mouse(g_menu, N_MENU, g_ov_w, g_ov_h, mx, my, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0, (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
     }
-    menu_draw(g_ov, g_ov_w, g_ov_h, g_menu, N_MENU, g_plain ? "F8: EFFECTS ARE OFF FOR THE MOMENT" : NULL);
+    {
+        char status[32];
+        snprintf(status, sizeof(status), "%d FRAMES PER SECOND", g_fps);
+        menu_draw(g_ov, g_ov_w, g_ov_h, g_menu, N_MENU, g_plain ? "F8: EFFECTS ARE OFF FOR THE MOMENT" : NULL, g_fps > 0 ? status : NULL);
+    }
     f_frame.overlay = g_ov; f_frame.overlay_w = g_ov_w; f_frame.overlay_h = g_ov_h;
     f_frame.overlay_nruns = 1; f_frame.overlay_runs[0].y0 = 0; f_frame.overlay_runs[0].y1 = g_ov_h;
 }
@@ -2067,13 +2083,13 @@ static void tick(void)
     static int key_was_down;
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     char path[MAX_PATH];
-    int down = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    int down = game_has_focus() && (GetAsyncKeyState(VK_F10) & 0x8000) != 0; /* (keys only while the game has the keyboard) */
     {
         /* Keys: F10 our renderer or the game's, F9 the menu, F8 all effects off for the
          * moment (the original look; the settings stay). Everything else is in the menu;
          * the files mm2fix.<name> still switch single parts (scripts/ctl.sh). */
         static int f8_was;
-        int f8 = (GetAsyncKeyState(VK_F8) & 0x8001) != 0; /* (the low bit: pressed and let go between two looks) */
+        int f8 = game_has_focus() && (GetAsyncKeyState(VK_F8) & 0x8001) != 0; /* (the low bit: pressed and let go between two looks) */
         char plain[MAX_PATH];
         snprintf(plain, sizeof(plain), "%smm2fix.plain", game_dir());
         if ((f8 && !f8_was) || DeleteFileA(plain)) { g_plain = !g_plain; log_printf("vkr: effects %s", g_plain ? "off for the moment (F8)" : "back on"); }
@@ -2182,6 +2198,8 @@ static void init(void)
     g_tyre_wear = (float)cfg_int("vkr", "TyreWear", 100) / 100.0f;      /* percent: wheel tracks along the lanes */
     g_puddles = (float)cfg_int("vkr", "Puddles", 100) / 100.0f;         /* percent: in rain, water gathers in tracks, joints and along kerbs */
     g_grass_depth = (float)cfg_int("vkr", "GrassDepth", 50) / 100.0f;  /* percent: grass blades with height near the camera */
+    g_ground_on = cfg_int("vkr", "Ground", 1);  /* all of the ground's detail: grain, joints, wheel tracks, grass blades */
+    g_plants_on = cfg_int("vkr", "Plants", 1);  /* wind in palms and trees, detail on trunks and leaves */
     g_wind = (float)cfg_int("vkr", "Wind", 100) / 100.0f;               /* percent: palms and trees sway */
     g_plant_detail = (float)cfg_int("vkr", "PlantDetail", 100) / 100.0f; /* percent: made-up detail on trunks and leaves */
     g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 50) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */

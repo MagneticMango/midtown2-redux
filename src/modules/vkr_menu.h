@@ -14,14 +14,19 @@ typedef struct {
     int step, max;     /* for values: in percent or centimetres */
 } menu_item;
 
+/* the keys the menu knows, as bits; MENU_K_FOCUS: the game has the keyboard (without it none counts) */
+enum { MENU_K_F9 = 1, MENU_K_UP = 2, MENU_K_DOWN = 4, MENU_K_LEFT = 8, MENU_K_RIGHT = 16, MENU_K_PGUP = 32, MENU_K_PGDN = 64,
+       MENU_K_HOME = 128, MENU_K_END = 256, MENU_K_RETURN = 512, MENU_K_FOCUS = 1u << 31 };
+
 /* Reads the keys (F9 opens and closes; see vkr_menu.c) and changes the settings. Call it regularly. */
 void menu_tick(menu_item *items, int n);
 int menu_open(void);
 /* The saved defaults (mm2fix-graphics.ini beside the game, written by the menu's save line)
  * replace what mm2fix.ini said. Call once after the settings were read. */
 void menu_load(menu_item *items, int n);
-/* Draws the panel into a picture of w x h pixels (r, g, b, a per pixel). Nothing if the menu is closed. */
-void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note);
+/* Draws the panel into a picture of w x h pixels (r, g, b, a per pixel). Nothing if the menu is closed.
+ * `note`: the bottom line instead of the usual hint; `status`: beside the title (the frame rate). */
+void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note, const char *status);
 /* The mouse, in the same picture's pixels (mx < 0: not over the picture): the line under it
  * is chosen, the left button raises, switches or saves, the right button lowers. Call it
  * before menu_draw, which also draws the pointer there. */

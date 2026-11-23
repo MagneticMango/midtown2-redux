@@ -3,7 +3,8 @@
  * table (vkr_menu.h).
  *
  * While it is open: the arrow keys up and down choose a line, right raises or switches
- * on, left lowers or switches off; Enter (or right) on the line "save as default" saves.
+ * on, left lowers or switches off; Enter switches a switch over and, on the line "save as
+ * default", saves. Keys count only while the game has the keyboard.
  * Page Up / Page Down and Home / End do the same. The mouse works too: the line under
  * the pointer is chosen, the left button raises, switches or saves, the right button
  * lowers (the menu draws its own pointer, as the game hides the system's in a race).
@@ -14,24 +15,37 @@
  *
  * The panel is drawn into the picture of the game's 2D layer, which the renderer puts
  * over the scene anyway. The letters are our own 5x7 dot patterns. */
-#include "../core/mm2fix.h"
 #include "vkr_menu.h"
 #include <stdio.h>
 #include <string.h>
 
+/* What the menu asks of the system: the time, the keys, the saved settings. The host test
+ * (tests/host/test_menu.c) brings its own. */
+#ifndef HOST_TEST
+#include "../core/mm2fix.h"
+static unsigned menu_now(void) { return GetTickCount(); }
+/* The keys that are down, and whether the game has the keyboard at all. Without it no key
+ * counts: until research 63 the menu, F8 and F10 reacted to keys typed into other programs. */
+static unsigned menu_keys(void)
+{
+    static const struct { int vk; unsigned bit; } map[] = {
+        { VK_F9, MENU_K_F9 }, { VK_UP, MENU_K_UP }, { VK_DOWN, MENU_K_DOWN }, { VK_LEFT, MENU_K_LEFT }, { VK_RIGHT, MENU_K_RIGHT },
+        { VK_PRIOR, MENU_K_PGUP }, { VK_NEXT, MENU_K_PGDN }, { VK_HOME, MENU_K_HOME }, { VK_END, MENU_K_END }, { VK_RETURN, MENU_K_RETURN } };
+    unsigned keys = 0;
+    int i;
+    for (i = 0; i < (int)(sizeof(map) / sizeof(map[0])); i++)
+        if (GetAsyncKeyState(map[i].vk) & 0x8001) keys |= map[i].bit; /* (the low bit: pressed and let go between two looks) */
+    return game_has_focus() ? keys | MENU_K_FOCUS : 0;
+}
+static int menu_write(const char *key, const char *text, const char *path) { return WritePrivateProfileStringA("vkr", key, text, path) != 0; }
+static int menu_read(const char *key, const char *path) { return (int)GetPrivateProfileIntA("vkr", key, -1, path); }
+#endif
+
 static int g_open, g_line = -1;
 static int g_mx = -1, g_my = -1; /* the pointer, in the picture's pixels; -1 = none */
-static DWORD g_saved_at; /* when the settings were last saved: the line says so for a moment */
+static unsigned g_saved_at; /* when the settings were last saved: the line says so for a moment */
 
 int menu_open(void) { return g_open; }
-
-static int key_hit(int vk, int *was)
-{
-    SHORT state = GetAsyncKeyState(vk);
-    int down = (state & 0x8000) != 0, hit = (down || (state & 1)) && !*was; /* (the low bit: pressed and let go between two looks) */
-    *was = down;
-    return hit;
-}
 
 static int selectable(const menu_item *it) { return it->kind != MENU_HEADING; }
 
@@ -50,9 +64,9 @@ static void save_all(const menu_item *items, int n)
     for (i = 0; i < n; i++) {
         if (!items[i].key || !items[i].value) continue;
         snprintf(text, sizeof(text), "%d", shown(&items[i]));
-        if (!WritePrivateProfileStringA("vkr", items[i].key, text, path)) ok = 0;
+        if (!menu_write(items[i].key, text, path)) ok = 0;
     }
-    if (ok) g_saved_at = GetTickCount() | 1;
+    if (ok) g_saved_at = menu_now() | 1;
     log_printf("vkr: menu: settings %s as the default (%s)", ok ? "saved" : "NOT saved", path);
 }
 
@@ -64,7 +78,7 @@ void menu_load(menu_item *items, int n)
     for (i = 0; i < n; i++) {
         int v;
         if (!items[i].key || !items[i].value) continue;
-        v = (int)GetPrivateProfileIntA("vkr", items[i].key, -1, path);
+        v = menu_read(items[i].key, path);
         if (v < 0) continue;
         found++;
         if (items[i].kind == MENU_SWITCH) *(int *)items[i].value = v != 0;
@@ -88,28 +102,32 @@ static void change(menu_item *it, int up)
 
 void menu_tick(menu_item *items, int n)
 {
-    static int f9, pgup, pgdn, home, end, aup, adown, aleft, aright, enter;
-    static DWORD held_since, last_step;
-    int i;
-    if (key_hit(VK_F9, &f9)) { g_open = !g_open; log_printf("vkr: menu %s", g_open ? "opened" : "closed"); }
-    /* (the keys are read even while it is closed, so that a key held when it opens does not count) */
-    {
-        int up = key_hit(VK_PRIOR, &pgup) | key_hit(VK_UP, &aup), down = key_hit(VK_NEXT, &pgdn) | key_hit(VK_DOWN, &adown);
-        int more = key_hit(VK_HOME, &home) | key_hit(VK_RIGHT, &aright) | key_hit(VK_RETURN, &enter), less = key_hit(VK_END, &end) | key_hit(VK_LEFT, &aleft);
-        int held_more = home || aright, held_less = end || aleft;
-        {   /* Home or End held: after half a second the value runs */
-            DWORD now = GetTickCount();
-            if (more || less) held_since = last_step = now;
-            else if ((held_more || held_less) && now - held_since > 500 && now - last_step > 70) { last_step = now; more = held_more; less = held_less && !held_more; }
-        }
-        if (!g_open || n <= 0) return;
-        if (g_line < 0 || g_line >= n || !selectable(&items[g_line])) for (g_line = 0; g_line < n - 1 && !selectable(&items[g_line]); g_line++) {}
-        if (up) for (i = g_line - 1; i >= 0; i--) if (selectable(&items[i])) { g_line = i; break; }
-        if (down) for (i = g_line + 1; i < n; i++) if (selectable(&items[i])) { g_line = i; break; }
-        if ((more || less) && items[g_line].kind == MENU_SAVE) { if (held_since == last_step) save_all(items, n); return; } /* a key press, not a held key */
-        if (more) change(&items[g_line], 1);
-        if (less) change(&items[g_line], 0);
+    static unsigned was = ~0u, held_since, last_step;
+    unsigned keys = menu_keys(), now = menu_now(), hit, run = 0;
+    int i, up, down, more, less, enter;
+    if (!(keys & MENU_K_FOCUS)) { was = ~0u; return; } /* the keyboard is elsewhere; and a key still down when it comes back was not pressed for us */
+    hit = keys & ~was;
+    was = keys;
+    if (hit & MENU_K_F9) { g_open = !g_open; log_printf("vkr: menu %s", g_open ? "opened" : "closed"); }
+    if (!g_open || n <= 0) return;
+    /* a key that raises or lowers, held: after half a second the value runs */
+    if (hit & (MENU_K_RIGHT | MENU_K_HOME | MENU_K_LEFT | MENU_K_END)) held_since = last_step = now;
+    else if ((keys & (MENU_K_RIGHT | MENU_K_HOME | MENU_K_LEFT | MENU_K_END)) && now - held_since > 500 && now - last_step >= 50) { last_step = now; run = 1; }
+    up = (hit & (MENU_K_UP | MENU_K_PGUP)) != 0; down = (hit & (MENU_K_DOWN | MENU_K_PGDN)) != 0;
+    more = (hit & (MENU_K_RIGHT | MENU_K_HOME)) != 0; less = (hit & (MENU_K_LEFT | MENU_K_END)) != 0;
+    enter = (hit & MENU_K_RETURN) != 0;
+    if (g_line < 0 || g_line >= n || !selectable(&items[g_line])) for (g_line = 0; g_line < n - 1 && !selectable(&items[g_line]); g_line++) {}
+    if (up) for (i = g_line - 1; i >= 0; i--) if (selectable(&items[i])) { g_line = i; break; }
+    if (down) for (i = g_line + 1; i < n; i++) if (selectable(&items[i])) { g_line = i; break; }
+    if (items[g_line].kind == MENU_SAVE) { if (enter || more) save_all(items, n); return; } /* a press, never a held key */
+    if (items[g_line].kind == MENU_SWITCH) { /* Enter switches over; right on, left off */
+        if (enter) change(&items[g_line], !*(int *)items[g_line].value);
+        else if (more || less) change(&items[g_line], more);
+        return;
     }
+    if (run) { more = (keys & (MENU_K_RIGHT | MENU_K_HOME)) != 0; less = !more; }
+    if (more) change(&items[g_line], 1);
+    else if (less) change(&items[g_line], 0);
 }
 
 /* Where things are in a picture h pixels high: shared by the drawing and the mouse. */
@@ -128,9 +146,9 @@ static layout lay_out(int h, int n)
 void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left, int right)
 {
     static int left_was, right_was;
-    static DWORD held_since, last_step;
+    static unsigned held_since, last_step;
     layout l = lay_out(h, n);
-    DWORD now = GetTickCount();
+    unsigned now = menu_now();
     int click_l = left && !left_was, click_r = right && !right_was, i;
     (void)w;
     left_was = left; right_was = right;
@@ -199,7 +217,7 @@ static void text(const canvas *c, int x, int y, const char *t, unsigned r, unsig
     }
 }
 
-void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note)
+void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note, const char *status)
 {
     layout l = lay_out(h, n);
     canvas c = { rgba, w, h, l.s };
@@ -207,13 +225,14 @@ void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const
     if (!g_open || !rgba) return;
     fill(&c, x0, y0, x0 + wide, y0 + tall, 12, 16, 24, 255);
     text(&c, x0 + 8 * s, y0 + 6 * s, "MM2FIX GRAPHICS", 255, 210, 90);
+    if (status) text(&c, x0 + wide - 8 * s - (int)strlen(status) * 6 * s, y0 + 6 * s, status, 150, 230, 150); /* the frame rate */
     y = l.first;
     for (i = 0; i < n && y + line < y0 + tall - line; i++, y += line) {
         const menu_item *it = &items[i];
         char value[24] = "";
         if (it->kind == MENU_HEADING) { text(&c, x0 + 8 * s, y + s, it->label, 120, 170, 230); continue; }
         if (i == g_line) fill(&c, x0 + 4 * s, y - s, x0 + wide - 4 * s, y + 8 * s, 40, 92, 165, 255);
-        if (it->kind == MENU_SAVE) snprintf(value, sizeof(value), "%s", g_saved_at && GetTickCount() - g_saved_at < 2500 ? "SAVED" : "ENTER OR CLICK");
+        if (it->kind == MENU_SAVE) snprintf(value, sizeof(value), "%s", g_saved_at && menu_now() - g_saved_at < 2500 ? "SAVED" : "ENTER OR CLICK");
         else if (it->kind == MENU_SWITCH) snprintf(value, sizeof(value), "%s", *(int *)it->value ? "ON" : "OFF");
         else snprintf(value, sizeof(value), "%d %s", (int)(*(float *)it->value * 100.0f + 0.5f), it->kind == MENU_CM ? "CM" : "%");
         text(&c, x0 + 16 * s, y, it->label, 235, 235, 235);

@@ -112,7 +112,11 @@ Things that will trip you:
   settings with maximum detail and draw distance (`work/profiles/max`, made by clicking
   through Options > Graphics); test with it, not only with defaults.
 - The owner's configuration for tests is `work/mm2fix.ini` with `[display] Enabled=1` and
-  `[hud] Enabled=1` (both modules are off by default until fully checked).
+  `[hud] Enabled=1`. In the code every module that changes the picture is off by default;
+  the kit's `packaging/mm2fix.ini` switches display, hud, vkr and scene on, with the
+  modern look and each of its parts off (the owner, 2026-11-23: the player switches them
+  on in the menu). `scripts/modern-ini.sh` makes the all-on preset from it. The smoke
+  level and `race -k ShippedDefaults` run the shipped file.
 - `MM2_PROFILE=cruise-max` is the same plus free roam (Cruise) in San Francisco with all
   densities at maximum; Quick Race then starts free roam. Soak in free roam with
   `--roads`, at full window size (`[display] Enabled=1` in `work/mm2fix.ini`): the owner

@@ -6,6 +6,19 @@ gamescope session. **Nothing has been run on Windows yet.**
 
 ## Unreleased
 
+### Changed
+
+- **What a fresh install looks like** (the owner's decision, 2026-11-23): the borderless
+  window at the desktop's resolution, the enlarged HUD and our own renderer are on; the
+  modern look and each of its parts are off. The player switches on what they like in
+  the F9 menu, one part at a time. `mm2fix-modern.ini` still has everything on. Before,
+  all of these were off and the player had to copy a file.
+- **The F9 menu shows the frame rate**, has a switch for all ground detail and one for
+  wind and plant detail, and Enter switches a switch over (it used to raise values too).
+- **Keys of ours (F8, F9, F10 and the menu's) count only while the game is the window
+  in front.** They used to react to keys typed into other programs.
+- Blocks out of sight are drawn for shadows only while sun shadows are on.
+
 ### Fixes
 
 - **After the review (63): guards and ground maps.** Not seen as faults in play; found by
