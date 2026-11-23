@@ -903,7 +903,7 @@ addr	size	name	provenance	note
 00441530	33			
 00441560	75			
 004415c0	17			
-004415e0	453	dgBangerInstance::draw	manual	draw function of props that can be knocked over; class tables 0x5B150C, 0x5B1494, 0x5B15B8, 0x5B60D4. Name is ours; class name from the game's own messages (\"dgBangerInstance::AttachEntity - ...\"). The reference project mm2hook has this address as dgBangerInstance::Draw (read as a cross-check, name not taken)
+004415e0	453	prop_draw	manual	draw function of props that can be knocked over; class tables 0x5B150C, 0x5B1494, 0x5B15B8, 0x5B60D4. Name is ours (the game's own messages name the class: \"dgBangerInstance::AttachEntity - ...\"). The reference project mm2hook has this address as dgBangerInstance::Draw (read as a cross-check, name not taken)
 004417c0	124			
 00441840	336			
 004419a0	257			
@@ -5693,7 +5693,7 @@ addr	size	name	provenance	note
 00551d90	639			
 00552010	236			
 00552110	69			
-00552160	1804	aiVehicleInstance::draw	manual	draw function (virtual +0x2C) of traffic cars; class table 0x5B590C. Name is ours; class name from the game's own messages (\"aiVehicleInstance::AttachEntity - ...\"). The reference project mm2hook has this address as aiVehicleInstance::Draw (read as a cross-check, name not taken)
+00552160	1804	traffic_car_draw	manual	draw function (virtual +0x2C) of traffic cars; class table 0x5B590C. Name is ours (the game's own messages name the class: \"aiVehicleInstance::AttachEntity - ...\"). The reference project mm2hook has this address as aiVehicleInstance::Draw (read as a cross-check, name not taken)
 00552870	184			
 00552930	881			
 00552cc0	613			
