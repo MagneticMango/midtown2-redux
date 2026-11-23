@@ -4,7 +4,7 @@
  * Direct3D only sees triangles. Shadows, reflections and better lighting need to know
  * whether a triangle is road, a car, the sky or one of the game's own fake shadows. The
  * game knows: it draws a frame of the city in one function (0x445820,
- * cityLevel::DrawRooms), in this order, for the list of rooms in view:
+ * cityLevel::draw_frame in our map), in this order, for the list of rooms in view:
  *   1. the ground and buildings of each room (0x448330), then the batch of quads they
  *      left (0x4A5B80);
  *   2. the objects that stand still: for each, virtual function +0x08 (visible? at what
@@ -362,7 +362,7 @@ static void meet_class(void **vt, int standing)
     hook_vtable(vt, GAME_INSTANCE_VT_GLOW / 4, my_glow, NULL);
 }
 
-/* The weather's particles (rain), drawn at the end of DrawRooms through the second
+/* The weather's particles (rain), drawn at the end of cityLevel::draw_frame through the second
  * virtual function of the object the game keeps at GAME_WEATHER_PARTICLES_PTR. */
 static void **g_weather_vt;
 static void *g_weather_cull;

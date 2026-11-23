@@ -384,6 +384,19 @@ class Repository(unittest.TestCase):
                 with self.subTest(script=f.name):
                     py_compile.compile(str(f), cfile=f"{tmp}/{f.name}c", doraise=True)
 
+    def test_no_name_taken_from_mm2hook(self):
+        """The owner, 2026-11-23: functions get names of our own; mm2hook's name for the same
+        address stands in the note only (as a cross-check)."""
+        for line in (ROOT / "map/manual.tsv").read_text().splitlines():
+            f = line.split("\t")
+            if len(f) < 3:
+                continue
+            with self.subTest(address=f[0]):
+                self.assertNotRegex(f[2], r"name follows", "a name taken from the reference project")
+                m = re.search(r"mm2hook has this address as ([\w:~]+)", f[2])
+                if m:
+                    self.assertNotEqual(f[1].lower(), m[1].lower())
+
     def test_no_script_kills_gamescope(self):
         """A game is ended with `pkill -x midtown2.exe`; gamescope then exits by itself. Killing
         gamescope coincided with the owner's remote picture dropping (research 12)."""

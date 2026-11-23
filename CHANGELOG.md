@@ -23,6 +23,9 @@ gamescope session. **Nothing has been run on Windows yet.**
   tried with a real wheel: none here. The pad is read only while the game is the window
   in front, and an empty controller slot is asked again every two seconds instead of in
   every frame.
+- Our map of the exe: thirteen functions and globals that carried the names the reference
+  project mm2hook uses now have names of our own; its names stand in the notes as a
+  cross-check only. (The earlier commits keep the old names: history is not rewritten.)
 - The frame-trace diagnostic is off by default (`[d3dtrace] Enabled=1` switches it on).
 
 ### Fixes

@@ -174,9 +174,10 @@
  * The function that draws a frame of the city for a list of rooms, thiscall(view, mask,
  * list of (room number, distance) pairs, count), returns with ret 0x10. Found as the
  * common caller of nearly every draw of a frame (scripts/sites.sh), then decompiled.
- * Cross-checked with mm2hook, which has the same address as cityLevel::DrawRooms; so do
- * the functions below it was compared for (sky, room terrain, quad batch, the classes'
- * draw functions). It starts "push ebp; mov ebp, esp; sub esp, 0x748". */
+ * In our map: cityLevel::draw_frame (the class name is in the game's own messages; the
+ * rest is ours). The reference project mm2hook has the same address, and the ones below
+ * it was compared for (sky, room terrain, quad batch, the classes' draw functions),
+ * under its own names: read as a cross-check, names not taken. It starts "push ebp; mov ebp, esp; sub esp, 0x748". */
 /* The city's rooms (blocks). From the routine that makes the list of rooms to draw (around
  * 0x445620, disassembled: it walks from room to room and keeps a room when the sphere at
  * +0x0C..+0x18 of its record passes the view test 0x4B19D0) and from the room loop of
@@ -213,20 +214,20 @@
  * 0x4415E0) and drawn after the moving objects; thiscall on a list in the caller's frame */
 #define GAME_LEVEL_DRAW_LATE_OBJECTS_CALL 0x446096
 #define GAME_LATE_OBJECTS_DRAW_FN 0x442B50
-/* The weather's particle object (rain), a pointer; when set, DrawRooms ends by calling its
+/* The weather's particle object (rain), a pointer; when set, cityLevel::draw_frame ends by calling its
  * virtual function +0x04 ("mov eax, [0x62770C] ... call [edx+4]", return address 0x446308;
  * the rain's draws come from there, through asParticles::Cull). */
 /* The game's state for the session (what was chosen on the Races page): a pointer to it,
  * and in it the weather: 0 clear, 1 cloudy, 2 foggy, 3 raining. Found in cityLevel::Load
  * (0x443F30), which reads the pointer at its start and creates the rain when the field at
- * +0x58 is 3; the values were then logged in all four weathers. Cross-checked with mm2hook
- * (dgStatePack::Instance, WeatherType). */
+ * +0x58 is 3; the values were then logged in all four weathers. In our map:
+ * session_state_ptr. mm2hook has the same address and field (cross-check). */
 /* The game's textures: a singly linked list of its texture objects. Found in the object's
  * constructor (0x4AC8E0), which stores the list head from 0x684D38 at +0x28 and makes the
  * new object the head, and its destructor (0x4AC910), which unlinks through +0x28, frees
  * the string at +0x04 and releases the COM object at +0x14 with the message "m_Surface".
- * +0x2C leads to the same texture at lower detail. Cross-checked with mm2hook (gfxTexture:
- * sm_First, Name, DirectDrawSurface, Next, NextLOD). */
+ * +0x2C leads to the same texture at lower detail. In our map: gfxTexture::list_head (the
+ * class name is in the game's own messages). mm2hook has the same layout (cross-check). */
 #define GAME_TEXTURE_LIST 0x684D38
 #define GAME_TEXTURE_NAME 0x04
 #define GAME_TEXTURE_SURFACE 0x14
@@ -239,14 +240,14 @@
  * to the rooms; the first draw of a frame comes from it. */
 #define GAME_SKY_DRAW_CALL 0x4454C1
 #define GAME_SKY_DRAW_FN 0x464FB0
-/* Level, room and object layout as DrawRooms walks it: the level's table of rooms
+/* Level, room and object layout as cityLevel::draw_frame walks it: the level's table of rooms
  * (level +8), a room's list of objects (room +4; from the object at room +8 on they are
  * the ones that stand still), linked through object +0x10. */
 #define GAME_LEVEL_ROOMS 0x08
 #define GAME_ROOM_OBJECTS 0x04
 #define GAME_ROOM_STANDING_OBJECTS 0x08
 #define GAME_INSTANCE_NEXT 0x10
-/* Virtual functions of an object that DrawRooms calls: +0x08 visible (returns detail + 1),
+/* Virtual functions of an object that cityLevel::draw_frame calls: +0x08 visible (returns detail + 1),
  * +0x2C draw(detail), +0x30 its flat shadow, +0x38 its glow. */
 #define GAME_INSTANCE_VT_DRAW 0x2C
 #define GAME_INSTANCE_VT_SHADOW 0x30
@@ -273,8 +274,8 @@
  * functions these three are not among the above. 0x541680 was then met in a drive (moving,
  * San Francisco); it and 0x543BA0 sit among the rail vehicle code ("Unknown rail type",
  * "SHADOW"/"HLIGHT" loaders at 0x53F7E0 and 0x541A80: the cable cars and subways that
- * aiMap::Init creates). 0x578240 is next to the gizmo code and has not been seen; mm2hook
- * lists it as the bridge's draw function, 0x579A00 as the ferry's. */
+ * aiMap::Init creates). 0x578240 is next to the gizmo code and has not been seen. (Reported, not
+ * established here: mm2hook lists it as the bridge's draw function, 0x579A00 as the ferry's.) */
 #define GAME_DRAW_RAIL_VEHICLE_A_FN 0x541680
 #define GAME_DRAW_RAIL_VEHICLE_B_FN 0x543BA0
 #define GAME_DRAW_GIZMO_OTHER_FN 0x578240
