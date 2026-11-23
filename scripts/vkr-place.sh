@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 DRIVE=${1:-12}; NAME=${2:-place}
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
-printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\n[where]\nEnabled=1\n%s\n' "${VKR_INI:-}" > work/mm2fix.ini
+printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\n[where]\nEnabled=1\n[d3dtrace]\nEnabled=1\n%s\n' "${VKR_INI:-}" > work/mm2fix.ini
 MM2_DISPLAY=gamescope MM2_GS_SIZE=1280x960 MM2_DESKTOP=off MM2_RUN_FOR=$((DRIVE + 50)) MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh vkr -nomovie >/dev/null 2>&1 &
 sleep 5

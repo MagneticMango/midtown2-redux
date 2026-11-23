@@ -12,7 +12,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 WAIT=${1:-6}; NAME=${2:-cmp}
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
-printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[vkr]\nEnabled=1\nVerify=120\nShadows=%s\nAmbientOcclusion=%s\nReflections=%s\nLights=%s\nDetail=%s\nWind=0\nPlantDetail=0\nJoints=0\nTyreWear=0\nRelief=0\n%s\n' "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_INI:-}" > work/mm2fix.ini
+printf '[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n[d3dtrace]\nEnabled=1\n[vkr]\nEnabled=1\nVerify=120\nShadows=%s\nAmbientOcclusion=%s\nReflections=%s\nLights=%s\nDetail=%s\nWind=0\nPlantDetail=0\nJoints=0\nTyreWear=0\nRelief=0\n%s\n' "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_SHADOWS:-0}" "${VKR_INI:-}" > work/mm2fix.ini
 SIZE=${MM2_GS_SIZE:-1280x960}
 SCALE=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print a[2] / 480 }')
 XOFF=$(awk -v s="$SIZE" 'BEGIN { split(s, a, "x"); print int((a[1] - 640 * a[2] / 480) / 2) }')

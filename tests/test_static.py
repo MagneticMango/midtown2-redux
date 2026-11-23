@@ -128,7 +128,7 @@ class Modules(unittest.TestCase):
 
     def test_test_aids_are_off_by_default(self):
         mods = modules_in_source()
-        for name in ("hitch", "where", "vkr", "scene", "warp"):
+        for name in ("hitch", "where", "vkr", "scene", "warp", "d3dtrace"):
             self.assertEqual(mods[name][2], 0, f"{name} must be off by default")
 
     def test_shipped_settings_name_real_modules(self):
@@ -383,6 +383,18 @@ class Repository(unittest.TestCase):
             for f in sorted(ROOT.glob("scripts/*.py")) + sorted(ROOT.glob("tools/*.py")) + sorted(ROOT.glob("tests/*.py")):
                 with self.subTest(script=f.name):
                     py_compile.compile(str(f), cfile=f"{tmp}/{f.name}c", doraise=True)
+
+    def test_no_script_kills_gamescope(self):
+        """A game is ended with `pkill -x midtown2.exe`; gamescope then exits by itself. Killing
+        gamescope coincided with the owner's remote picture dropping (research 12)."""
+        for f in sorted(ROOT.glob("scripts/*")) + sorted(ROOT.glob("tests/*.py")):
+            if not f.is_file() or f.name == "test_static.py":
+                continue
+            for i, line in enumerate(f.read_text(errors="replace").splitlines()):
+                code = line.split("#")[0]
+                with self.subTest(file=f.name, line=i + 1):
+                    self.assertNotRegex(code, r"(pkill|killall|kill)\b[^|;&]*gamescope", "kills gamescope")
+                    self.assertNotRegex(code, r"pkill\s+-f\b", "pkill -f matches command lines, also this script's own: use -x")
 
     def test_owner_test_settings_are_safe(self):
         p = ROOT / "work/mm2fix.ini"

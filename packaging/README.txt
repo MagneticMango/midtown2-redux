@@ -60,5 +60,6 @@ Game pad
   trigger brakes, left stick steers, A handbrake, B horn, X camera, Y map.
   Menus: left stick moves the pointer, A clicks. In a race Start opens the menu, the
   d-pad moves through it and A picks the entry.
+  A steering wheel plugged in together with a pad stays the game's controller.
   To press both triggers at once, bind them yourself in Options > Control > Customize
   Controls (click Throttle, pull the right trigger; click Brakes, pull the left one).

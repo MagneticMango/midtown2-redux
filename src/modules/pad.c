@@ -28,6 +28,7 @@
 #define DIRECTINPUT_VERSION 0x0700
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include "pad_policy.h"
 #include <dinput.h>
 #include <d3d.h>
 #include <stddef.h>
@@ -54,8 +55,14 @@ static int read_pads(xi_gamepad *out)
     int n = 0;
     memset(out, 0, sizeof(*out));
     for (i = 0; i < 4; i++) {
+        static unsigned retry_at[4]; /* (asked from two threads: a lost update only costs one more question) */
         xi_state st;
-        if (xi_get_state(i, &st) != ERROR_SUCCESS) continue;
+        DWORD now = GetTickCount();
+        int there;
+        if (!pad_slot_due(now, &retry_at[i])) continue; /* nobody was there a moment ago: asking an empty slot is slow on Windows */
+        there = xi_get_state(i, &st) == ERROR_SUCCESS;
+        pad_slot_answer(now, &retry_at[i], there);
+        if (!there) continue;
         n++;
         out->buttons |= st.pad.buttons;
         if (st.pad.lt > out->lt) out->lt = st.pad.lt;
@@ -125,6 +132,8 @@ static int g_announced = -1;
 static IDirectInputDeviceA *g_joy_dev; /* the device the game set axis ranges on: its joystick */
 static HRESULT (WINAPI *real_Poll)(IDirectInputDevice2A *);
 static HRESULT (WINAPI *real_Acquire)(IDirectInputDeviceA *);
+static int g_replace_wheel;
+static int device_is_wheel(IDirectInputDeviceA *dev);
 /* The DirectInput device behind the joystick can go away (pad unplugged, or a different
  * pad than the one being held). The game then stops reading it. While any XInput pad is
  * connected we have a state to give, so report success. */
@@ -132,7 +141,7 @@ static HRESULT WINAPI my_Poll(IDirectInputDevice2A *dev)
 {
     HRESULT hr = real_Poll(dev);
     xi_gamepad p;
-    if (FAILED(hr) && (void *)dev == (void *)g_joy_dev && xi_get_state && read_pads(&p) > 0) return DI_OK;
+    if (FAILED(hr) && (void *)dev == (void *)g_joy_dev && xi_get_state && (g_replace_wheel || !device_is_wheel((IDirectInputDeviceA *)dev)) && read_pads(&p) > 0) return DI_OK;
     return hr;
 }
 
@@ -140,10 +149,31 @@ static HRESULT WINAPI my_Acquire(IDirectInputDeviceA *dev)
 {
     HRESULT hr = real_Acquire(dev);
     xi_gamepad p;
-    if (FAILED(hr) && dev == g_joy_dev && xi_get_state && read_pads(&p) > 0) return DI_OK;
+    if (FAILED(hr) && dev == g_joy_dev && xi_get_state && (g_replace_wheel || !device_is_wheel(dev)) && read_pads(&p) > 0) return DI_OK;
     return hr;
 }
 static int g_raw_test;
+
+/* Is this DirectInput device a steering wheel? Asked once per device. A wheel is the
+ * player's choice of controller: its state is passed through, even with a pad plugged in
+ * as well ([pad] ReplaceWheel=1: as before, the pad takes its place). */
+static int device_is_wheel(IDirectInputDeviceA *dev)
+{
+    static struct { IDirectInputDeviceA *dev; int wheel; } known[8];
+    static int n;
+    DIDEVICEINSTANCEA di;
+    int i, wheel = 0;
+    for (i = 0; i < n; i++) if (known[i].dev == dev) return known[i].wheel;
+    memset(&di, 0, sizeof(di));
+    di.dwSize = sizeof(di);
+    if (SUCCEEDED(IDirectInputDevice_GetDeviceInfo(dev, &di))) {
+        wheel = pad_is_wheel(di.dwDevType);
+        log_printf("pad: DirectInput device \"%.60s\" (type %04lx): %s", di.tszProductName, (unsigned long)(di.dwDevType & 0xFFFF),
+                   wheel ? (g_replace_wheel ? "a wheel; a pad takes its place (ReplaceWheel=1)" : "a wheel: its own state is used, also with a pad plugged in") : "a pad's state takes its place while one is connected");
+    }
+    if (n < 8) { known[n].dev = dev; known[n].wheel = wheel; n++; }
+    return wheel;
+}
 
 static HRESULT WINAPI my_GetDeviceState(IDirectInputDeviceA *dev, DWORD size, void *data)
 {
@@ -153,6 +183,8 @@ static HRESULT WINAPI my_GetDeviceState(IDirectInputDeviceA *dev, DWORD size, vo
     /* Keyboard and mouse devices can share this vtable; only joystick states have these
      * sizes (the game uses the short form, DIJOYSTATE, which is the start of the long one). */
     if ((size != sizeof(DIJOYSTATE) && size != sizeof(DIJOYSTATE2)) || !data || !xi_get_state) return hr;
+    if (!g_replace_wheel && device_is_wheel(dev)) return hr;
+    if (!game_has_focus()) return hr; /* XInput answers whichever window is in front: the pad is ours only while the game is */
     n = read_pads(&st.pad);
     if (n > 0) {
         DIJOYSTATE2 full;
@@ -428,7 +460,8 @@ static void init(void)
     static const axis_range full = { 0, 65535 };
     int i;
     g_cfg.x = g_cfg.y = g_cfg.z = g_cfg.rx = g_cfg.ry = g_cfg.rz = full;
-    g_cfg.deadzone = cfg_int("pad", "DeadZone", 4000);
+    g_cfg.deadzone = pad_deadzone(cfg_int("pad", "DeadZone", 4000));
+    g_replace_wheel = cfg_int("pad", "ReplaceWheel", 0);
     g_raw_test = cfg_int("pad", "RawTest", 0);
     for (i = 0; i < 3 && !xi_get_state; i++) {
         HMODULE m = LoadLibraryA(dlls[i]);

@@ -18,6 +18,12 @@ gamescope session. **Nothing has been run on Windows yet.**
 - **Keys of ours (F8, F9, F10 and the menu's) count only while the game is the window
   in front.** They used to react to keys typed into other programs.
 - Blocks out of sight are drawn for shadows only while sun shadows are on.
+- **A steering wheel keeps working with a pad plugged in as well** (the pad used to take
+  the place of whatever controller the game read; `[pad] ReplaceWheel=1` for that). Not
+  tried with a real wheel: none here. The pad is read only while the game is the window
+  in front, and an empty controller slot is asked again every two seconds instead of in
+  every frame.
+- The frame-trace diagnostic is off by default (`[d3dtrace] Enabled=1` switches it on).
 
 ### Fixes
 

@@ -7,6 +7,7 @@ import shutil
 import re
 import subprocess
 import threading
+import time
 import unittest
 
 from common import OWNER_INI, ROOT, drive, fixlog, need_free_machine, run_dir
@@ -296,6 +297,50 @@ class ShippedDefaults(unittest.TestCase):
         self.assertTrue(result(self.line)["survived"], self.line)
         fps = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", self.log))
         self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
+
+
+class PadDrive(unittest.TestCase):
+    """A game pad, as a player has it: the shipped settings (the pad module selects the
+    Joystick controller type itself), a virtual Xbox pad plugged in, and the car driven
+    through the pad's stick and triggers alone. Until research 63 the pad had no test.
+    The virtual pad is visible to the whole system while the class runs."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        fifo = ROOT / "work/vpad-test.fifo"
+        fifo.unlink(missing_ok=True)
+        os.mkfifo(fifo)
+        serve = subprocess.Popen(["uv", "run", "--no-project", str(ROOT / "scripts/vpad.py"), "serve", str(fifo)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(2)
+            if serve.poll() is not None:
+                raise AssertionError(f"NOT RUN: the virtual pad could not be made: {serve.stderr.read()[-300:]}")
+            (run_dir("test-pad") / "game/mm2fix-graphics.ini").unlink(missing_ok=True)
+            cls.line = drive("test-pad", (ROOT / "packaging/mm2fix.ini").read_text(), 1, soak_args=("--pad", str(fifo)))
+        finally:
+            if serve.poll() is None:
+                with open(fifo, "w") as f:
+                    f.write("quit\n")
+                try:
+                    serve.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    serve.kill()
+            if serve.stderr:
+                serve.stderr.close()
+            fifo.unlink(missing_ok=True)
+        cls.log = fixlog("test-pad")
+
+    def test_the_pad_was_found_and_used(self):
+        self.assertRegex(self.log, r"pad: \d XInput pad\(s\) connected")
+        self.assertIn("a pad's state takes its place while one is connected", self.log)
+        self.assertNotIn("a wheel", self.log)
+
+    def test_the_car_drove(self):
+        r = result(self.line)
+        self.assertTrue(r["survived"], self.line)
+        self.assertGreater(r.get("driven", 0), 150, f"the car hardly moved with the pad: {self.line}")
+        self.assertNotIn("EXCEPTION #", self.log)
 
 
 class Validation(unittest.TestCase):

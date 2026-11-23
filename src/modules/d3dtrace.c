@@ -344,4 +344,7 @@ static void tick(void)
     log_printf("d3dtrace: hooked Direct3D device %p (vtable %p)", (void *)dev, (void *)vt);
 }
 
-const mm2_module mod_d3dtrace = { "d3dtrace", 1, NULL, tick };
+/* Off by default since research 63: a diagnostic, and every draw call of the game passed
+ * through its hooks in every player's game. [d3dtrace] Enabled=1 for scripts/ctl.sh trace
+ * and dump, scripts/sites.sh and module where. */
+const mm2_module mod_d3dtrace = { "d3dtrace", 0, NULL, tick };

@@ -290,7 +290,8 @@ Things that will trip you:
   Code patches check the original bytes first and refuse on mismatch.
 - `mm2fix.log` in the game folder holds our messages, the game's own debug output
   (`gamelog`), exception records (`crashlog`) and, on request, one frame of Direct3D draw
-  calls with their state (`scripts/ctl.sh <name> trace`).
+  calls with their state (`scripts/ctl.sh <name> trace`). The trace, the frame dump and module
+  `where` need `[d3dtrace] Enabled=1` (off by default since research 63).
 - The game's software renderer (`-blade`) is the reference for how a scene should look.
 - `mm2fix.status` (module `telemetry`) carries tick, frame count and camera position;
   `scripts/soak.py` uses it to steer, to unstick the car and to tell a hang from a crash.
