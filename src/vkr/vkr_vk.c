@@ -58,7 +58,7 @@ VK_FUNCS(X)
 
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; uint32_t born; } texture; /* mem is null when the image lives in a shared block */
-typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4]; } frame_ubo;
+typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4], ground[4], plants[4]; } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
 #define UBO_STRIDE 512u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
@@ -1327,6 +1327,10 @@ int vkr_render(const vkr_frame *f, int width, int height)
         ubo.local[2] = i == shadow_pass && f->wetness > 0.0f ? f->rain_rings : 0.0f;
         ubo.relief[0] = i == shadow_pass && modern && f->detail > 0.0f ? f->relief : 0.0f;
         ubo.relief[1] = i == shadow_pass && modern ? f->ground_detail : 0.0f;
+        ubo.ground[0] = i == shadow_pass && modern ? f->joints : 0.0f; ubo.ground[1] = i == shadow_pass && modern ? f->tyre_wear : 0.0f;
+        ubo.ground[2] = modern ? f->puddles : 0.0f; ubo.ground[3] = i == shadow_pass && modern ? f->grass_depth : 0.0f;
+        ubo.plants[0] = modern ? f->wind : 0.0f; ubo.plants[1] = i == shadow_pass && modern ? f->plant_detail : 0.0f; /* the wind in every view: a shadow sways with its tree */
+        ubo.plants[2] = f->time; ubo.plants[3] = 0.0f;
         ubo.local[3] = i == shadow_pass && modern ? f->detail : 0.0f; /* another view (the map): no lamps */
         ubo.vp[0] = p->x; ubo.vp[1] = p->y; ubo.vp[2] = p->w > 0.0f ? p->w : 1.0f; ubo.vp[3] = p->h > 0.0f ? p->h : 1.0f; /* where on the picture this view is */
         if (i != shadow_pass) ubo.misc[0] = 0.0f; /* another view (the map): no wet ground, nothing mirrored */
@@ -1614,7 +1618,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = f->show_kinds ? (float)(d->kind + 1) : 0.0f; push.depth[3] = (float)d->kind;
         push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) |
                                          ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_BLEND_ADD) ? 64 : 0) | (g_dual_blend ? 128 : 0) |
-                                         (d->material == VKR_MAT_WATER ? 256 : 0) | (d->material == VKR_MAT_LACQUER ? 512 : 0) | (d->material == VKR_MAT_GLASS ? 1024 : 0) | (d->material == VKR_MAT_GROUND ? 2048 : 0));
+                                         (d->material == VKR_MAT_WATER ? 256 : 0) | (d->material == VKR_MAT_LACQUER ? 512 : 0) | (d->material == VKR_MAT_GLASS ? 1024 : 0) | (d->material == VKR_MAT_GROUND ? 2048 : 0) | (d->material == VKR_MAT_PLANT ? 4096 : 0));
         vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);
     }

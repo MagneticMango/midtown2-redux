@@ -63,7 +63,7 @@ static void tick(void)
 {
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     char path[MAX_PATH];
-    int down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0, mark = down && !g_key_was_down;
+    int down = (GetAsyncKeyState(VK_F11) & 0x8000) != 0, mark = down && !g_key_was_down;
     g_key_was_down = down;
     if (dev && dev != g_dev) {
         void *prev = patch_vtable((void **)dev->lpVtbl, (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene);

@@ -1,0 +1,26 @@
+/* The renderer's settings menu (vkr_menu.c). */
+#ifndef VKR_MENU_H
+#define VKR_MENU_H
+#include <stdint.h>
+
+enum { MENU_HEADING, MENU_SWITCH /* int: 0 or 1 */, MENU_PERCENT /* float: 1.0 = 100 % */, MENU_CM /* float in metres, shown in centimetres */,
+       MENU_SAVE /* the line that saves everything as the default */ };
+
+typedef struct {
+    const char *label; /* capital letters, digits and : . % - + / ( ) , only */
+    int kind;
+    void *value;       /* int * for a switch, float * otherwise */
+    const char *key;   /* the setting's key in [vkr], in mm2fix.ini and in the saved defaults */
+    int step, max;     /* for values: in percent or centimetres */
+} menu_item;
+
+/* Reads the keys (F9 opens and closes; see vkr_menu.c) and changes the settings. Call it regularly. */
+void menu_tick(menu_item *items, int n);
+int menu_open(void);
+/* The saved defaults (mm2fix-graphics.ini beside the game, written by the menu's save line)
+ * replace what mm2fix.ini said. Call once after the settings were read. */
+void menu_load(menu_item *items, int n);
+/* Draws the panel into a picture of w x h pixels (r, g, b, a per pixel). Nothing if the menu is closed. */
+void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note);
+
+#endif

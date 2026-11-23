@@ -18,6 +18,7 @@
 #include "../core/mm2fix.h"
 #include "../core/game.h"
 #include "../vkr/vkr.h"
+#include "vkr_menu.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -314,6 +315,9 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
  * faces, b = height, a = glass. Looked for when the texture gets its name. */
 static float g_relief = 0.0f;
 static float g_ground_detail = 1.0f; /* [vkr] GroundDetail, percent */
+static float g_joints = 0.01f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 1.0f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
+static int g_plain; /* F8: the original look for the moment, whatever is switched on */
+static void menu_over(void);
 static int g_detail = 1; static float g_detail_strength = 1.0f; /* [vkr] Detail, DetailStrength */
 static long st_maps_loaded, st_maps_missing;
 static int g_make_maps = 1; /* [vkr] MakeMaps: make the maps from the game's own texture archive at the first start */
@@ -477,6 +481,8 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             /* roads, pavements, grass: the game's names r<digit>..., r_..., rinter, rfwy, rxwalk, swalk, s_asphalt, s_concrt, s_grass */
             int ground = (name[0] == 'r' || name[0] == 'R') && ((name[1] >= '0' && name[1] <= '9') || name[1] == '_' || !_strnicmp(name, "rinter", 6) || !_strnicmp(name, "rfwy", 4) || !_strnicmp(name, "rxwalk", 6));
             ground = ground || !_strnicmp(name, "swalk", 5) || !_strnicmp(name, "s_asphalt", 9) || !_strnicmp(name, "s_concrt", 8) || !_strnicmp(name, "s_grass", 7);
+            /* palms and trees: palm..., tree..., p_tree... */
+            int plant = !_strnicmp(name, "palm", 4) || !_strnicmp(name, "tree", 4) || !_strnicmp(name, "p_tree", 6);
             e->named = 1;
             uint32_t id = 2166136261u; const char *q;
             for (q = name; *q; q++) id = (id ^ (unsigned char)*q) * 16777619u;
@@ -490,7 +496,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
-            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : VKR_MAT_NONE;
+            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? VKR_MAT_PLANT : VKR_MAT_NONE;
             if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
                 char path[MAX_PATH];
                 if (maps_path(path, sizeof(path), name)) {
@@ -1463,7 +1469,7 @@ static void collect_lights(void)
         st_night_asked++;
     }
     g_lamp_seen_us = now;
-    if (!g_modern || !g_lights) return;
+    if (!g_modern || g_plain || !g_lights) return;
     for (i = 0; i < f_nglows; i++) /* the signals first, so that one showing amber and red in the same frame is known */
         if ((f_glows[i].cls == GLOW_SIGNAL || f_glows[i].cls == GLOW_SIG_RED || f_glows[i].cls == GLOW_SIG_GRN) && f_glows[i].draw < f_ndraws && f_draws[f_glows[i].draw].kind == VKR_KIND_GLOW)
             note_signal(f_draws[f_glows[i].draw].object);
@@ -1665,6 +1671,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     }
     t0 = now_us();
     read_overlay(rend);
+    menu_over();
     t1 = now_us();
     f_frame.verts = f_verts; f_frame.nverts = f_nverts;
     f_frame.indices = f_idx; f_frame.nindices = f_nidx;
@@ -1674,7 +1681,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     collect_lights();
     f_frame.local_lights = g_local; f_frame.nlocal_lights = g_nlocal; f_frame.local_strength = g_lights ? g_light_strength : 0.0f;
     f_frame.show_kinds = g_show_kinds;
-    f_frame.modern = g_modern; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
+    f_frame.modern = g_modern && !g_plain; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
     f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters; f_frame.city = scene_level_stamp();
     f_frame.time = (float)((now_us() / 1000) % 3600000) / 1000.0f; /* wraps every hour, so the fraction stays fine */
@@ -1683,6 +1690,8 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
     f_frame.relief = g_relief;
     f_frame.ground_detail = g_ground_detail;
+    f_frame.joints = g_joints; f_frame.tyre_wear = g_tyre_wear; f_frame.puddles = g_puddles; f_frame.grass_depth = g_grass_depth;
+    f_frame.wind = g_wind; f_frame.plant_detail = g_plant_detail;
     {   /* The sun: the brightest light travelling downward in the first light set that has
          * lights. The game lights with three (seen at noon: the sun and two weaker fill
          * lights; at night one of them shines upward). How strong its shadows are follows
@@ -1899,6 +1908,63 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
     return hr;
 }
 
+/* ---- the settings menu (F9; vkr_menu.c) ---- */
+static menu_item g_menu[] = {
+    { "MODERN LOOK", MENU_SWITCH, &g_modern, "Modern", 0, 0 },
+    { "EXPOSURE", MENU_PERCENT, &g_exposure, "Exposure", 5, 300 },
+    { "LIGHT AND SHADE", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "SUN SHADOWS", MENU_SWITCH, &g_shadows, "Shadows", 0, 0 },
+    { "SHADOW STRENGTH", MENU_PERCENT, &g_shadow_strength, "ShadowStrength", 10, 100 },
+    { "AMBIENT OCCLUSION", MENU_SWITCH, &g_ao, "AmbientOcclusion", 0, 0 },
+    { "OCCLUSION STRENGTH", MENU_PERCENT, &g_ao_strength, "AoStrength", 10, 200 },
+    { "NIGHT LIGHTS", MENU_SWITCH, &g_lights, "Lights", 0, 0 },
+    { "LAMP STRENGTH", MENU_PERCENT, &g_light_strength, "LightStrength", 10, 300 },
+    { "HEADLIGHT BEAMS", MENU_SWITCH, &g_headlights, "Headlights", 0, 0 },
+    { "HEADLIGHT STRENGTH", MENU_PERCENT, &g_head_strength, "HeadlightStrength", 10, 300 },
+    { "REFLECTIONS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "REFLECTIONS", MENU_SWITCH, &g_refl, "Reflections", 0, 0 },
+    { "REFLECTION STRENGTH", MENU_PERCENT, &g_refl_strength, "ReflectionStrength", 10, 200 },
+    { "RAIN RINGS", MENU_PERCENT, &g_rain_rings, "RainRings", 25, 200 },
+    { "PUDDLES IN TRACKS AND JOINTS", MENU_PERCENT, &g_puddles, "Puddles", 25, 100 },
+    { "SURFACES", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "WINDOW GLASS FROM MAPS", MENU_SWITCH, &g_detail, "Detail", 0, 0 },
+    { "WINDOW RELIEF", MENU_CM, &g_relief, "Relief", 5, 60 },
+    { "GROUND GRAIN", MENU_PERCENT, &g_ground_detail, "GroundDetail", 10, 200 },
+    { "PAVEMENT JOINTS", MENU_CM, &g_joints, "Joints", 1, 6 },
+    { "TYRE WEAR ON ROADS", MENU_PERCENT, &g_tyre_wear, "TyreWear", 10, 200 },
+    { "GRASS BLADES", MENU_PERCENT, &g_grass_depth, "GrassDepth", 25, 200 },
+    { "PLANTS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "WIND IN PALMS AND TREES", MENU_PERCENT, &g_wind, "Wind", 10, 300 },
+    { "TRUNK AND LEAF DETAIL", MENU_PERCENT, &g_plant_detail, "PlantDetail", 10, 200 },
+    { "SETTINGS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "SAVE AS DEFAULT", MENU_SAVE, NULL, NULL, 0, 0 },
+};
+#define N_MENU ((int)(sizeof(g_menu) / sizeof(g_menu[0])))
+
+/* The panel goes into the picture of the game's 2D layer. read_overlay leaves rows without
+ * content as they were (they are not sent): with the menu open they are cleared and the
+ * whole picture is sent. */
+static void menu_over(void)
+{
+    int nb, b, i;
+    static unsigned char has[512];
+    if (!menu_open() || !g_ov || g_ov_w <= 0 || g_ov_h <= 0) return;
+    nb = (g_ov_h + BAND - 1) / BAND;
+    if (nb > (int)sizeof(has)) return;
+    memset(has, 0, sizeof(has));
+    if (f_frame.overlay)
+        for (i = 0; i < f_frame.overlay_nruns; i++)
+            for (b = f_frame.overlay_runs[i].y0 / BAND; b * BAND < f_frame.overlay_runs[i].y1 && b < nb; b++) has[b] = 1;
+    for (b = 0; b < nb; b++)
+        if (!has[b]) {
+            int y0 = b * BAND, y1 = y0 + BAND < g_ov_h ? y0 + BAND : g_ov_h;
+            memset(g_ov + (size_t)y0 * g_ov_w * 4, 0, (size_t)(y1 - y0) * g_ov_w * 4);
+        }
+    menu_draw(g_ov, g_ov_w, g_ov_h, g_menu, N_MENU, g_plain ? "F8: EFFECTS ARE OFF FOR THE MOMENT" : NULL);
+    f_frame.overlay = g_ov; f_frame.overlay_w = g_ov_w; f_frame.overlay_h = g_ov_h;
+    f_frame.overlay_nruns = 1; f_frame.overlay_runs[0].y0 = 0; f_frame.overlay_runs[0].y1 = g_ov_h;
+}
+
 /* Watcher thread. This module is last in the table, so its hooks are installed last and
  * called first: a swallowed draw never reaches the other modules or Direct3D. */
 static void tick(void)
@@ -1908,25 +1974,25 @@ static void tick(void)
     char path[MAX_PATH];
     int down = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
     {
+        /* Keys: F10 our renderer or the game's, F9 the menu, F8 all effects off for the
+         * moment (the original look; the settings stay). Everything else is in the menu;
+         * the files mm2fix.<name> still switch single parts (scripts/ctl.sh). */
         static int f8_was;
         int f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-        if (f8 && !f8_was) { g_layer_walls = !g_layer_walls; log_printf("vkr: layering of doubled walls %s", g_layer_walls ? "on" : "off"); }
+        char plain[MAX_PATH];
+        snprintf(plain, sizeof(plain), "%smm2fix.plain", game_dir());
+        if ((f8 && !f8_was) || DeleteFileA(plain)) { g_plain = !g_plain; log_printf("vkr: effects %s", g_plain ? "off for the moment (F8)" : "back on"); }
         f8_was = f8;
+        menu_tick(g_menu, N_MENU);
         {
-            static int f7_was;
-            int f7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
             char kinds[MAX_PATH];
             snprintf(kinds, sizeof(kinds), "%smm2fix.kinds", game_dir());
-            if ((f7 && !f7_was) || DeleteFileA(kinds)) { g_show_kinds = !g_show_kinds; log_printf("vkr: tint by kind %s", g_show_kinds ? "on" : "off"); }
-            f7_was = f7;
+            if (DeleteFileA(kinds)) { g_show_kinds = !g_show_kinds; log_printf("vkr: tint by kind %s", g_show_kinds ? "on" : "off"); }
         }
         {
-            static int f6_was;
-            int f6 = (GetAsyncKeyState(VK_F6) & 0x8000) != 0;
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.modern", game_dir());
-            if ((f6 && !f6_was) || DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
-            f6_was = f6;
+            if (DeleteFileA(file)) { g_modern = !g_modern; log_printf("vkr: %s", g_modern ? "modern mode (linear light, tone curve)" : "original look"); }
         }
         {
             char file[MAX_PATH];
@@ -1938,36 +2004,24 @@ static void tick(void)
             if (DeleteFileA(file)) { g_detail = !g_detail; log_printf("vkr: surface detail %s (modern mode only)", g_detail ? "on" : "off"); }
         }
         {
-            static int f2_was;
-            int f2 = (GetAsyncKeyState(VK_F2) & 0x8000) != 0;
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.lights", game_dir());
-            if ((f2 && !f2_was) || DeleteFileA(file)) { g_lights = !g_lights; log_printf("vkr: night lights %s (modern mode only)", g_lights ? "on" : "off"); }
-            f2_was = f2;
+            if (DeleteFileA(file)) { g_lights = !g_lights; log_printf("vkr: night lights %s (modern mode only)", g_lights ? "on" : "off"); }
         }
         {
-            static int f3_was;
-            int f3 = (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.reflections", game_dir());
-            if ((f3 && !f3_was) || DeleteFileA(file)) { g_refl = !g_refl; log_printf("vkr: reflections %s (modern mode only)", g_refl ? "on" : "off"); }
-            f3_was = f3;
+            if (DeleteFileA(file)) { g_refl = !g_refl; log_printf("vkr: reflections %s (modern mode only)", g_refl ? "on" : "off"); }
         }
         {
-            static int f4_was;
-            int f4 = (GetAsyncKeyState(VK_F4) & 0x8000) != 0;
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.ao", game_dir());
-            if ((f4 && !f4_was) || DeleteFileA(file)) { g_ao = !g_ao; log_printf("vkr: ambient occlusion %s (modern mode only)", g_ao ? "on" : "off"); }
-            f4_was = f4;
+            if (DeleteFileA(file)) { g_ao = !g_ao; log_printf("vkr: ambient occlusion %s (modern mode only)", g_ao ? "on" : "off"); }
         }
         {
-            static int f5_was;
-            int f5 = (GetAsyncKeyState(VK_F5) & 0x8000) != 0;
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.shadows", game_dir());
-            if ((f5 && !f5_was) || DeleteFileA(file)) { g_shadows = !g_shadows; log_printf("vkr: sun shadows %s (modern mode only)", g_shadows ? "on" : "off"); }
-            f5_was = f5;
+            if (DeleteFileA(file)) { g_shadows = !g_shadows; log_printf("vkr: sun shadows %s (modern mode only)", g_shadows ? "on" : "off"); }
         }
     }
     snprintf(path, sizeof(path), "%smm2fix.vkr", game_dir());
@@ -2031,6 +2085,12 @@ static void init(void)
     g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
     g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
     g_make_maps = cfg_int("vkr", "MakeMaps", 1);
+    g_joints = (float)cfg_int("vkr", "Joints", 1) / 100.0f;             /* centimetres: depth of the joints between pavement slabs; 0 = flat */
+    g_tyre_wear = (float)cfg_int("vkr", "TyreWear", 100) / 100.0f;      /* percent: wheel tracks along the lanes */
+    g_puddles = (float)cfg_int("vkr", "Puddles", 100) / 100.0f;         /* percent: in rain, water gathers in tracks, joints and along kerbs */
+    g_grass_depth = (float)cfg_int("vkr", "GrassDepth", 100) / 100.0f;  /* percent: grass blades with height near the camera */
+    g_wind = (float)cfg_int("vkr", "Wind", 100) / 100.0f;               /* percent: palms and trees sway */
+    g_plant_detail = (float)cfg_int("vkr", "PlantDetail", 100) / 100.0f; /* percent: made-up detail on trunks and leaves */
     g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 100) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
     g_relief = (float)cfg_int("vkr", "Relief", 0) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
@@ -2053,6 +2113,7 @@ static void init(void)
     g_shadow_distance = (float)cfg_int("vkr", "ShadowDistance", 120);   /* metres from the camera */
     g_exposure = (float)cfg_int("vkr", "Exposure", 100) / 100.0f;   /* percent */
     g_glow_gain = (float)cfg_int("vkr", "GlowGain", 150) / 100.0f; /* percent */
+    menu_load(g_menu, N_MENU); /* what the player saved in the menu wins over mm2fix.ini */
     QueryPerformanceFrequency(&g_qpf);
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {
         log_printf("vkr: needs [display] Enabled=1; staying off");
