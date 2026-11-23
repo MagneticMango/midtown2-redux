@@ -86,6 +86,8 @@ static VkExtent2D g_swap_extent; /* the window's size: the swapchain's */
 /* A picture smaller than the window: everything is drawn into g_low instead of the
  * swapchain image and stretched over that at the end of the frame. */
 static int g_low_on; static uint32_t g_want_w, g_want_h;
+static int g_copy_always; /* [vkr] CopyToWindow: the copy route at the window's own size too */
+static int g_said_window; /* how many calls for the window's images that did not plainly succeed were logged */
 static VkImage g_low; static VkDeviceMemory g_low_mem; static VkImageView g_low_view; static VkFramebuffer g_low_fb; static VkRenderPass g_pass_low;
 static uint32_t g_nimages;
 static VkImage g_images[8];
@@ -346,7 +348,7 @@ static int make_swapchain(uint32_t w, uint32_t h)
     if (g_swap_extent.width == 0xFFFFFFFFu) { g_swap_extent.width = w; g_swap_extent.height = h; }
     if (g_swap_extent.width == 0 || g_swap_extent.height == 0) return 0;
     g_extent = g_swap_extent;
-    g_low_on = g_pass_low && g_want_w >= 320 && g_want_h >= 240 && (g_want_w != g_swap_extent.width || g_want_h != g_swap_extent.height) &&
+    g_low_on = g_pass_low && g_want_w >= 320 && g_want_h >= 240 && (g_copy_always || g_want_w != g_swap_extent.width || g_want_h != g_swap_extent.height) &&
                g_want_w <= 8192 && g_want_h <= 8192 && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
     if (g_low_on) { g_extent.width = g_want_w; g_extent.height = g_want_h; }
     si.surface = g_surface;
@@ -434,8 +436,12 @@ static int make_swapchain(uint32_t w, uint32_t h)
         wr.dstSet = g_hdr_set;
         vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     }
-    if (g_low_on) LOG("vkr: swapchain %ux%u, %u images; the picture is worked out at %ux%u and stretched", g_swap_extent.width, g_swap_extent.height, g_nimages, g_extent.width, g_extent.height);
+    if (g_low_on) LOG("vkr: swapchain %ux%u, %u images; the picture is worked out at %ux%u and %s", g_swap_extent.width, g_swap_extent.height, g_nimages, g_extent.width, g_extent.height,
+                      g_extent.width == g_swap_extent.width && g_extent.height == g_swap_extent.height ? "copied into the window's image (CopyToWindow=1)" : "stretched");
     else LOG("vkr: swapchain %ux%u, %u images", g_extent.width, g_extent.height, g_nimages);
+    LOG("vkr: window surface: asked %ux%u, the surface says %ux%u (least %ux%u, most %ux%u), %u to %u images, transform %u, alpha modes %x, uses %x",
+        w, h, caps.currentExtent.width, caps.currentExtent.height, caps.minImageExtent.width, caps.minImageExtent.height, caps.maxImageExtent.width, caps.maxImageExtent.height,
+        caps.minImageCount, caps.maxImageCount, (unsigned)caps.currentTransform, (unsigned)caps.supportedCompositeAlpha, (unsigned)caps.supportedUsageFlags);
     return 1;
 }
 
@@ -912,6 +918,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkPhysicalDeviceFeatures have, want;
         VkSampleCountFlags counts = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
         int s = opt ? opt->msaa : 1;
+        g_copy_always = opt && opt->copy_to_window;
         float prio = 1.0f;
         vkGetPhysicalDeviceFeatures(g_phys, &have);
         memset(&want, 0, sizeof(want));
@@ -1415,6 +1422,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
     r = vkAcquireNextImageKHR(g_dev, g_swap, UINT64_MAX, g_acquired[slot], VK_NULL_HANDLE, &image);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { make_swapchain((uint32_t)width, (uint32_t)height); return 0; }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { LOG("vkr: acquire failed: %d", (int)r); return 0; }
+    if (r == VK_SUBOPTIMAL_KHR && g_said_window < 8) { g_said_window++; LOG("vkr: window image: taken, but the system says the images no longer fit the window well (suboptimal)"); }
     vkResetFences(g_dev, 1, &g_fence[slot]);
 
     memcpy(g_vb[slot].map, f->verts, (size_t)f->nverts * sizeof(vkr_vertex));
@@ -1857,5 +1865,6 @@ int vkr_render(const vkr_frame *f, int width, int height)
     g_slot = (slot + 1) % SLOTS;
     r = vkQueuePresentKHR(g_queue, &pi);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) make_swapchain((uint32_t)width, (uint32_t)height);
+    if (r != VK_SUCCESS && g_said_window < 8) { g_said_window++; LOG("vkr: window image: showing it returned %d%s", (int)r, r == VK_ERROR_OUT_OF_DATE_KHR ? " (out of date: made anew)" : r == VK_SUBOPTIMAL_KHR ? " (suboptimal)" : ""); }
     return 1;
 }

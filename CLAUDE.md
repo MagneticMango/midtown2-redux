@@ -315,7 +315,7 @@ The suite is a pyramid; run the cheapest level that can show what you changed.
 ```sh
 scripts/test.sh          # static: about 35 s, no game run. After every change
 scripts/test.sh smoke    # + headless start to the menu in Xvfb: about 1.5 min. Before handing over
-scripts/test.sh race     # + the drives in a gamescope window, one class after another: about 35 min. On demand
+scripts/test.sh race     # + the drives in a gamescope window, one class after another: about 55 min. On demand
 scripts/test.sh soak     # the 30-minute drive alone. Only on request, with a reason
 scripts/test.sh race -k TrafficRemoval   # one class or test
 ```
@@ -335,8 +335,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   no statement about races or frame rate.
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's settings, then the look switched on),
-  `DisplayAndHud` and `SetResolution` (window, HUD, the picture ours and not the key
-  colour; the second with `[display] Width/Height` set), `MenuKeys` (the F9 menu's
+  `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
+  not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
   driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
   `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the

@@ -394,7 +394,8 @@ class DisplayAndHud(unittest.TestCase):
     display), the enlarged HUD (module hud) and a race picture that is ours, not the key
     colour. The shipped settings, with the HUD's copies of one frame listed in the log."""
     NAME = "test-display"
-    EXTRA = ""
+    EXTRA = ""       # more lines for [display]
+    VKR_EXTRA = ""   # more lines for [vkr]
     SIZE = "1280x960"
 
     @classmethod
@@ -410,7 +411,7 @@ class DisplayAndHud(unittest.TestCase):
             return a, int((game / "mm2fix.status").read_text().split()[1])
 
         ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
-        ini = ini.replace("[hud]\n", "[hud]\nLog=1\n", 1).replace("[display]\n", "[display]\n" + cls.EXTRA, 1)
+        ini = ini.replace("[hud]\n", "[hud]\nLog=1\n", 1).replace("[display]\n", "[display]\n" + cls.EXTRA, 1).replace("[vkr]\n", "[vkr]\n" + cls.VKR_EXTRA, 1)
         (run_dir(cls.NAME) / "race.png").unlink(missing_ok=True)
         cls.frames = drive(cls.NAME, ini, 0.5, script=script)
         cls.log = fixlog(cls.NAME)
@@ -446,6 +447,19 @@ class SetResolution(DisplayAndHud):
 
     def test_the_picture_is_worked_out_at_the_set_size(self):
         self.assertIn("the picture is worked out at 800x600 and stretched", self.log)
+
+
+class CopyToWindow(DisplayAndHud):
+    """[vkr] CopyToWindow=1: at the window's full size the finished picture is copied into the
+    window's image, as it is with a set resolution, instead of being drawn into it. For the
+    owner's Nvidia machine, where the kit showed nothing but the key colour at 2560x1440 and
+    a picture with a resolution set (research 64). The modern look, as on that machine."""
+    NAME = "test-copy"
+    VKR_EXTRA = "CopyToWindow=1\nModern=1\n"
+
+    def test_the_picture_is_copied(self):
+        self.assertIn("the picture is worked out at 1280x960 and copied into the window's image", self.log)
+        self.assertNotIn("vkr: window image:", self.log, "a call for the window's images did not succeed")
 
 
 class MenuKeys(unittest.TestCase):

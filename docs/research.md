@@ -573,7 +573,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      on the Deck and has not been seen in our screenshots). The game draws a building
      front and then, in the same plane, a strip filling the gap down to sloping ground,
      with other vertices and often the same texture mapped differently; hundreds of
-     such pairs per frame. Hypothesis: with "less or equal" and a 16-bit depth buffer
+     such pairs per frame. (Reproduced by calculation in finding 64: with 16 bits the
+     later draw wins in every pixel where the two depths disagree.) Hypothesis at the time: with "less or equal" and a 16-bit depth buffer
      the later draw won, while our 32-bit buffer tells them apart by rounding noise.
      `[vkr] LayerWalls` (default 1) brings each later opaque draw in a wall plane
      already used in the frame nearer by 4e-6 of the depth range per layer (at most
@@ -1809,10 +1810,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - **Names:** thirteen entries of our map that carried mm2hook's names have names
       of our own (the owner's decision); the pushed history keeps the old ones.
     - **Left open, on purpose:** the cause of the broken lane chain (56: guarded, not
-      understood); the depth-format experiment for the wall layering (finding 42's
-      hypothesis is still untested); the HUD's placement by thirds (reported by one
+      understood); the depth-format experiment for the wall layering (done in finding
+      64); the HUD's placement by thirds (reported by one
       reading: an element crossing a third of the screen would change its anchor; not
-      seen, the owner plays with it daily); `vkr.c` is still one file of 2,300 lines;
+      seen, the owner plays with it daily; tested by numbers in finding 64); `vkr.c`
+      was one file of 2,300 lines (split in finding 64);
       the ini save and restore repeated in eight scripts; everything specific to
       Windows (not tested, by the owner's decision); `refl.frag`, `ao.frag` and the
       shadow shaders were not read line by line.
@@ -1893,13 +1895,25 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       byte for byte before and after. Still over the 800 lines: `src/vkr/vkr_vk.c`
       (1,861), not split.
     - **Reported by the owner, open: nothing but the key colour on the Nvidia machine**
-      (kit 56cb399, shipped settings, 2560x1440, RTX 4090 laptop card, present mode
-      immediate; F10 brings the game's own picture; with a race resolution of
-      1920x1080 set it "works well"). Not reproduced here: the AMD card draws the
-      same settings at 2560x1440 (run `big`), and the validation layer is clean on
-      that route at 1280x960. What the set resolution changes is the route (worked out
-      in a target of its own and stretched, instead of straight into the window's
-      image). Cause not established; the race part of that machine's log is needed.
+      (kit 56cb399 at 2560x1440, RTX 4090 laptop card, present mode immediate; F10
+      brings the game's own picture; with a race resolution of 1920x1080 set it "works
+      well"). That machine ran the modern look: its log has the line "surface-detail
+      maps: those made earlier are kept" before "Vulkan on", which is only written
+      with the modern look and window glass or ground detail on at the start, and no
+      "saved settings read": an `mm2fix.ini` from an earlier kit, which the installer
+      keeps. (I first read the report as the shipped settings and the original look,
+      and tested that route; wrong.) Not reproduced here: the AMD card draws the
+      original look and the all-on preset at 2560x1440 (run `big`, key colour share 0),
+      and the validation layer is clean for our calls on both, the all-on preset also
+      at 2560x1440. What a set resolution changes is the last step: the finished
+      picture is copied into the window's image instead of being drawn into it.
+      `[vkr] CopyToWindow=1` now takes that step at the window's own size
+      (`race -k CopyToWindow`), as a way round and as the experiment that tells
+      whether that step is the fault. Calls for the window's images that do not
+      plainly succeed are now logged ("vkr: window image:"; showing an image used to
+      fail silently except for "out of date"), and the surface's own figures are
+      logged with every swapchain. Cause not established; the race part of that
+      machine's log is needed.
 
 ### Reported, not yet reproduced
 

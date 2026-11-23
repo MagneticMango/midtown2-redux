@@ -156,6 +156,7 @@ typedef void (*vkr_log_fn)(const char *fmt, ...);
 typedef struct {
     int msaa;       /* samples per pixel for edge smoothing: 1, 2, 4 or 8 */
     int anisotropy; /* texture filtering at flat angles: 1 (off) to 16 */
+    int copy_to_window; /* the finished picture is always copied into the window's image, never drawn into it */
 } vkr_options;
 
 /* Start rendering into a window (Win32: HINSTANCE and HWND). Returns 0 on failure. */

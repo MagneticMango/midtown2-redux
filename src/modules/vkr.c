@@ -640,6 +640,7 @@ static void init(void)
     g_report_at = cfg_int("vkr", "Report", 0);
     g_options.msaa = cfg_int("vkr", "Msaa", 4);
     g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
+    g_options.copy_to_window = cfg_int("vkr", "CopyToWindow", 0); /* the route a set resolution takes, at the window's size too (research 64) */
     g_want_active = cfg_int("vkr", "Active", 1);
     g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
     g_show_kinds = cfg_int("vkr", "ShowKinds", 0);

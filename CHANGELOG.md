@@ -33,6 +33,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   open). They are now kept from the game while the menu is open, so the car coasts;
   the hand brake and every other key still work. `[vkr] MenuTakesKeys=0` gives the
   old behaviour. [64]
+- `[vkr] CopyToWindow=1`: the finished picture is copied into the window's image instead
+  of being drawn into it. A way round "nothing but one colour" at 2560x1440 on the
+  owner's Nvidia card (reported; cause open; not yet tried there). [64]
 - The HUD's pieces can no longer be placed outside the picture (found by a new test of
   the placement arithmetic for a 4K screen; never seen on a screen). [64]
 - **A steering wheel keeps working with a pad plugged in as well** (the pad used to take

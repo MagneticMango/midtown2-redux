@@ -47,6 +47,9 @@ Modern look (experimental)
   switches a switch over; the last line saves the settings as your default
   (mm2fix-graphics.ini). F8 switches all effects off for the moment. While the menu
   is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
+  If the picture is one flat colour with our renderer on (F10 brings the game's own
+  picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
+  [display] Width and Height. Seen on one Nvidia card at 2560x1440; cause not known yet.
   mm2fix-modern.ini is the same settings file with every part switched on: to use it,
   copy it into the game folder under the name mm2fix.ini.
   Tested under Wine on Linux with an AMD card. Earlier kits also ran on an Nvidia card
