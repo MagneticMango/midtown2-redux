@@ -1,13 +1,17 @@
 # Research: why Midtown Madness 2 is hard to play today
 
-State as of 2026-11-20. Every finding carries one of three labels:
+State as of 2026-11-23. Every finding carries one of three labels:
 
-- **Reproduced**: seen on this project's machine (NixOS, Wine 11.0 wow64, Xvfb).
+- **Reproduced**: seen on this project's machine (NixOS, Wine 11.0 wow64; Xvfb for
+  starts, a nested gamescope window on an AMD card for races).
 - **Reported**: stated by a named source; not yet reproduced here.
 - **Hypothesis**: our reading; needs a test.
 
-So far only the menu has been reached here. Nothing in a race has been tested yet, so most
-crash causes are still "reported".
+Races and free roam run here; the findings below are numbered in the order they were
+made, so the early ones describe a state that later ones changed. The crash while driving
+that started the project was never reproduced here; the owner has not had it since the
+first kit and takes it as solved (reported, 2026-11-23). Finding 63 is a review of the
+whole and what it changed.
 
 ## The downloads
 
@@ -166,20 +170,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    remote desktop session dropped three times while two instances rendered uncapped on the GPU
    that also encodes the stream; no drops with one instance. Not proven, but runs are now
    one at a time and capped at 60 fps by default.
-   Later (2026-11-21): the stream (Sunshine on this machine, Moonlight at the owner's)
-   dropped about ten times in an evening with one capped instance. Looked at: Sunshine's
-   journal shows a plain "CLIENT DISCONNECTED" each time, no error; the GPU was 15 %
-   busy and the game at 60 fps; one drop fell into 150 s in which nothing but a wait
-   ran here, so the commands run here did not cause it (reproduced for that one drop).
-   The owner was connected through a tunnel; with a direct connection the drops
-   stopped (reported by the owner; one more drop at 22:56 during a test start is
-   unexplained). Why the tunnel route drops is not established (hypothesis: the
-   stream's UDP traffic does not survive short interruptions of the tunnel that an
-   SSH session rides out). One earlier drop coincided with killing the game and
-   gamescope together; ending only the game (`pkill -x midtown2.exe`) and letting
-   gamescope exit by itself did not drop the stream (seen once).
-   2026-11-22: the owner found the cause in a setting of their stream client (reported);
-   the tunnel hypothesis is withdrawn.
+   Later the drops turned out to have nothing to do with the game: the owner found the
+   cause in their own set-up (reported, 2026-11-22). What stays from it as a rule: one
+   instance, frame-capped; and a game is ended with `pkill -x midtown2.exe`, letting
+   gamescope exit by itself (one earlier drop coincided with killing both together; a
+   static test now refuses a script that kills gamescope).
 
 13. **Display module works on gamescope** (`display`, off by default). The game runs in a
    borderless window; menus render at 640x480 and are scaled to the screen; races render
@@ -1737,11 +1732,82 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - The owner confirmed on that machine that the black lines of finding 61 are gone
       with kit 5a60d45.
 
+63. **Review of the whole, and what it changed** (2026-11-23). Every step so far was gone
+    through again, the code read in full (the renderer by hand, the rest by three
+    independent readings). The verdicts are in the session's report; what follows is
+    what was found and done. Unless it says "reproduced", a defect here was read in the
+    code and not seen in play.
+    - **Method.** `CLAUDE.md` has a section "How we work" with the rules that would have
+      prevented what the review found: test first, a safety net per feature, guarded
+      reads from the first line, target pictures agreed before building, more than one
+      graphics card, cost measured on the graphics card, one cheap experiment before a
+      workaround, evidence kept, documents in the same commit.
+    - **Tests.** The static level went from 23 to 38 tests: host unit tests of plain
+      logic (`tests/host`: ground maps, vtable hooks, crash-record policy, map
+      assignment, texture memory, menu keys, pad decisions), the kit built and its
+      Linux installer run, the shipped settings, the shader rules, kill commands in
+      scripts, names in the map. Every expected-bytes array is compared with the exe
+      (three were missed by the pattern). Game tests that cannot run or do not reach
+      their state fail instead of skipping. The smoke level runs the shipped settings and
+      asserts the crash record with an exception raised on purpose. New race classes:
+      `ShippedDefaults`, `PadDrive`, `RendererFailures`, `Validation`.
+    - **Reproduced: a failed frame stopped the game for good.** With `[vkr] TestFail`
+      refusing a submit, the game stood still in the Vulkan wait at the first refusal
+      (`work/report/review/vkfail-before-fix.log`). Fixed (room for the vertices before
+      anything is taken; fence, semaphore and swapchain made anew after a refusal; the
+      wait ends after 2 s); the same test passes.
+    - **Reproduced: two faults under the Vulkan validation layer**, which had not run
+      since finding 49 (`work/report/review/validation-first-run.log`): the probe of the
+      surroundings was drawn while bound for reading (ten messages), and the shadow map
+      was read once before it had been written. Fixed (a descriptor set of its own for
+      the probe's pass, the shadow map drawn first). Clean at night in rain on the AMD
+      card, with one invalid call made on purpose to show the layer listens. Not run on
+      the Nvidia card.
+    - **Read in code, fixed, tested on the host:** a surface the game reuses kept the
+      first picture's map; texture memory was never given back; pavement joints a
+      quarter as deep in 256-pixel pictures, counted twice on a picture's edge; the
+      crash record stopped after 40 exceptions including the game's own caught ones;
+      the stuck-thread record logged while the game's thread was suspended; hooks
+      installed from two threads without a lock and live before the original was
+      stored; the menu, F8 and F10 reacting to keys typed into other programs; a pad
+      taking a steering wheel's place (no wheel here: the decision is tested, the
+      device query is not); rain rings and wind jumping at every full hour (no test).
+    - **Shaders:** the grain's sine hash replaced by a whole-number one (static test).
+      The same view with the old and the new hash looks alike
+      (`work/report/review/hash-old-above-new-below.png`); the patterns lie elsewhere.
+    - **Cost on the graphics card, first measurement** (`scripts/gpu-cost.sh`, AMD
+      card, 1280x960, capped at 60 fps, standing on the quay at 66.5 0.5 85 by day;
+      the driver's load figure over ten seconds each): the game's own renderer 11 %,
+      ours in the original look 13 %, modern look with every part off 15 %, plus sun
+      shadows 21 %, plus ambient occlusion 24 %, plus reflections 23 %, plus night
+      lights 24 %, plus window glass 24 %, plus ground detail 25 %. One run; another
+      program used the same card on and off that day, so the figures are a first
+      reading, not a benchmark. Not measured: night, rain, larger pictures, the Deck.
+    - **The kit** (the owner's decisions): window, HUD and our renderer on as
+      installed, the modern look and each part off and switched on in the F9 menu,
+      which shows the frame rate; `mm2fix-masks.bin` committed and named in every
+      description of the kit; installers that stop when a copy fails (the Windows one
+      read, not run); the licence in the kit.
+    - **Names:** thirteen entries of our map that carried mm2hook's names have names
+      of our own (the owner's decision); the pushed history keeps the old ones.
+    - **Left open, on purpose:** the cause of the broken lane chain (56: guarded, not
+      understood); the depth-format experiment for the wall layering (finding 42's
+      hypothesis is still untested); the HUD's placement by thirds (reported by one
+      reading: an element crossing a third of the screen would change its anchor; not
+      seen, the owner plays with it daily); `vkr.c` is still one file of 2,300 lines;
+      the ini save and restore repeated in eight scripts; everything specific to
+      Windows (not tested, by the owner's decision); `refl.frag`, `ao.frag` and the
+      shadow shaders were not read line by line.
+    - **Owed:** the whole of this on the Nvidia machine and the modern look on the
+      Deck; the render-cost limit of `race -k OwnRenderer` failed twice at the end of
+      a drive while another program used the graphics card and the processor (capture,
+      2D layer and render slowed together) and has to be repeated on a quiet machine.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
 |---|---|---|
-| **The game starts under Wine but crashes after a while of driving.** This is the main complaint and the one to chase first | Project owner, own experience | None known |
+| **The game starts under Wine but crashes after a while of driving.** The complaint that started the project. Never reproduced here; the owner has not had it since the first kit and takes it as solved (2026-11-23; their guess: the enlarged heap, finding 16) | Project owner, own experience | None known |
 | SafeDisc DRM on the CD exe does not load on modern Windows | MyAbandonware notes | Use the RIP or a cracked exe |
 | Heap overrun and random crashes; fixed 32 MB game heap | mm2hook README and `memSafeHeapHandler` (default raised to 128 MB) | mm2hook |
 | Crash from the "available memory" check | mm2hook `CheckGlobalMemory` patch | mm2hook |
@@ -1790,8 +1856,8 @@ What is needed to pin it down:
 
 ### Open questions
 
-- What actually crashes in a race today, on Wine and on Windows 10/11. Nothing in-race has
-  been run here yet.
+- (Answered for Wine, see the findings: the traffic removal fault 43, the lane chain 56,
+  our own reads of game memory 49. Windows 10/11: not tested.)
 - What limits the frame rate (vsync only, or a frame limiter), and what breaks above
   60 fps beyond the timer bug above. mm2hook offers `-novsync`; nothing says it makes the
   physics frame-rate independent.

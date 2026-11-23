@@ -10,8 +10,8 @@ a patch that you apply to a copy of the game you obtained yourself.
 **Status: first playable milestone (0.1).** Under Wine 11 on Linux the game runs races and
 free roam at maximum detail, with a solid picture, sound effects, full window size, a scaled
 HUD and plug-and-play Xbox-style pads. Four unattended half-hour drives ended without a
-crash. Music does not play yet, and **nothing has been tested on Windows, Proton or the
-Steam Deck**. [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems;
+crash. It has also run on a second Linux machine with an Nvidia card and, through Proton,
+on the Steam Deck. Music does not play yet, and **nothing has been tested on Windows**. [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems;
 [docs/research.md](docs/research.md) has the evidence.
 
 ## Goals
@@ -55,8 +55,10 @@ Other editions are not supported; why is explained in
 
 Unpack the kit and run `install.sh <game folder>` (Linux) or `install.bat` (Windows,
 untested), then start the game through `mm2launch.exe`. Settings are in `mm2fix.ini`; the
-kit's `README.txt` explains them. Full window size and HUD scaling are off by default:
-set `Enabled=1` under `[display]` and `[hud]`.
+kit's `README.txt` explains them. As installed the game runs in a borderless window at the
+desktop's resolution with an enlarged HUD, drawn by our own renderer in the original look;
+the modern look and each of its parts are switched on in the F9 menu, which also shows the
+frame rate.
 
 ## Developing (Linux, Nix)
 
@@ -107,13 +109,19 @@ parts replaced piece by piece. That is a long road; stable play through Wine com
 
 Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, the patch kit.
 
-Next:
+Next (after the review of 2026-11-23, research 63, which put stability and tests before
+further graphics work):
 
-1. **Verify elsewhere**: Windows 10/11, Proton, the Steam Deck, Steam Input.
-2. **Music**, the remaining HUD items, 1440p and 4K.
-3. **Keep mapping the executable** (functions, classes, data) so each fix rests on
+1. **What the review left open**: the modern look on the Steam Deck and its cost there,
+   the cause behind the broken lane chain (research 56), the depth-format experiment for
+   the wall layering, the renderer module split into smaller files.
+2. **Step 9 of the graphics mode**: replacement textures next to the originals.
+3. **Verify elsewhere**: Windows 10/11 (not tested for now, by the owner's decision),
+   Steam Input.
+4. **Music**, the remaining HUD items, 1440p and 4K.
+5. **Keep mapping the executable** (functions, classes, data) so each fix rests on
    understood code.
-4. **Stretch**: an alternate graphics mode next to the original look, upgraded textures and
+6. **Stretch**: an alternate graphics mode next to the original look, upgraded textures and
    models, a VR mode, a native Linux build. The graphics mode has its own plan:
 
 ### The graphics mode, step by step

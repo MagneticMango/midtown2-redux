@@ -4,7 +4,7 @@
  * bitmaps of fixed pixel size through DirectDraw, so at 1080p and above they shrink to a
  * corner. This module intercepts those copies to the render surface and enlarges them by
  * (frame height / 480) x [hud] SizePercent, keeping each one attached to the screen edge or centre it was
- * placed against. Off by default until it has been checked on every HUD element.
+ * placed against. Off in the code, on in the shipped settings.
  * [hud] Log=1 lists the copies of one frame when "mm2fix.trace" is requested. */
 #define COBJMACROS
 #include "../core/mm2fix.h"
