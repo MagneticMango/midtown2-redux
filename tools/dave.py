@@ -37,6 +37,16 @@ class Dave:
         return data if stored == size else zlib.decompress(data, -15)
 
 
+def safe_target(out, name):
+    """Where an archive entry goes below `out`, or None when its name would lead outside
+    (an absolute path, a drive letter, "..": the archives are untrusted downloads)."""
+    parts = name.replace("\\", "/").split("/")
+    if not name or name.startswith("/") or ":" in parts[0] or any(p in ("..", "") for p in parts):
+        return None
+    target = out.joinpath(*parts)
+    return target if out.resolve() in target.resolve().parents else None
+
+
 def main():
     cmd, archive = sys.argv[1], sys.argv[2]
     ar = Dave(archive)
@@ -51,7 +61,10 @@ def main():
         n = 0
         for name in ar.entries:
             if want in name.lower() and not name.endswith("/"):
-                target = out / name
+                target = safe_target(out, name)
+                if target is None:
+                    print(f"skipped (a name that leads out of the folder): {name!r}", file=sys.stderr)
+                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(ar.read(name))
                 n += 1

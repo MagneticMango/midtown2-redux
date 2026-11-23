@@ -140,6 +140,7 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
     parked) for `minutes`. Returns the last line of the driver's output. `enter_env`: options
     of scripts/enter-race.sh, such as MM2_TIME and MM2_WEATHER."""
     secs = int(minutes * 60)
+    (run_dir(name) / "soak.log").unlink(missing_ok=True)   # the driver appends: an earlier run's lines must not be read as this one's
     with TestIni(ini):
         proc = start_game(name, secs + 90, display="gamescope", profile="cruise-max", game_env=game_env)
         try:

@@ -247,8 +247,9 @@ Things that will trip you:
     over the street. Camera there -770 42.4 -67 looking along -x; the car about 6 m ahead.
 - Vulkan validation: `scripts/test.sh race -k Validation` (the layer comes from the
   flake; `MM2_VALIDATE=<file>` for `run-wine.sh` runs the game, not gamescope, under it).
-  Wine's own messages (vkMapMemory2KHR, vkFlushMappedMemoryRanges) are left out; one
-  invalid call is made on purpose (`[vkr] TestInvalid=1`) to show the layer listens.
+  One invalid call is made on purpose (`[vkr] TestInvalid=1`) to show the layer listens.
+  Messages about `vkMapMemory2KHR` and `vkFlushMappedMemoryRanges` are left out: our
+  renderer calls neither (a static test checks that); anything else fails the test.
 - `[vkr] TestFail=n` makes every n-th frame of our renderer fail on purpose
   (`race -k RendererFailures`).
 - "LANE CHAIN SHORT" in `mm2fix.log` (module traffic, research 56) is a broken list of
@@ -304,19 +305,31 @@ Things that will trip you:
 The suite is a pyramid; run the cheapest level that can show what you changed.
 
 ```sh
-scripts/test.sh          # static: about 25 s, no game run. After every change
+scripts/test.sh          # static: about 35 s, no game run. After every change
 scripts/test.sh smoke    # + headless start to the menu in Xvfb: about 1.5 min. Before handing over
-scripts/test.sh race     # + the drives in a gamescope window, one class after another: about 25 min. On demand
+scripts/test.sh race     # + the drives in a gamescope window, one class after another: about 35 min. On demand
 scripts/test.sh soak     # the 30-minute drive alone. Only on request, with a reason
 scripts/test.sh race -k TrafficRemoval   # one class or test
 ```
 
-- **static** builds without warnings, compares every module's `expect[]` bytes and every
-  address in `game.h` with the supported exe, checks the module table, the shipped
-  `mm2fix.ini`, `map/manual.tsv`, script syntax, that no game file is tracked and that
-  `work/mm2fix.ini` holds no left-over test switch.
-- **smoke** shows the DLL loads, every module installs, the menu comes up and frames
-  keep coming. Software rendering: no statement about races or frame rate.
+- **static** builds without warnings, compares every module's `expect...[]` bytes and
+  every address in `game.h` with the supported exe, checks the module table, the shipped
+  `mm2fix.ini` (its defaults, that every menu line is a documented setting, the all-on
+  preset), `map/manual.tsv` (also: no name taken from mm2hook), script syntax, that no
+  script kills gamescope, that no game file is tracked (the masks file is the one
+  exception, by name), the shader rules, and that `work/mm2fix.ini` holds no left-over
+  test switch. It builds the kit and runs the Linux installer, and it builds and runs
+  the host unit tests in `tests/host/` (each names its sources in a `sources:` line and
+  prints `ok`; address and undefined-behaviour checkers on): plain logic belongs there.
+- **smoke** runs the shipped settings: the DLL loads, every module installs, the menu
+  comes up (through our renderer, on llvmpipe) and frames keep coming; one exception is
+  raised on purpose so that "no EXCEPTION record" means something. Software rendering:
+  no statement about races or frame rate.
+- **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
+  `SunShadows`, `ShippedDefaults` (the kit's settings, then the look switched on),
+  `PadDrive` (a virtual pad, system-wide while it runs), `Validation` (the Vulkan
+  validation layer), `RendererFailures` (frames failing on purpose), `GameMemoryReads`.
+  The cost limits in them mean something only while nothing else uses the graphics card.
 - `race -k GameMemoryReads` is the test for faults in our reads of the game's memory:
   run it after touching anything that walks the game's lists or tables.
 - **race** and **soak** open a game window on the desktop. While another game instance

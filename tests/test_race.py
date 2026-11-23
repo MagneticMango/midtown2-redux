@@ -256,7 +256,11 @@ class ShippedDefaults(unittest.TestCase):
     automatic set-up, which would take the keys from the driver): until research 63 no
     test ran them. Our renderer draws the original look; nothing of the modern look runs
     and module scene does not have blocks out of sight drawn. Then, as a player would in
-    the menu, the modern look and the sun shadows are switched on: both start."""
+    the menu, the modern look and every part of it are switched on one after another,
+    from "off at the start": each must come on. (The first version of this test switched
+    on shadows alone and missed that window glass and pavement joints never came on.)"""
+
+    PARTS = ("shadows", "ao", "reflections", "lights", "detail", "ground")   # the switch files of scripts/ctl.sh
 
     @classmethod
     def setUpClass(cls):
@@ -264,14 +268,22 @@ class ShippedDefaults(unittest.TestCase):
         ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
         game = run_dir("test-shipped") / "game"
         (game / "mm2fix-graphics.ini").unlink(missing_ok=True)   # a player's first start: nothing saved
-        timers = [threading.Timer(95, lambda: (game / "mm2fix.modern").touch()), threading.Timer(100, lambda: (game / "mm2fix.shadows").touch())]
+        shutil.rmtree(game / "mm2fix-cache", ignore_errors=True)  # and no maps made yet
+        before = os.environ.get("MM2_MAPS")
+        os.environ["MM2_MAPS"] = "off"                           # none of ours copied in: the DLL makes them
+        timers = [threading.Timer(95, lambda: (game / "mm2fix.modern").touch())]
+        timers += [threading.Timer(100 + 4 * i, lambda p=p: (game / f"mm2fix.{p}").touch()) for i, p in enumerate(cls.PARTS)]
         for x in timers:
             x.start()
         try:
-            cls.line = drive("test-shipped", ini, 1.5)
+            cls.line = drive("test-shipped", ini, 2)
         finally:
             for x in timers:
                 x.cancel()
+            if before is None:
+                del os.environ["MM2_MAPS"]
+            else:
+                os.environ["MM2_MAPS"] = before
         cls.log = fixlog("test-shipped")
         cut = cls.log.find("vkr: modern mode")
         cls.before, cls.after = (cls.log[:cut], cls.log[cut:]) if cut >= 0 else (cls.log, "")
@@ -279,17 +291,22 @@ class ShippedDefaults(unittest.TestCase):
     def test_our_renderer_draws_the_original_look(self):
         frames = [int(n) for n in re.findall(r"vkr: (\d+) frames, \d+ draws per frame", self.before)]
         self.assertTrue(len(frames) >= 3 and min(frames[1:]) > 300, f"frames per statistics line: {frames}")
-        for word in ("sun shadows drawn,", "ambient occlusion drawn", "reflections drawn"):
+        for word in ("sun shadows drawn,", "ambient occlusion drawn", "reflections drawn", "surface-detail maps made", "ground map for"):
             self.assertNotIn(word, self.before, "a part of the modern look ran with the shipped settings")
         self.assertNotIn("scene: blocks out of sight are drawn", self.before, "the survey ran although nothing needs it")
         self.assertNotIn("STATE NOT REPRODUCED", self.log)
 
-    def test_the_player_switches_the_look_on(self):
+    def test_every_part_comes_on_when_switched_on(self):
         self.assertTrue(self.after, "the modern mode was not switched on")
-        self.assertIn("sun shadows drawn,", self.after)
-        self.assertIn("scene: blocks out of sight are drawn", self.after)
-        self.assertNotIn("ambient occlusion drawn", self.after, "a part nobody switched on")
-        self.assertNotIn("reflections drawn", self.after, "a part nobody switched on")
+        for word in ("sun shadows drawn,", "scene: blocks out of sight are drawn", "ambient occlusion drawn", "reflections drawn",
+                     "vkr: night lights on", "vkr: surface detail on", "surface-detail maps made from the game's textures"):
+            with self.subTest(part=word):
+                self.assertIn(word, self.after)
+        with self.subTest(part="window glass"):
+            drawn = [int(n) for n in re.findall(r"surface detail on: (\d+) textures drawn with a map", self.after)]
+            self.assertTrue(drawn and max(drawn) > 20, f"textures drawn with a map after the switch: {drawn}")
+        with self.subTest(part="pavement joints"):
+            self.assertRegex(self.after, r"ground map for \w+ \(\d+x\d+\): joints")
 
     def test_no_fault_and_frame_rate(self):
         self.assertNotIn("EXCEPTION #", self.log)
@@ -347,11 +364,13 @@ class Validation(unittest.TestCase):
     """Our renderer under the Vulkan validation layer, every effect of the modern mode on,
     at night in rain (lamps, headlights, wet roads, rain rings). How we work, rule 5: a
     shader or renderer change is not done before this is clean. Only the game runs under
-    the layer, not gamescope around it. Wine's own Vulkan calls on our behalf are seen by
-    the layer too: its way of mapping memory (vkMapMemory2KHR with a placed mapping) and of
-    flushing it are Wine's and left out."""
+    the layer, not gamescope around it. The layer also reports two functions our renderer
+    never calls (vkMapMemory2KHR and vkFlushMappedMemoryRanges: something beneath us in the
+    game's process makes them, Wine's own Vulkan use by all appearance, not established);
+    those are left out, and the static level checks that we really do not call them."""
 
-    WINES = ("vkMapMemory2KHR", "vkFlushMappedMemoryRanges")
+    NOT_OUR_CALLS = ("vkMapMemory2KHR", "vkFlushMappedMemoryRanges")
+
     ON_PURPOSE = "VUID-VkWriteDescriptorSet-descriptorCount-arraylength"
     ITS_COMPANION = "VUID-vkUpdateDescriptorSets-pDescriptorWrites-06493"   # the same call, reported a second way
 
@@ -381,7 +400,7 @@ class Validation(unittest.TestCase):
         kinds = {}
         for block in re.split(r"(?=Validation (?:Error|Warning|Performance Warning):)", self.text):
             m = re.search(r"\[ ([\w-]+) \]", block)
-            if m and m[1] not in (self.ON_PURPOSE, self.ITS_COMPANION) and not any(w in block for w in self.WINES):
+            if m and m[1] not in (self.ON_PURPOSE, self.ITS_COMPANION) and not any(w in block for w in self.NOT_OUR_CALLS):
                 kinds.setdefault(m[1], " ".join(block.split())[:500])
         self.assertEqual(kinds, {}, f"{len(kinds)} kinds of validation messages")
 

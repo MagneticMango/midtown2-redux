@@ -21,6 +21,12 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **Keys of ours (F8, F9, F10 and the menu's) count only while the game is the window
   in front.** They used to react to keys typed into other programs.
 - Blocks out of sight are drawn for shadows only while sun shadows are on.
+- **Window glass and ground detail come on when switched on while playing.** A texture's
+  map used to be decided once, when the texture was first met, and only with window glass
+  on at that moment: starting with it off (as the kit now ships) and switching it on in
+  the menu gave neither windows nor pavement joints (reproduced: "0 textures drawn with
+  a map"). The maps are now made and handed out from the moment a part needs them.
+- Without Vulkan the game's own renderer draws (tested by a start with no Vulkan driver).
 - **A steering wheel keeps working with a pad plugged in as well** (the pad used to take
   the place of whatever controller the game read; `[pad] ReplaceWheel=1` for that). Not
   tried with a real wheel: none here. The pad is read only while the game is the window

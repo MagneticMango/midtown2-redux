@@ -10,6 +10,7 @@ import py_compile
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -233,6 +234,18 @@ class Shaders(unittest.TestCase):
             with self.subTest(shader=name):
                 self.assertNotRegex(text, r"fract\s*\(\s*sin\s*\(", "a sine-based hash: use a whole-number hash")
 
+    def test_calls_the_validation_test_leaves_out_are_not_ours(self):
+        """race -k Validation ignores messages about two Vulkan functions on the ground that our
+        renderer never calls them. That must stay true."""
+        text = (ROOT / "src/vkr/vkr_vk.c").read_text()
+        for name in ("MapMemory2", "FlushMappedMemoryRanges"):
+            self.assertNotIn(name, text)
+
+    def test_nothing_hidden_in_the_world_matrix(self):
+        """The seam (vkr.h) has a field for what it carries: the module does not write values
+        of its own into a draw's world matrix (it did for the plants' foot and height)."""
+        self.assertNotRegex((ROOT / "src/modules/vkr.c").read_text(), r"->world\[\d+\]\s*=[^=]")
+
     def test_screen_differences_only_at_the_top_of_main(self):
         """dFdx, dFdy and fwidth of a value worked out inside a branch are undefined (research 61):
         they are taken once, before the first `if` of main."""
@@ -421,6 +434,17 @@ class Repository(unittest.TestCase):
 
 
 class Tools(unittest.TestCase):
+    def test_archive_extractor_stays_in_its_folder(self):
+        """tools/dave.py extract: an entry named to lead out of the target folder is skipped."""
+        sys.path.insert(0, str(ROOT / "tools"))
+        import dave
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, "out"); out.mkdir()
+            for good in ("city/sf.bai", "a.tex", "tune\\x.dat"):
+                self.assertIsNotNone(dave.safe_target(out, good), good)
+            for bad in ("../x", "a/../../x", "/etc/passwd", "C:\\x", "..\\x", "a//b", ""):
+                self.assertIsNone(dave.safe_target(out, bad), bad)
+
     def test_road_map_reader(self):
         src = ROOT / "work/assets/core/city/sf.bai"
         if not src.exists():

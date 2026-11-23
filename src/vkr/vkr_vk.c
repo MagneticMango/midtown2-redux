@@ -192,7 +192,7 @@ static int make_buffer(buffer *b, VkDeviceSize size, VkBufferUsageFlags usage)
     vkGetBufferMemoryRequirements(g_dev, b->buf, &req);
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    ai.allocationSize = (ai.allocationSize + 0xFFFF) & ~(VkDeviceSize)0xFFFF; /* whole pages: under Wine a mapping is placed, and the validation layer objects to a ragged end (research 63) */
+    ai.allocationSize = (ai.allocationSize + 0xFFFF) & ~(VkDeviceSize)0xFFFF; /* whole pages: the validation layer objected to a mapping with a ragged end (research 63; seen while gamescope ran under the layer too, so whose mapping it was is not established; whole pages cost nothing) */
     CHECK(vkAllocateMemory(g_dev, &ai, NULL, &b->mem));
     CHECK(vkBindBufferMemory(g_dev, b->buf, b->mem, 0));
     CHECK(vkMapMemory(g_dev, b->mem, 0, size, 0, &b->map));
@@ -821,6 +821,17 @@ static void abandon_frame(int slot, uint32_t width, uint32_t height)
     make_swapchain(width, height);
 }
 
+/* A draw's world matrix for the shaders. The modern shaders (and the shadow map's) find a
+ * plant's foot and height in two places of the matrix that are otherwise 0 (the block of
+ * per-draw values has no room left); the shaders of the original look get the matrix as
+ * it is. (Until research 63 the module wrote the two values into the draw's own matrix:
+ * a frame kept while paused and then shown in the original look had them in its way.) */
+static void push_world(draw_push *push, const vkr_draw *d, int modern_shaders)
+{
+    memcpy(push->world, d->world, 64);
+    if (modern_shaders && (d->flags & VKR_PLANT)) { push->world[3] = d->plant_foot; push->world[7] = d->plant_height; }
+}
+
 /* Copy all waiting texture contents to their images, as part of a frame's commands. */
 static void flush_uploads(VkCommandBuffer cmd, int slot)
 {
@@ -1301,6 +1312,7 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
             e->radius = 0.5f * sqrtf((mx[0] - mn[0]) * (mx[0] - mn[0]) + (mx[1] - mn[1]) * (mx[1] - mn[1]) + (mx[2] - mn[2]) * (mx[2] - mn[2]));
             e->key = key; e->first_index = g_keep_i; e->index_count = d->index_count; e->texture = d->texture; e->flags = d->flags; e->alpha_ref = d->alpha_ref;
             memcpy(e->world, d->world, 64);
+            if (d->flags & VKR_PLANT) { e->world[3] = d->plant_foot; e->world[7] = d->plant_height; } /* (kept for the shadow map's shader only: as push_world lays it out) */
             {
                 static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
                 e->plain = !(d->flags & (VKR_ALPHATEST | VKR_PLANT)) && !memcmp(d->world, ident, 64);
@@ -1553,7 +1565,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 if (d->kind == VKR_KIND_SKY || d->kind == VKR_KIND_SHADOW || d->kind == VKR_KIND_GLOW || d->kind == VKR_KIND_EFFECT) continue;
                 if (set != bound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL); bound = set; }
                 memset(&push, 0, sizeof(push));
-                memcpy(push.world, d->world, 64);
+                push_world(&push, d, 1);
                 push.ambient_ref[3] = d->alpha_ref;
                 push.diffuse[3] = 1.0f;
                 push.emissive_flags[3] = (float)(((d->flags & VKR_TEXTURED) ? 2 : 0) | ((d->flags & VKR_ALPHATEST) ? 4 : 0) | ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
@@ -1656,7 +1668,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                     }
                     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL);
                     memset(&push, 0, sizeof(push));
-                    memcpy(push.world, d->world, 64);
+                    push_world(&push, d, 1);
                     memcpy(push.diffuse, d->diffuse, 16);
                     memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
                     memcpy(push.emissive_flags, d->emissive, 12);
@@ -1738,7 +1750,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL);
             last_set = set;
         }
-        memcpy(push.world, d->world, 64);
+        push_world(&push, d, modern);
         memcpy(push.diffuse, d->diffuse, 16);
         memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
         memcpy(push.emissive_flags, d->emissive, 12);

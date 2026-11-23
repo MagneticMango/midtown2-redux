@@ -342,13 +342,23 @@ static int maps_path(char *path, size_t n, const char *name)
 
 static void mapgen_say(const char *text) { log_printf("%s", text); }
 
-/* Once, before the renderer starts and so before any texture is asked for its map. */
+/* The textures' maps (window glass, the ground's joints and tracks) are in use from the
+ * moment something needs them: the modern look with window glass or ground detail on.
+ * As shipped both are off, and the player switches them on in the menu while playing;
+ * the maps are then made (once, a second or so) and every texture met so far is asked
+ * again, so that it gets its map. (Until research 63 a map was decided only when a
+ * texture was first named, and only with Detail on at that moment: switched on later,
+ * neither windows nor joints ever came.) */
+static int g_maps_live;
+static int maps_wanted(void) { return g_modern && (g_detail || g_ground_on); }
+
+/* Before any texture is asked for its map. */
 static void make_maps(void)
 {
     char ar[MAX_PATH], dir[MAX_PATH], masks[MAX_PATH];
     mapgen_result r;
     DWORD t0 = GetTickCount();
-    if (!g_detail || !g_make_maps) return;
+    if (!g_make_maps) return;
     snprintf(ar, sizeof(ar), "%smm2tex.ar", game_dir());
     snprintf(dir, sizeof(dir), "%smm2fix-cache", game_dir());
     CreateDirectoryA(dir, NULL);
@@ -510,7 +520,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
             e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? (!_strnicmp(name, "palm", 4) ? VKR_MAT_PALM : VKR_MAT_PLANT) : VKR_MAT_NONE;
-            if (g_detail) { /* its surface-detail map: decided once per picture (vkr_texmaps.h), anew when the surface holds another */
+            if (g_maps_live) { /* its surface-detail map: decided once per picture (vkr_texmaps.h), anew when the surface holds another */
                 char path[MAX_PATH];
                 int from_file = maps_path(path, sizeof(path), name);
                 int what = texmaps_on_name(e->maps_state, e->maps_name, id, from_file || ground);
@@ -1251,7 +1261,7 @@ static int ensure_window(HWND parent, const RECT *client)
         SetWindowLongA(parent, GWL_STYLE, GetWindowLongA(parent, GWL_STYLE) | WS_CLIPCHILDREN);
         g_child = CreateWindowExA(WS_EX_NOACTIVATE, "mm2fix_vkr", "", WS_CHILD | WS_DISABLED, 0, 0, client->right, client->bottom, parent, NULL, inst, NULL);
         if (!g_child) { log_printf("vkr: could not create the output window (error %lu)", GetLastError()); return 0; }
-        make_maps();
+        if (maps_wanted()) { make_maps(); g_maps_live = 1; }
         if (!vkr_start(inst, g_child, &g_options, log_adapter)) { DestroyWindow(g_child); g_child = NULL; return 0; }
         log_printf("vkr: output window %p over game window %p, %ldx%ld", (void *)g_child, (void *)parent, client->right, client->bottom);
     } else {
@@ -1723,6 +1733,13 @@ static int present_frame(IDirectDrawSurface7 *rend)
     }
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     f_frame.rain_rings = g_rain_rings;
+    if (!g_maps_live && maps_wanted()) { /* switched on while playing: from here on textures get their maps */
+        unsigned i;
+        make_maps();
+        g_maps_live = 1;
+        for (i = 0; i < NCACHE; i++) if (g_texs[i].key) { g_texs[i].named = 0; g_texs[i].name_tries = 0; } /* asked again at their next use */
+        log_printf("vkr: surface-detail maps in use from now on (window glass or ground detail was switched on)");
+    }
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
     f_frame.relief = g_relief;
     f_frame.ground_detail = g_ground_detail;
@@ -1977,7 +1994,7 @@ static void plant_extents(void)
         vkr_draw *d = &f_draws[draw_of[i]];
         float lo = lo_of[i], hi = hi_of[i];
         for (t = 0; t < ntrees; t++) if (!memcmp(trees[t].at, &d->world[12], 12)) { lo = trees[t].lo; hi = trees[t].hi; break; }
-        d->world[3] = lo; d->world[7] = hi - lo;
+        d->plant_foot = lo; d->plant_height = hi - lo;
         /* A trunk is a prism of a few flat sides: its corners get the mean direction of the
          * sides meeting there, so that light runs round it smoothly. */
         if (!(d->flags & VKR_ALPHATEST) && d->index_count <= 600 && d->index_count % 3 == 0) {

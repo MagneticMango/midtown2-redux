@@ -1788,6 +1788,21 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       which shows the frame rate; `mm2fix-masks.bin` committed and named in every
       description of the kit; installers that stop when a copy fails (the Windows one
       read, not run); the licence in the kit.
+    - **Reproduced: parts switched on while playing did not come on.** With the new
+      "everything off as installed" settings, window glass switched on in the menu drew
+      "0 textures drawn with a map", and pavement joints depended on the same switch
+      (`work/run/gpucost` log). A texture's map was decided once, at its first naming,
+      and only with `Detail` on then. Now the maps are in use from the moment the
+      modern look with window glass or ground detail is on; textures met before are
+      asked again. `race -k ShippedDefaults` switches every part on from off and
+      asserts each (it first checked shadows alone and missed this).
+    - **Without Vulkan** the game's own picture stays: smoke class `NoVulkan` (a start
+      with no Vulkan driver to be found; reproduced as working).
+    - The plants' foot and height have fields of their own at the seam; the backend
+      lays them out for the modern shaders only.
+    - The validation layer also reports two functions our renderer never calls
+      (`vkMapMemory2KHR`, `vkFlushMappedMemoryRanges`); they are left out of the test.
+      Who makes them is not established (hypothesis: Wine's own Vulkan use).
     - **Names:** thirteen entries of our map that carried mm2hook's names have names
       of our own (the owner's decision); the pushed history keeps the old ones.
     - **Left open, on purpose:** the cause of the broken lane chain (56: guarded, not
