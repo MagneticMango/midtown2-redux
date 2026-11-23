@@ -82,6 +82,8 @@ if [ -n "${MM2_PROFILE:-}" ]; then cp -r "$ROOT/work/profiles/$MM2_PROFILE/." "$
 # What the menu (F9) saved in an earlier run of this name would win over mm2fix.ini: a
 # test starts without it. MM2_KEEP_GRAPHICS=1 keeps it (the owner's play sessions).
 [ "${MM2_KEEP_GRAPHICS:-0}" = 1 ] || rm -f "$GAME/mm2fix-graphics.ini"
+# MM2_GRAPHICS_INI=<file>: that file as what the menu saved (the test of saved settings)
+[ -n "${MM2_GRAPHICS_INI:-}" ] && cp "$MM2_GRAPHICS_INI" "$GAME/mm2fix-graphics.ini"
 # the kit's hand-made glass masks (packaging/mm2fix-masks.bin): only with MM2_MASKS=1, as a player has them
 rm -f "$GAME/mm2fix-masks.bin"
 if [ "${MM2_MASKS:-0}" = 1 ] && [ -f "$ROOT/packaging/mm2fix-masks.bin" ]; then cp "$ROOT/packaging/mm2fix-masks.bin" "$GAME/"; fi
@@ -97,6 +99,9 @@ if [ -n "${MM2_VALIDATE:-}" ]; then
   [ -n "${MM2_VK_LAYERS:-}" ] || { echo "run-wine.sh: MM2_VALIDATE needs MM2_VK_LAYERS (run inside nix develop)" >&2; exit 2; }
   export VK_LAYER_PATH="$MM2_VK_LAYERS" VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_LOG_FILENAME="$MM2_VALIDATE"
 fi
+# MM2_NO_VULKAN=1: the game (not gamescope around it) finds no Vulkan driver: the test that
+# the game's own picture stays on a machine without Vulkan.
+[ "${MM2_NO_VULKAN:-0}" = 1 ] && export VK_DRIVER_FILES=/nonexistent VK_ICD_FILENAMES=/nonexistent VK_ADD_DRIVER_FILES=
 export WINEDEBUG="${MM2_WINEDEBUG:-fixme-all,err+all,+seh}"
 cd "$GAME"
 wine --version > "$LOG"

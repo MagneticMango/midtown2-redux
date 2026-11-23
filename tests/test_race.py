@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 
-from common import OWNER_INI, ROOT, drive, fixlog, need_free_machine, run_dir
+from common import key_colour_share, OWNER_INI, ROOT, drive, fixlog, need_free_machine, run_dir
 
 
 def result(line):
@@ -360,6 +360,157 @@ class PadDrive(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class NoVulkan(unittest.TestCase):
+    """The shipped settings switch our renderer on for every player. On a machine without
+    Vulkan the game's own picture must stay (the kit's readme says so). Here: a race with
+    no Vulkan driver to be found by the game. (First a smoke test at the menu: there the
+    renderer only sometimes tried to start, so the test passed or failed by timing.)"""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        status = run_dir("test-novulkan") / "game/mm2fix.status"
+
+        def script(name):
+            time.sleep(8)
+            a = int(status.read_text().split()[1])
+            time.sleep(5)
+            return a, int(status.read_text().split()[1])
+
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        cls.frames = drive("test-novulkan", ini, 0.4, script=script, game_env={"MM2_NO_VULKAN": "1"})
+        cls.log = fixlog("test-novulkan")
+
+    def test_the_game_draws_by_itself(self):
+        self.assertIn("module vkr: on", self.log)
+        self.assertNotIn("vkr: Vulkan on", self.log, "a Vulkan driver was found after all: the test shows nothing")
+        self.assertIn("vkr: renderer not available, the game draws by itself", self.log)
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertGreater(self.frames[1], self.frames[0] + 100, "the frame counter stopped")
+
+
+class DisplayAndHud(unittest.TestCase):
+    """What every player gets and no test looked at until research 64: the full window (module
+    display), the enlarged HUD (module hud) and a race picture that is ours, not the key
+    colour. The shipped settings, with the HUD's copies of one frame listed in the log."""
+    NAME = "test-display"
+    EXTRA = ""
+    SIZE = "1280x960"
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        game = run_dir(cls.NAME) / "game"
+
+        def script(name):
+            time.sleep(6)
+            (game / "mm2fix.hudlog").touch(); time.sleep(2)
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), name, "shot", "race"], capture_output=True)
+            a = int((game / "mm2fix.status").read_text().split()[1]); time.sleep(5)
+            return a, int((game / "mm2fix.status").read_text().split()[1])
+
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        ini = ini.replace("[hud]\n", "[hud]\nLog=1\n", 1).replace("[display]\n", "[display]\n" + cls.EXTRA, 1)
+        (run_dir(cls.NAME) / "race.png").unlink(missing_ok=True)
+        cls.frames = drive(cls.NAME, ini, 0.5, script=script)
+        cls.log = fixlog(cls.NAME)
+        cls.shot = run_dir(cls.NAME) / "race.png"
+
+    def test_the_window_is_filled_and_the_race_has_its_size(self):
+        self.assertIn("display: window set to borderless 1280x960", self.log)
+        self.assertRegex(self.log, rf"display: race asked for \d+x\d+, rendering at {self.SIZE}")
+        self.assertNotIn("display: unexpected code", self.log)
+
+    def test_the_hud_is_enlarged(self):
+        pieces = re.findall(r"hud: BltFast (\d+)x(\d+) at (\d+),(\d+) flags=\w+ on (\d+)x(\d+)", self.log)
+        self.assertGreaterEqual(len(pieces), 3, "the HUD's copies were not seen (module hud's hook)")
+        self.assertEqual({(p[4], p[5]) for p in pieces}, {tuple(self.SIZE.split("x"))}, "the HUD is drawn onto a frame of another size")
+
+    def test_the_picture_is_ours(self):
+        self.assertTrue(self.shot.exists(), "no screenshot")
+        size = subprocess.run(["magick", "identify", "-format", "%wx%h", str(self.shot)], capture_output=True, text=True).stdout
+        self.assertEqual(size, "1280x960")
+        self.assertLess(key_colour_share(self.shot), 0.01, "the key colour shows: our picture does not cover the game's surface")
+        self.assertRegex(self.log, r"vkr: \d+ frames, \d+ draws per frame")
+        self.assertGreater(self.frames[1], self.frames[0] + 150, "the frame counter stopped")
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+")
+
+
+class SetResolution(DisplayAndHud):
+    """The same with a race resolution set below the window's size ([display] Width, Height;
+    research 62): the picture is worked out at that size and stretched over the window."""
+    NAME = "test-setres"
+    EXTRA = "Width=800\nHeight=600\n"
+    SIZE = "800x600"
+
+    def test_the_picture_is_worked_out_at_the_set_size(self):
+        self.assertIn("the picture is worked out at 800x600 and stretched", self.log)
+
+
+class MenuKeys(unittest.TestCase):
+    """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
+    the menu is open its keys must not reach the game: until research 64 the car drove off
+    (and steered) while the player went through the menu. The same key press with the menu
+    shut is the control. Also here, because it needs the menu worked by hand: a changed
+    setting saved with Enter lands in mm2fix-graphics.ini."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        game = run_dir("test-menukeys") / "game"
+        (game / "mm2fix-graphics.ini").unlink(missing_ok=True)
+
+        def ctl(*args):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), "test-menukeys", *args], capture_output=True)
+
+        def place():
+            return [float(x) for x in (game / "mm2fix.status").read_text().split()[2:5]]
+
+        def tap(*keys):   # as a finger does it: down for a moment (an instant tap can fall between two looks of the menu)
+            for k in keys:
+                ctl("down", k); time.sleep(0.12); ctl("up", k); time.sleep(0.12)
+
+        def hold_up():
+            a = place()
+            ctl("down", "Up"); time.sleep(3); ctl("up", "Up"); time.sleep(1.5)
+            b = place()
+            return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+        def script(name):
+            ctl("warp", "66.5", "0.5", "85", "40"); time.sleep(5)   # the quay: nobody runs into the car there
+            tap("F9"); time.sleep(1)
+            cls.moved_open = hold_up()
+            tap("Right"); time.sleep(0.5)                    # the line the menu opens on: switched on
+            tap(*["Down"] * 30, "Return"); time.sleep(1)   # down to the last line, which saves
+            cls.saved = (game / "mm2fix-graphics.ini").read_text() if (game / "mm2fix-graphics.ini").exists() else ""
+            tap("F9"); time.sleep(1)
+            cls.moved_shut = hold_up()
+            tap("space")
+            return ""
+
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0") + "\n[warp]\nEnabled=1\n"
+        if os.environ.get("MM2_TEST_MENU_KEYS_OFF"):   # to see this test fail: the fix switched off
+            ini = ini.replace("[vkr]\n", "[vkr]\nMenuTakesKeys=0\n", 1)
+        drive("test-menukeys", ini, 1, script=script)
+        cls.log = fixlog("test-menukeys")
+
+    def test_the_menu_opened_and_shut(self):
+        self.assertIn("vkr: menu opened", self.log)
+        self.assertIn("vkr: menu closed", self.log)
+
+    def test_with_the_menu_shut_the_key_drives(self):
+        self.assertGreater(self.moved_shut, 3.0, "the control failed: Up for 3 s with the menu shut did not move the car")
+
+    def test_with_the_menu_open_the_car_stays(self):
+        self.assertLess(self.moved_open, 0.5, f"the car moved {self.moved_open:.1f} m while the menu was open and Up was held")
+
+    def test_enter_saves_what_was_changed(self):
+        self.assertIn("vkr: menu: settings saved as the default", self.log)
+        self.assertRegex(self.saved, r"(?m)^Modern=\d")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class Validation(unittest.TestCase):
     """Our renderer under the Vulkan validation layer, every effect of the modern mode on,
     at night in rain (lamps, headlights, wet roads, rain rings). How we work, rule 5: a
@@ -373,18 +524,24 @@ class Validation(unittest.TestCase):
 
     ON_PURPOSE = "VUID-VkWriteDescriptorSet-descriptorCount-arraylength"
     ITS_COMPANION = "VUID-vkUpdateDescriptorSets-pDescriptorWrites-06493"   # the same call, reported a second way
+    NAME = "test-validation"
+    ENTER = {"MM2_TIME": "2", "MM2_WEATHER": "3"}   # night and rain: lights and wet roads too
+    RAN = "reflections drawn"                       # the log line that shows the route under test ran
+
+    @staticmethod
+    def ini():
+        return OWNER_INI + "[vkr]\nEnabled=1\nModern=1\nTestInvalid=1\n[scene]\nEnabled=1\n"
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
         if not os.environ.get("MM2_VK_LAYERS"):
             raise AssertionError("NOT RUN: MM2_VK_LAYERS is not set (run inside `nix develop`)")
-        cls.out = run_dir("test-validation") / "validation.log"
+        cls.out = run_dir(cls.NAME) / "validation.log"
         cls.out.parent.mkdir(parents=True, exist_ok=True)
         cls.out.unlink(missing_ok=True)
-        cls.line = drive("test-validation", OWNER_INI + "[vkr]\nEnabled=1\nModern=1\nTestInvalid=1\n[scene]\nEnabled=1\n", 1,
-                         enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3"}, game_env={"MM2_VALIDATE": str(cls.out)})
-        cls.log = fixlog("test-validation")
+        cls.line = drive(cls.NAME, cls.ini(), 1, enter_env=cls.ENTER, game_env={"MM2_VALIDATE": str(cls.out)})
+        cls.log = fixlog(cls.NAME)
         cls.text = cls.out.read_text(errors="replace") if cls.out.exists() else None
 
     def test_the_layer_was_loaded(self):
@@ -393,7 +550,7 @@ class Validation(unittest.TestCase):
         self.assertIsNotNone(self.text, "the validation layer wrote no file: it was not loaded")
         self.assertIn("one invalid call made on purpose", self.log)
         self.assertIn(self.ON_PURPOSE, self.text, "the layer did not report the invalid call made on purpose: it does not listen to the game")
-        self.assertGreaterEqual(self.log.count("reflections drawn"), 2, "the modern mode did not run")
+        self.assertGreaterEqual(self.log.count(self.RAN), 2, "the route under test did not run")
 
     def test_no_message_about_our_renderer(self):
         self.assertIsNotNone(self.text)
@@ -407,6 +564,20 @@ class Validation(unittest.TestCase):
     def test_survives(self):
         self.assertTrue(result(self.line)["survived"], self.line)
         self.assertNotIn("EXCEPTION #", self.log)
+
+
+class ValidationOriginalLook(Validation):
+    """The same for what a player gets as installed: the shipped settings, the original look
+    drawn straight into the window's image. Until research 64 only the modern look had been
+    under the layer, and this route had never run on the owner's Nvidia card, where the
+    first kit with these settings showed nothing but the key colour."""
+    NAME = "test-validation-orig"
+    ENTER = None
+    RAN = "ambient occlusion not drawn"
+
+    @staticmethod
+    def ini():
+        return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("[vkr]\n", "[vkr]\nTestInvalid=1\n", 1)
 
 
 class RendererFailures(unittest.TestCase):

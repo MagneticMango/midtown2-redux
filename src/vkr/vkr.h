@@ -167,6 +167,7 @@ void vkr_stop(void);
 uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
 void vkr_texture_free(uint32_t handle);
 void vkr_test_invalid(int on); /* test aid: one harmless invalid call, for the test that the validation layer listens */
+void vkr_test_depth16(int on); /* test aid: a depth buffer of 16 bits, as the game asked for; call before the window is made */
 void vkr_test_fail(int every); /* test aid: every n-th frame fails on purpose (0: never) */
 /* The textures' graphics memory: blocks reserved, their size and what of it is in use (kB). */
 void vkr_texture_memory(unsigned *blocks, unsigned *reserved_kb, unsigned *in_use_kb);

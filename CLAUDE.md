@@ -252,6 +252,14 @@ Things that will trip you:
   renderer calls neither (a static test checks that); anything else fails the test.
 - `[vkr] TestFail=n` makes every n-th frame of our renderer fail on purpose
   (`race -k RendererFailures`).
+- `scripts/gpu-cost.sh [name] [x y z degrees]` measures what each part of the modern
+  look costs on the graphics card (three readings per row; refuses a busy card).
+- Walls in one plane (research 64): `scripts/depth-experiment.sh`, `[vkr]
+  TestDepth16=1` (a 16-bit depth buffer), `scripts/ctl.sh <run> layerwalls`, and
+  `tools/depthfight.py <frame>` (the calculation on a dumped frame, which settled it).
+- `MM2_GRAPHICS_INI=<file>` for `run-wine.sh` puts that file in place as what the menu
+  saved. Synthetic key presses for the menu must last (down, a moment, up): an instant
+  tap can fall between two looks at the keyboard.
 - "LANE CHAIN SHORT" in `mm2fix.log` (module traffic, research 56) is a broken list of
   cars in a lane, caught and put right: keep that log, it is evidence for the cause.
   `[traffic] TestBreakLane=1` breaks one on purpose, `LaneGuard=0` lets the fault happen.
@@ -327,8 +335,12 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   no statement about races or frame rate.
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's settings, then the look switched on),
-  `PadDrive` (a virtual pad, system-wide while it runs), `Validation` (the Vulkan
-  validation layer), `RendererFailures` (frames failing on purpose), `GameMemoryReads`.
+  `DisplayAndHud` and `SetResolution` (window, HUD, the picture ours and not the key
+  colour; the second with `[display] Width/Height` set), `MenuKeys` (the F9 menu's
+  keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
+  driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
+  `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the
+  shipped settings), `RendererFailures` (frames failing on purpose), `GameMemoryReads`.
   The cost limits in them mean something only while nothing else uses the graphics card.
 - `race -k GameMemoryReads` is the test for faults in our reads of the game's memory:
   run it after touching anything that walks the game's lists or tables.

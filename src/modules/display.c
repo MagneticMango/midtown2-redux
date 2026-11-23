@@ -14,6 +14,7 @@
  * Off by default until it has been tested on more than one setup. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include "placement.h"
 #include <string.h>
 
 static void (__cdecl *real_SetRes)(int, int, int, int, char);
@@ -40,11 +41,7 @@ static LRESULT CALLBACK my_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL) {
         int dw = g_dest.right - g_dest.left, dh = g_dest.bottom - g_dest.top;
         if (dw > 0 && dh > 0) {
-            int x = ((short)LOWORD(lp) - g_dest.left) * g_pic_w / dw;
-            int y = ((short)HIWORD(lp) - g_dest.top) * g_pic_h / dh;
-            if (x < 0) x = 0; else if (x >= g_pic_w) x = g_pic_w - 1;
-            if (y < 0) y = 0; else if (y >= g_pic_h) y = g_pic_h - 1;
-            lp = MAKELPARAM(x, y);
+            lp = MAKELPARAM(display_to_picture((short)LOWORD(lp), g_dest.left, dw, g_pic_w), display_to_picture((short)HIWORD(lp), g_dest.top, dh, g_pic_h));
         }
     }
     return CallWindowProcA(g_real_wndproc, hwnd, msg, wp, lp);
@@ -192,14 +189,9 @@ static int WINAPI my_MapWindowPoints(HWND from, HWND to, POINT *pts, UINT count)
         fit_window(from);
         GetClientRect(from, &client);
         if (pw > 0 && ph > 0 && client.right > 0 && client.bottom > 0) {
-            int dw = client.right, dh = client.bottom;
-            if (g_keep_aspect) {
-                if (dw * ph > dh * pw) dw = dh * pw / ph; else dh = dw * ph / pw;
-            }
-            pts[0].x = (client.right - dw) / 2;
-            pts[0].y = (client.bottom - dh) / 2;
-            pts[1].x = pts[0].x + dw;
-            pts[1].y = pts[0].y + dh;
+            int fit[4];
+            display_fit(pw, ph, client.right, client.bottom, g_keep_aspect, fit);
+            pts[0].x = fit[0]; pts[0].y = fit[1]; pts[1].x = fit[2]; pts[1].y = fit[3];
             g_pic_w = pw;
             g_pic_h = ph;
             SetRect(&g_dest, pts[0].x, pts[0].y, pts[1].x, pts[1].y);

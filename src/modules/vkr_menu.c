@@ -47,6 +47,17 @@ static unsigned g_saved_at; /* when the settings were last saved: the line says 
 
 int menu_open(void) { return g_open; }
 
+int menu_take_keys(unsigned char *keys, unsigned size)
+{
+    /* DirectInput's numbers for: Up, Down, Left, Right, Page Up, Page Down, Home, End, Enter, Enter of the number pad */
+    static const unsigned char ours[] = { 0xC8, 0xD0, 0xCB, 0xCD, 0xC9, 0xD1, 0xC7, 0xCF, 0x1C, 0x9C };
+    unsigned i;
+    int taken = 0;
+    if (!g_open || !keys || size < 256) return 0;
+    for (i = 0; i < sizeof(ours); i++) { if (keys[ours[i]] & 0x80) taken++; keys[ours[i]] = 0; }
+    return taken;
+}
+
 static int selectable(const menu_item *it) { return it->kind != MENU_HEADING; }
 
 static int shown(const menu_item *it) /* a switch as 0 or 1; a value in percent, or in centimetres for one in metres */

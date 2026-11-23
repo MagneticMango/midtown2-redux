@@ -1783,6 +1783,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       lights 24 %, plus window glass 24 %, plus ground detail 25 %. One run; another
       program used the same card on and off that day, so the figures are a first
       reading, not a benchmark. Not measured: night, rain, larger pictures, the Deck.
+      **Corrected in finding 64:** the last two rows were taken while window glass and
+      ground detail did not come on (the defect below); measured again there.
     - **The kit** (the owner's decisions): window, HUD and our renderer on as
       installed, the modern look and each part off and switched on in the F9 menu,
       which shows the frame rate; `mm2fix-masks.bin` committed and named in every
@@ -1797,7 +1799,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       asked again. `race -k ShippedDefaults` switches every part on from off and
       asserts each (it first checked shadows alone and missed this).
     - **Without Vulkan** the game's own picture stays: smoke class `NoVulkan` (a start
-      with no Vulkan driver to be found; reproduced as working).
+      with no Vulkan driver to be found; reproduced as working). (Since finding 64 a
+      race class: at the menu the renderer did not always try to start.)
     - The plants' foot and height have fields of their own at the seam; the backend
       lays them out for the modern shaders only.
     - The validation layer also reports two functions our renderer never calls
@@ -1817,6 +1820,78 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       Deck; the render-cost limit of `race -k OwnRenderer` failed twice at the end of
       a drive while another program used the graphics card and the processor (capture,
       2D layer and render slowed together) and has to be repeated on a quiet machine.
+
+64. **Second round after the review: cost measured again, the depth experiment, the
+    menu's keys, tests for what had none** (2026-11-23).
+    - **Cost on the graphics card, measured again** (`scripts/gpu-cost.sh`, AMD card,
+      1280x960, 60 fps cap, by day, standing; the driver's load figure, three readings
+      of ten seconds per row, mean with lowest and highest; the script now refuses a
+      busy card and voids a row whose part does not show itself at work in the log).
+      Tables kept in `work/report/review/` (`quay-day2.txt`, `chinatown-day.txt`,
+      `gpu-cost-quay-day-run1.txt`).
+
+      | | Quay, over the bay (66.5 0.5 85) | Chinatown street (-776 42.4 -67) |
+      |---|---|---|
+      | the game's own renderer | 10 % (10 to 11) | 9 % (9 to 10) |
+      | ours, original look | 10 % (10 to 11) | 12 % (12 to 13) |
+      | modern look, every part off | 12 % (12 to 13) | 12 % (12 to 13) |
+      | + sun shadows | 20 % (20 to 21) | 16 % (16 to 17) |
+      | + ambient occlusion | 22 % (22 to 22) | 18 % (18 to 19) |
+      | + reflections | 22 % (22 to 22) | 19 % (19 to 19) |
+      | + night lights (day: nothing lit) | 21 % (21 to 22) | 19 % (19 to 19) |
+      | + window glass | 23 % (23 to 23) | 19 % (19 to 20) |
+      | + ground detail | 24 % (24 to 25) | 19 % (19 to 19) |
+
+      Readings repeat within one point inside a run. Between two runs at the quay the
+      rows differed by up to three points (first run: modern look 15 %, shadows 22 %,
+      ambient occlusion 25 %, reflections 23 %), so a single point between rows means
+      nothing. What holds in all three runs: sun shadows are the dearest part (4 to 8
+      points), ambient occlusion about 2, everything else about 1 or less at these
+      places; everything on costs about twice the game's own picture. Not measured:
+      night (lights), rain (wet roads), larger pictures, the Nvidia card, the Deck.
+    - **The depth experiment** (the hypothesis of finding 42: with the game's 16-bit
+      depth buffer the later of two draws in one plane wins, with 32 bits rounding
+      decides). On the screen: inconclusive. `scripts/depth-experiment.sh` photographs
+      one paused frame at the two marked places with the layering off, off again and
+      on, with 32 and with 16 bits (`[vkr] TestDepth16=1`); two pictures of the same
+      setting already differ along every edge (the paused camera drifts a hair), by
+      about half as many pixels as off against on. By calculation: reproduced.
+      `tools/depthfight.py` puts every opaque draw of the two frames the owner marked
+      through a software depth buffer three ways. Mark 1: 7,861 pixels have another
+      winning draw with 32 bits than with 16, in every one of them the later draw wins
+      with 16 bits and never the other way round; 7,589 of them are draws 556 and 557,
+      the wall named in finding 42. Mark 2: 227 pixels, again all one way. Against the
+      rule "the later draw wins a tie", 32 bits differ in 8,445 and 576 pixels, 16 bits
+      in 584 and 349: those are the fine stripes the game's own picture shows.
+      (`work/report/review/depthfight-marks.txt`.) So the layering does what the
+      game's buffer did, without its stripes. Nothing changed: `LayerWalls` stays on,
+      the depth buffer stays at 32 bits. A real card with 16 bits was not compared by
+      numbers.
+    - **The menu's keys drove the car** (reproduced: with the menu open, three seconds
+      of "Up" moved the car 39.8 m; `race -k MenuKeys` with `MM2_TEST_MENU_KEYS_OFF=1`).
+      The game reads the keyboard as DirectInput's table of 256 keys; `vkr_keys.c`
+      takes the menu's keys out of that table while the menu is open and the game is in
+      front (`[vkr] MenuTakesKeys`). Same run after: the car stays, the control (menu
+      shut) drives, Enter on the last line saves `mm2fix-graphics.ini`.
+    - **Tests for what had none.** Host test of the placement arithmetic of display and
+      HUD (`src/modules/placement.h`): it found that the HUD's rule of thirds can put a
+      piece outside the picture (256 wide at 1152 of 3840, scale 2.7: to -154); now it
+      stays inside. Order across a third's border is still not kept (a piece just left
+      of the border and one just right of it can swap); no piece of the game's HUD is
+      known to sit there, not seen. Race classes `DisplayAndHud` (full window, the
+      HUD's copies seen, the picture ours and not the key colour), `SetResolution`
+      (finding 62's route), `NoVulkan` (moved from the smoke level: at the menu the
+      renderer only sometimes tried to start, so the test passed or failed by timing),
+      `ValidationOriginalLook` (the shipped settings under the validation layer:
+      clean). Smoke class `SavedSettings` (a saved `mm2fix-graphics.ini` wins).
+    - **Reported by the owner, open: nothing but the key colour on the Nvidia machine**
+      (kit 56cb399, shipped settings, 2560x1440, RTX 4090 laptop card, present mode
+      immediate; F10 brings the game's own picture; with a race resolution of
+      1920x1080 set it "works well"). Not reproduced here: the AMD card draws the
+      same settings at 2560x1440 (run `big`), and the validation layer is clean on
+      that route at 1280x960. What the set resolution changes is the route (worked out
+      in a target of its own and stretched, instead of straight into the window's
+      image). Cause not established; the race part of that machine's log is needed.
 
 ### Reported, not yet reproduced
 

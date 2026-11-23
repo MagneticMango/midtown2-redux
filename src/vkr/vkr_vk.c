@@ -233,6 +233,8 @@ static int g_test_fail; static unsigned g_test_frames;
 void vkr_test_fail(int every) { g_test_fail = every; }
 static int g_test_invalid; /* test aid: one harmless call the validation layer must object to, as proof that it listens */
 void vkr_test_invalid(int on) { g_test_invalid = on; }
+static int g_test_depth16; /* test aid ([vkr] TestDepth16=1): the depth buffer the game had, for the experiment in research 64 */
+void vkr_test_depth16(int on) { g_test_depth16 = on; }
 
 #define make_image(img, mem, view, w, h, mips, samples, fmt, usage, aspect) make_image_in(img, mem, view, w, h, mips, samples, fmt, usage, aspect, NULL)
 
@@ -946,6 +948,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         for (i = 0; i < n; i++) if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) g_pmode = modes[i];
         vkGetPhysicalDeviceFormatProperties(g_phys, VK_FORMAT_D32_SFLOAT, &fp);
         g_dfmt = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_X8_D24_UNORM_PACK32;
+        if (g_test_depth16) { g_dfmt = VK_FORMAT_D16_UNORM; LOG("vkr: TEST: depth buffer of 16 bits"); }
     }
     {
         /* With anti-aliasing: draw into a multisampled colour image and resolve it into the

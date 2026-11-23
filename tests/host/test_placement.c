@@ -1,0 +1,70 @@
+/* sources:
+ * Where the picture sits in the window (display) and where the HUD's pieces go (hud). */
+#include "../../src/modules/placement.h"
+#include <stdio.h>
+
+static int fails;
+#define CHECK(cond, ...) do { if (!(cond)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void fit_is(int pw, int ph, int cw, int ch, int keep, int l, int t, int r, int b)
+{
+    int o[4];
+    display_fit(pw, ph, cw, ch, keep, o);
+    CHECK(o[0] == l && o[1] == t && o[2] == r && o[3] == b, "%dx%d in %dx%d keep=%d: %d,%d-%d,%d, expected %d,%d-%d,%d", pw, ph, cw, ch, keep, o[0], o[1], o[2], o[3], l, t, r, b);
+}
+
+int main(void)
+{
+    static const int sizes[][2] = { { 1280, 960 }, { 1280, 800 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 } };
+    unsigned k;
+    int x, pos, len;
+
+    /* ---- display ---- */
+    fit_is(640, 480, 1280, 960, 1, 0, 0, 1280, 960);       /* the same shape: all of the window */
+    fit_is(640, 480, 1920, 1080, 1, 240, 0, 1680, 1080);   /* a wide window: bars left and right */
+    fit_is(640, 480, 1280, 800, 1, 107, 0, 1173, 800);     /* the Deck's screen */
+    fit_is(640, 480, 1080, 1920, 1, 0, 555, 1080, 1365);   /* a tall window: bars above and below */
+    fit_is(640, 480, 1920, 1080, 0, 0, 0, 1920, 1080);     /* KeepAspect=0: stretched */
+    fit_is(1920, 1080, 1920, 1080, 1, 0, 0, 1920, 1080);   /* a race at the window's size */
+    /* the mouse: every pixel of the picture can be reached, the bars count as the edge */
+    for (x = 0; x < 640; x++) {
+        int mid = 240 + (x * 1440 + 720) / 640; /* the middle of pixel x as shown in a 1920 wide window */
+        CHECK(display_to_picture(mid, 240, 1440, 640) == x, "the middle of picture column %d maps to %d", x, display_to_picture(mid, 240, 1440, 640));
+    }
+    CHECK(display_to_picture(0, 240, 1440, 640) == 0, "over the left bar");
+    CHECK(display_to_picture(1919, 240, 1440, 640) == 639, "over the right bar");
+    CHECK(display_to_picture(240, 240, 1440, 640) == 0 && display_to_picture(1679, 240, 1440, 640) == 639, "the picture's first and last column");
+
+    /* ---- hud ---- */
+    CHECK(hud_scale(480, 60) == 1.0 && hud_scale(720, 60) == 1.0, "never smaller than the game draws it");
+    CHECK(hud_scale(960, 60) > 1.19 && hud_scale(960, 60) < 1.21, "960 lines at 60 percent");
+    CHECK(hud_scale(1080, 100) == 2.25, "1080 lines at 100 percent");
+    CHECK(hud_is_central(500, 400, 200, 40, 1280, 960), "a pause menu label");
+    CHECK(!hud_is_central(10, 900, 120, 50, 1280, 960) && !hud_is_central(1100, 20, 150, 40, 1280, 960), "pieces at the edges");
+    CHECK(!hud_is_central(200, 400, 200, 40, 1280, 960), "a piece reaching out of the middle is the HUD's");
+    for (k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+        int total = sizes[k][0], np, nl;
+        double s = hud_scale(sizes[k][1], 60);
+        /* what touches an edge keeps touching it, what is centred stays centred */
+        hud_place(0, 64, total, s, &np, &nl);
+        CHECK(np == 0 && nl == (int)(64 * s + 0.5), "%d wide: a piece at the left edge went to %d", total, np);
+        hud_place(total - 64, 64, total, s, &np, &nl);
+        CHECK(np + nl == total, "%d wide: a piece at the right edge ends at %d", total, np + nl);
+        hud_place(total / 2 - 32, 64, total, s, &np, &nl);
+        CHECK(np + nl / 2 >= total / 2 - 1 && np + nl / 2 <= total / 2 + 1, "%d wide: a centred piece has its middle at %d", total, np + nl / 2);
+        /* nothing leaves the frame: every piece up to 256 wide, anywhere */
+        for (len = 16; len <= 256; len *= 2)
+            for (pos = 0; pos + len <= total; pos++) {
+                hud_place(pos, len, total, s, &np, &nl);
+                if (np < 0 || np + nl > total) { CHECK(0, "%d wide, scale %.2f: a piece %d wide at %d goes to %d..%d, out of the frame", total, s, len, pos, np, np + nl); pos = total; len = 512; }
+            }
+        /* pieces that follow each other inside one third still follow each other (digits of a row) */
+        for (pos = 8; pos + 96 < total / 3 - 16; pos += 7) {
+            int ap, al, bp, bl;
+            hud_place(pos, 32, total, s, &ap, &al); hud_place(pos + 32, 32, total, s, &bp, &bl);
+            if (bp - (ap + al) < -1 || bp - (ap + al) > 1) { CHECK(0, "%d wide: neighbours at %d and %d end up %d apart", total, pos, pos + 32, bp - (ap + al)); break; }
+        }
+    }
+    if (!fails) printf("ok\n");
+    return fails != 0;
+}

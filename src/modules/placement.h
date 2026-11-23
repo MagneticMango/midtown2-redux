@@ -1,0 +1,57 @@
+/* Where things go on the screen: the plain arithmetic of modules display and hud, without
+ * Windows or the game, so that tests/host/test_placement.c can check it on any machine. */
+#ifndef MM2FIX_PLACEMENT_H
+#define MM2FIX_PLACEMENT_H
+
+/* display: the area of a window (cw x ch) that a picture (pw x ph) fills: all of it, or
+ * with keep_aspect the largest area of the picture's shape, in the middle. out: left,
+ * top, right, bottom. */
+static inline void display_fit(int pw, int ph, int cw, int ch, int keep_aspect, int out[4])
+{
+    int dw = cw, dh = ch;
+    if (keep_aspect) {
+        if (dw * ph > dh * pw) dw = dh * pw / ph; else dh = dw * ph / pw;
+    }
+    out[0] = (cw - dw) / 2; out[1] = (ch - dh) / 2; out[2] = out[0] + dw; out[3] = out[1] + dh;
+}
+
+/* display: a position in the window, along one axis, as the game's picture counts it
+ * (the mouse over the bars beside the picture counts as its edge). */
+static inline int display_to_picture(int at, int dest_start, int dest_len, int pic_len)
+{
+    int v = (at - dest_start) * pic_len / dest_len;
+    return v < 0 ? 0 : v >= pic_len ? pic_len - 1 : v;
+}
+
+/* hud: how much larger than the game draws them the HUD's pieces get on a frame fh high
+ * (never smaller than the game draws them). */
+static inline double hud_scale(int fh, int percent)
+{
+    double s = fh / 480.0 * percent / 100.0;
+    return s < 1.0 ? 1.0 : s;
+}
+
+/* hud: copies wholly inside the middle of the screen are the pause menu's labels (and
+ * messages): left where the game puts them, its click areas depend on it. */
+static inline int hud_is_central(int x, int y, int w, int h, int fw, int fh)
+{
+    return x >= fw / 5 && x + w <= fw * 4 / 5 && y >= fh / 10 && y + h <= fh * 9 / 10;
+}
+
+/* hud: where a scaled span goes: spans in the outer thirds keep their (scaled) distance
+ * to that edge, spans in the middle third keep their (scaled) distance to the middle. */
+static inline void hud_place(int pos, int len, int total, double s, int *out_pos, int *out_len)
+{
+    int nlen = (int)(len * s + 0.5), centre = pos + len / 2;
+    if (centre < total / 3) *out_pos = (int)(pos * s + 0.5);
+    else if (centre > total * 2 / 3) *out_pos = total - (int)((total - pos - len) * s + 0.5) - nlen;
+    else *out_pos = total / 2 + (int)((pos - total / 2) * s + (pos < total / 2 ? -0.5 : 0.5)); /* a row of digits spreads from the middle */
+    /* The rule can send a span out of the frame: one in the middle third but far from the
+     * middle, at a large scale (host test: 256 wide at 1152 of 3840, scale 2.7, went to
+     * -154). Never seen on a screen; it stays inside all the same. */
+    if (*out_pos + nlen > total) *out_pos = total - nlen;
+    if (*out_pos < 0) *out_pos = 0;
+    *out_len = nlen;
+}
+
+#endif

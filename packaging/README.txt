@@ -45,7 +45,8 @@ Modern look (experimental)
   shadows, ambient occlusion, night lights, reflections, window glass, ground detail,
   plants), and watch the frame rate. Arrow keys or the mouse choose and change, Enter
   switches a switch over; the last line saves the settings as your default
-  (mm2fix-graphics.ini). F8 switches all effects off for the moment.
+  (mm2fix-graphics.ini). F8 switches all effects off for the moment. While the menu
+  is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
   mm2fix-modern.ini is the same settings file with every part switched on: to use it,
   copy it into the game folder under the name mm2fix.ini.
   Tested under Wine on Linux with an AMD card. Earlier kits also ran on an Nvidia card

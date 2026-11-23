@@ -43,6 +43,7 @@ case "$CMD" in
   trace) : > "$RUN/game/mm2fix.trace" ;;   # ask mm2fix for a one-frame Direct3D trace
   dump) rm -f "$RUN/game/mm2fix.frame"; : > "$RUN/game/mm2fix.dump" ;;   # one frame's draw stream -> game/mm2fix.frame
   vkr) : > "$RUN/game/mm2fix.vkr" ;;   # toggle the experimental renderer (module vkr)
+  layerwalls) : > "$RUN/game/mm2fix.layerwalls" ;;   # module vkr: walls drawn twice in one plane layered or not (research 64)
   kinds) : > "$RUN/game/mm2fix.kinds" ;;   # module vkr: tint the picture by what each draw belongs to
   modern) : > "$RUN/game/mm2fix.modern" ;;   # module vkr: switch between the original look and the modern mode
   warp) printf '%s %s %s %s\n' "$1" "$2" "$3" "${4:-0}" > "$RUN/game/mm2fix.warp" ;;   # module warp (test aid): put the player's car at x y z

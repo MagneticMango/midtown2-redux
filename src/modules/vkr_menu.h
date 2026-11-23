@@ -21,6 +21,10 @@ enum { MENU_K_F9 = 1, MENU_K_UP = 2, MENU_K_DOWN = 4, MENU_K_LEFT = 8, MENU_K_RI
 /* Reads the keys (F9 opens and closes; see vkr_menu.c) and changes the settings. Call it regularly. */
 void menu_tick(menu_item *items, int n);
 int menu_open(void);
+/* The keyboard as the game is about to see it (DirectInput's table of 256 keys, one byte
+ * each): while the menu is open, the keys the menu is worked with are taken out, so that
+ * the arrows do not also drive the car. Returns how many pressed keys were taken out. */
+int menu_take_keys(unsigned char *keys, unsigned size);
 /* The saved defaults (mm2fix-graphics.ini beside the game, written by the menu's save line)
  * replace what mm2fix.ini said. Call once after the settings were read. */
 void menu_load(menu_item *items, int n);
@@ -31,5 +35,8 @@ void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const
  * is chosen, the left button raises, switches or saves, the right button lowers. Call it
  * before menu_draw, which also draws the pointer there. */
 void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left, int right);
+
+/* vkr_keys.c: keeps the menu's keys from the game while the menu is open. Call once at start. */
+void vkr_keys_init(void);
 
 #endif

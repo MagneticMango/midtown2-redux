@@ -26,7 +26,15 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   on at that moment: starting with it off (as the kit now ships) and switching it on in
   the menu gave neither windows nor pavement joints (reproduced: "0 textures drawn with
   a map"). The maps are now made and handed out from the moment a part needs them.
-- Without Vulkan the game's own renderer draws (tested by a start with no Vulkan driver).
+- Without Vulkan the game's own renderer draws (tested by a race with no Vulkan driver).
+- **While the F9 menu is open its keys no longer drive the car.** The arrows, Page
+  Up/Down, Home, End and Enter chose lines in the menu and steered and accelerated at
+  the same time (reproduced: 39.8 m driven in three seconds of "Up" with the menu
+  open). They are now kept from the game while the menu is open, so the car coasts;
+  the hand brake and every other key still work. `[vkr] MenuTakesKeys=0` gives the
+  old behaviour. [64]
+- The HUD's pieces can no longer be placed outside the picture (found by a new test of
+  the placement arithmetic for a 4K screen; never seen on a screen). [64]
 - **A steering wheel keeps working with a pad plugged in as well** (the pad used to take
   the place of whatever controller the game read; `[pad] ReplaceWheel=1` for that). Not
   tried with a real wheel: none here. The pad is read only while the game is the window

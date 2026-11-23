@@ -2128,6 +2128,8 @@ static void tick(void)
             if (DeleteFileA(file)) { g_ground_on = !g_ground_on; log_printf("vkr: ground detail (grain, joints, wheel tracks, grass) %s (modern mode only)", g_ground_on ? "on" : "off"); }
             snprintf(file, sizeof(file), "%smm2fix.relief", game_dir());
             if (DeleteFileA(file)) { static float kept = 0.2f; float t = g_relief; g_relief = kept; kept = t; log_printf("vkr: relief %s (modern mode only)", g_relief > 0.0f ? "on" : "off"); }
+            snprintf(file, sizeof(file), "%smm2fix.layerwalls", game_dir()); /* (for the depth experiment, research 64) */
+            if (DeleteFileA(file)) { g_layer_walls = !g_layer_walls; log_printf("vkr: walls in one plane are %s", g_layer_walls ? "layered" : "left as the game draws them"); }
             snprintf(file, sizeof(file), "%smm2fix.detail", game_dir());
             if (DeleteFileA(file)) { g_detail = !g_detail; log_printf("vkr: surface detail %s (modern mode only)", g_detail ? "on" : "off"); }
         }
@@ -2231,6 +2233,7 @@ static void init(void)
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
+    vkr_test_depth16(cfg_int("vkr", "TestDepth16", 0)); /* test aid: a 16-bit depth buffer as the game had (research 64) */
     vkr_test_fail(cfg_int("vkr", "TestFail", 0)); /* test aid: every n-th frame of the renderer fails on purpose */
     g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
@@ -2244,6 +2247,9 @@ static void init(void)
     g_exposure = (float)cfg_int("vkr", "Exposure", 100) / 100.0f;   /* percent */
     g_glow_gain = (float)cfg_int("vkr", "GlowGain", 150) / 100.0f; /* percent */
     menu_load(g_menu, N_MENU); /* what the player saved in the menu wins over mm2fix.ini */
+    log_printf("vkr: starts in the %s; parts switched on: shadows %d, ambient occlusion %d, reflections %d, night lights %d, window glass %d, ground detail %d",
+               g_modern ? "modern look" : "original look", g_shadows, g_ao, g_refl, g_lights, g_detail, g_ground_on);
+    vkr_keys_init(); /* the menu's keys stay the menu's while it is open (vkr_keys.c) */
     QueryPerformanceFrequency(&g_qpf);
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {
         log_printf("vkr: needs [display] Enabled=1; staying off");

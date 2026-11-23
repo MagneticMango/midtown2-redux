@@ -9,6 +9,7 @@
 #define COBJMACROS
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include "placement.h"
 #include <ddraw.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -28,17 +29,6 @@ static int frame_size(IDirectDrawSurface7 *s, int *w, int *h)
     return 1;
 }
 
-/* Where a scaled span goes: spans in the outer thirds keep their (scaled) distance to
- * that edge, spans in the middle third keep their (scaled) distance to the middle. */
-static void place(int pos, int len, int total, double s, int *out_pos, int *out_len)
-{
-    int nlen = (int)(len * s + 0.5), centre = pos + len / 2;
-    if (centre < total / 3) *out_pos = (int)(pos * s + 0.5);
-    else if (centre > total * 2 / 3) *out_pos = total - (int)((total - pos - len) * s + 0.5) - nlen;
-    else *out_pos = total / 2 + (int)((pos - total / 2) * s + (pos < total / 2 ? -0.5 : 0.5)); /* a row of digits spreads from the middle */
-    *out_len = nlen;
-}
-
 static HRESULT WINAPI my_BltFast(IDirectDrawSurface7 *dst, DWORD x, DWORD y, IDirectDrawSurface7 *src, RECT *sr, DWORD flags)
 {
     int fw, fh;
@@ -48,18 +38,15 @@ static HRESULT WINAPI my_BltFast(IDirectDrawSurface7 *dst, DWORD x, DWORD y, IDi
             g_logged++;
             log_printf("hud: BltFast %dx%d at %lu,%lu flags=%lx on %dx%d", w, h, (unsigned long)x, (unsigned long)y, (unsigned long)flags, fw, fh);
         }
-        /* HUD pieces sit along the screen edges. Copies wholly inside the middle of the
-         * screen are the pause menu's labels (and messages): leave those where the game
-         * puts them, its click areas depend on it. */
-        int central = (int)x >= fw / 5 && (int)x + w <= fw * 4 / 5 && (int)y >= fh / 10 && (int)y + h <= fh * 9 / 10;
+        /* HUD pieces sit along the screen edges; what is wholly in the middle stays. */
+        int central = hud_is_central((int)x, (int)y, w, h, fw, fh);
         if (g_enabled_scale && !central && fh > 480 && w > 0 && h > 0 && w < fw && h < fh) {
-            double s = fh / 480.0 * g_percent / 100.0;
-            if (s < 1.0) s = 1.0; /* never smaller than the game draws it */
+            double s = hud_scale(fh, g_percent);
             RECT dr;
             int nx, ny, nw, nh;
             DWORD bf = DDBLT_WAIT;
-            place((int)x, w, fw, s, &nx, &nw);
-            place((int)y, h, fh, s, &ny, &nh);
+            hud_place((int)x, w, fw, s, &nx, &nw);
+            hud_place((int)y, h, fh, s, &ny, &nh);
             SetRect(&dr, nx, ny, nx + nw, ny + nh);
             if ((flags & 3) == DDBLTFAST_SRCCOLORKEY) bf |= DDBLT_KEYSRC;
             if ((flags & 3) == DDBLTFAST_DESTCOLORKEY) bf |= DDBLT_KEYDEST;

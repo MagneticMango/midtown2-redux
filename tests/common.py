@@ -134,11 +134,12 @@ def start_game(name, seconds, display="xvfb", profile=None, shots="", game_env=N
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None):
+def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None, script=None):
     """Free roam in San Francisco (profile cruise-max, no police) on the real GPU in a
     frame-capped gamescope window: enter the race, then drive along the lanes (or stay
     parked) for `minutes`. Returns the last line of the driver's output. `enter_env`: options
-    of scripts/enter-race.sh, such as MM2_TIME and MM2_WEATHER."""
+    of scripts/enter-race.sh, such as MM2_TIME and MM2_WEATHER. `script`: a function called
+    with the run's name once the race is on, in place of the driver; what it returns is returned."""
     secs = int(minutes * 60)
     (run_dir(name) / "soak.log").unlink(missing_ok=True)   # the driver appends: an earlier run's lines must not be read as this one's
     with TestIni(ini):
@@ -152,6 +153,8 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
             if entered.returncode != 0:
                 raise AssertionError(f"race not reached: {entered.stderr.strip()}")
             (run_dir(name) / "game/mm2fix.hitch").touch()   # module hitch, if switched on, stutters from here
+            if script:
+                return script(name)
             if stay:
                 time.sleep(secs)
                 return ""
@@ -168,3 +171,12 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
 # switch to the Joystick controller type, which would make the game ignore the driver's keys
 # while a real pad is plugged in.
 OWNER_INI = "[display]\nEnabled=1\n[hud]\nEnabled=1\n[pad]\nAutoSetup=0\n"
+
+
+def key_colour_share(png):
+    """How much of a screenshot is the key colour (magenta) that our renderer has the game
+    fill its own surface with: 0 to 1. A picture of ours covers it; where it shows, our
+    picture is missing (the owner's Nvidia machine, 2026-11-23: nothing but that colour)."""
+    r = subprocess.run(["magick", str(png), "-fuzz", "12%", "-fill", "black", "+opaque", "#FF00FF", "-fill", "white", "-opaque", "#FF00FF",
+                        "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(r.stdout or 1.0)

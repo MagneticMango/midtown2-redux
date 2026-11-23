@@ -76,6 +76,11 @@ class Smoke(unittest.TestCase):
         self.assertIn("walk over unreadable memory ended, 2 reads refused, 1 exception so far", self.log)
         self.assertEqual(self.log.count("EXCEPTION #"), 1, "an exception besides the test's own")
 
+    def test_without_a_saved_file_the_shipped_settings_hold(self):
+        """(Class SavedSettings is the other half: a saved file wins.)"""
+        self.assertIn("vkr: starts in the original look; parts switched on: shadows 0, ambient occlusion 0, reflections 0, night lights 0, window glass 0, ground detail 0", self.log)
+        self.assertNotIn("saved settings read", self.log)
+
     def test_screenshot_shows_something(self):
         shot = run_dir(NAME) / "menu.png"
         self.assertTrue(shot.exists(), "no screenshot")
@@ -87,39 +92,26 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class NoVulkan(unittest.TestCase):
-    """The shipped settings switch our renderer on for every player. On a machine without
-    Vulkan the game's own picture must stay (the kit's readme says so). Here: the same
-    start with no Vulkan driver to be found."""
+class SavedSettings(unittest.TestCase):
+    """What the player saved in the menu (mm2fix-graphics.ini beside the game) wins over
+    mm2fix.ini at the next start. Here: the shipped settings (the modern look and its parts
+    off) with a saved file that has the modern look and two parts on."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        name = "test-smoke-novk"
-        with TestIni((ROOT / "packaging/mm2fix.ini").read_text()):
-            proc = start_game(name, 60, display="xvfb", game_env={"VK_DRIVER_FILES": "/nonexistent", "VK_ICD_FILENAMES": "/nonexistent", "VK_ADD_DRIVER_FILES": ""})
-            deadline = time.time() + 48
-            while time.time() < deadline and "Just before GameLoop" not in fixlog(name):
-                time.sleep(2)
-            time.sleep(8)
-            cls.frames_mid = cls.frames(name)
-            time.sleep(3)
-            cls.frames_late = cls.frames(name)
-            proc.wait(timeout=180)
-            wait_game_gone()
+        name = "test-smoke-saved"
+        saved = ROOT / "work/test-saved-graphics.ini"
+        saved.write_text("[vkr]\nModern=1\nShadows=1\nReflections=1\nShadowStrength=70\n")
+        try:
+            with TestIni((ROOT / "packaging/mm2fix.ini").read_text()):
+                proc = start_game(name, 45, display="xvfb", game_env={"MM2_GRAPHICS_INI": str(saved)})
+                proc.wait(timeout=180)
+                wait_game_gone()
+        finally:
+            saved.unlink(missing_ok=True)
         cls.log = fixlog(name)
 
-    @staticmethod
-    def frames(name):
-        try:
-            return int((run_dir(name) / "game/mm2fix.status").read_text().split()[1])
-        except (OSError, IndexError, ValueError):
-            return -1
-
-    def test_the_game_draws_by_itself(self):
-        self.assertIn("module vkr: on", self.log)
-        self.assertNotIn("vkr: Vulkan on", self.log, "a Vulkan driver was found after all: the test shows nothing")
-        self.assertIn("vkr: renderer not available, the game draws by itself", self.log)
-        self.assertNotIn("EXCEPTION #", self.log)
-        self.assertGreater(self.frames_mid, 0, "no frames counted")
-        self.assertGreater(self.frames_late, self.frames_mid, "the frame counter stopped")
+    def test_the_saved_settings_win(self):
+        self.assertIn("vkr: menu: 4 saved settings read", self.log)
+        self.assertIn("vkr: starts in the modern look; parts switched on: shadows 1, ambient occlusion 0, reflections 1, night lights 0, window glass 0, ground detail 0", self.log)

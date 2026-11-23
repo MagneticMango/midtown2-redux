@@ -96,6 +96,21 @@ int main(void)
     look(MENU_K_FOCUS); /* the game has the keyboard again */
     press(MENU_K_F9);
     CHECK(!menu_open(), "F9 does not close the menu");
+    {
+        /* the keys the menu is worked with do not reach the game while it is open */
+        unsigned char kb[256];
+        int was_open = menu_open();
+        if (!was_open) press(MENU_K_F9);
+        memset(kb, 0, sizeof(kb)); kb[0xC8] = kb[0xCB] = kb[0x1C] = kb[0x39] = kb[0x1E] = 0x80; /* Up, Left, Enter, space, A */
+        CHECK(menu_take_keys(kb, sizeof(kb)) == 3, "three of the menu's keys were down");
+        CHECK(!kb[0xC8] && !kb[0xCB] && !kb[0x1C], "Up, Left and Enter are the menu's while it is open");
+        CHECK(kb[0x39] == 0x80 && kb[0x1E] == 0x80, "the hand brake and the letters stay the game's");
+        press(MENU_K_F9); /* shut */
+        memset(kb, 0, sizeof(kb)); kb[0xC8] = kb[0xCB] = 0x80;
+        CHECK(menu_take_keys(kb, sizeof(kb)) == 0 && kb[0xC8] == 0x80 && kb[0xCB] == 0x80, "with the menu shut every key is the game's");
+        CHECK(menu_take_keys(kb, 20) == 0 && menu_take_keys(NULL, 256) == 0, "anything but a keyboard table is left alone");
+        if (was_open) press(MENU_K_F9);
+    }
     if (!fails) printf("ok\n");
     return fails != 0;
 }
