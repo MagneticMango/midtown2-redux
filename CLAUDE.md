@@ -218,7 +218,7 @@ Things that will trip you:
   `[vkr] Joints` (cm), `TyreWear`, `Puddles`, `GrassDepth`, `Wind`, `PlantDetail`.
   The file `mm2fix.ground` switches all ground detail. `vkr-compare.sh` turns wind,
   joints and tracks off.
-- `[vkr] Relief=20` (off by default, research 58; `scripts/ctl.sh <run> relief`): the
+- `[vkr] Relief` (5 cm by default since research 60, the owner's choice; research 58; `scripts/ctl.sh <run> relief`): the
   marked windows sit back in the wall. Wavy edges with the game's 64-pixel textures.
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car
   somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (world metres as in

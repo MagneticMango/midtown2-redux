@@ -69,8 +69,8 @@ enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signal
 #define MAX_FRAME_GLOWS 1024
 static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
-static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 1.0f;
-static int g_ao = 1, g_ao_show; static float g_ao_strength = 0.8f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
+static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.3f;
+static int g_ao = 1, g_ao_show; static float g_ao_strength = 1.0f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
@@ -315,9 +315,9 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 /* ---- surface detail: a map per texture, made beforehand (tools/detailmaps.py) ----
  * mm2fix-maps/<the game's name>.pam in the game folder: r, g = which way the surface
  * faces, b = height, a = glass. Looked for when the texture gets its name. */
-static float g_relief = 0.0f;
-static float g_ground_detail = 1.0f; /* [vkr] GroundDetail, percent */
-static float g_joints = 0.01f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 1.0f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
+static float g_relief = 0.05f;
+static float g_ground_detail = 0.5f; /* [vkr] GroundDetail, percent */
+static float g_joints = 0.02f, g_tyre_wear = 1.0f, g_puddles = 1.0f, g_grass_depth = 1.0f, g_wind = 1.0f, g_plant_detail = 1.0f; /* [vkr] Joints (cm), TyreWear, Puddles, GrassDepth, Wind, PlantDetail (percent) */
 static long st_ground_maps;
 static int g_ground_on = 1; /* the file mm2fix.ground: all of the ground's detail off or on, for with/without pictures */
 static void plant_extents(void);
@@ -1376,7 +1376,7 @@ static int g_night; /* a lamp's or a headlight's glow has been drawn since the p
 static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
 static int g_small_lights = 1; /* [vkr] SmallLights: signals and tail lights */
-static float g_rain_rings = 1.0f; /* [vkr] RainRings: percent */
+static float g_rain_rings = 0.25f; /* [vkr] RainRings: percent */
 #define MAX_HEAD_CARS 96
 #define MAX_HEADLIGHTS 16
 #define HEADLIGHT_REACH 160.0f /* cars farther from the camera than this get no beam */
@@ -2163,22 +2163,22 @@ static void init(void)
     g_light_strength = (float)cfg_int("vkr", "LightStrength", 100) / 100.0f; /* percent */
     g_head_strength = (float)cfg_int("vkr", "HeadlightStrength", 100) / 100.0f; /* percent */
     g_dusk_beams = (float)cfg_int("vkr", "DuskHeadlights", 35) / 100.0f;      /* percent of the night strength while the street lamps are not lit */
-    g_rain_rings = (float)cfg_int("vkr", "RainRings", 100) / 100.0f; /* in rain: drops' rings on puddles and water; 0 = none */
+    g_rain_rings = (float)cfg_int("vkr", "RainRings", 25) / 100.0f; /* in rain: drops' rings on puddles and water; 0 = none */
     g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
     g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
     g_make_maps = cfg_int("vkr", "MakeMaps", 1);
-    g_joints = (float)cfg_int("vkr", "Joints", 1) / 100.0f;             /* centimetres: depth of the joints between pavement slabs; 0 = flat */
+    g_joints = (float)cfg_int("vkr", "Joints", 2) / 100.0f;             /* centimetres: depth of the joints between pavement slabs; 0 = flat */
     g_tyre_wear = (float)cfg_int("vkr", "TyreWear", 100) / 100.0f;      /* percent: wheel tracks along the lanes */
     g_puddles = (float)cfg_int("vkr", "Puddles", 100) / 100.0f;         /* percent: in rain, water gathers in tracks, joints and along kerbs */
     g_grass_depth = (float)cfg_int("vkr", "GrassDepth", 100) / 100.0f;  /* percent: grass blades with height near the camera */
     g_wind = (float)cfg_int("vkr", "Wind", 100) / 100.0f;               /* percent: palms and trees sway */
     g_plant_detail = (float)cfg_int("vkr", "PlantDetail", 100) / 100.0f; /* percent: made-up detail on trunks and leaves */
-    g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 100) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
-    g_relief = (float)cfg_int("vkr", "Relief", 0) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
+    g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 50) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
+    g_relief = (float)cfg_int("vkr", "Relief", 5) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
-    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 100) / 100.0f; /* percent */
+    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 30) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
@@ -2188,7 +2188,7 @@ static void init(void)
     g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
     g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */
     g_ao = cfg_int("vkr", "AmbientOcclusion", 1);                    /* in the modern mode */
-    g_ao_strength = (float)cfg_int("vkr", "AoStrength", 80) / 100.0f; /* percent */
+    g_ao_strength = (float)cfg_int("vkr", "AoStrength", 100) / 100.0f; /* percent */
     g_ao_radius = (float)cfg_int("vkr", "AoRadius", 120) / 100.0f;     /* centimetres */
     g_shadows = cfg_int("vkr", "Shadows", 1);                          /* in the modern mode */
     g_shadow_strength = (float)cfg_int("vkr", "ShadowStrength", 100) / 100.0f; /* percent */

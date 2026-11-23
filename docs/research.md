@@ -1665,6 +1665,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       full, a faint one a sixth), and the fainter full-width joints are grooves again
       at that small depth; rings are drawn on palm trunks only (`VKR_MAT_PALM`).
       Checked on the two pavement pictures outside the game; not yet seen in it.
+    - Defaults set by the owner from the menu after playing, 2026-11-23: occlusion
+      strength 100, reflection strength 30, rain rings 25, window relief 5 cm (finding
+      58's experiment is on at that small depth), ground grain 50, joints 2 cm; the
+      rest as before.
     - Rain water is drawn towards tracks and joints (`Puddles`). Ran in rain without
       fault; that the puddles follow them was not made out in the picture.
     - Palms and trees (textures `palm...`, `tree...`, `p_tree...`): measured, a palm
