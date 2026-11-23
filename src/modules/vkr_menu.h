@@ -22,5 +22,9 @@ int menu_open(void);
 void menu_load(menu_item *items, int n);
 /* Draws the panel into a picture of w x h pixels (r, g, b, a per pixel). Nothing if the menu is closed. */
 void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note);
+/* The mouse, in the same picture's pixels (mx < 0: not over the picture): the line under it
+ * is chosen, the left button raises, switches or saves, the right button lowers. Call it
+ * before menu_draw, which also draws the pointer there. */
+void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left, int right);
 
 #endif

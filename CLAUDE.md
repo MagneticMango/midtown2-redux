@@ -207,7 +207,8 @@ Things that will trip you:
   made-up fine detail on roads, pavements and grass in the modern mode;
   `VKR_TOGGLE=ground scripts/vkr-shadows.sh` for with/without.
 - Keys of our renderer (research 60): F10 renderer on or off, F9 the settings menu
-  (Page Up/Down choose, Home/End change; last line saves to `mm2fix-graphics.ini` in
+  (arrows or Page Up/Down choose, right/left or Home/End change, Enter saves; the mouse
+  works too: left button more, right button less; last line saves to `mm2fix-graphics.ini` in
   the game folder, which wins over `mm2fix.ini`: a run folder that has one does not
   follow `work/mm2fix.ini` for those settings), F8 all effects off for the moment
   (file `mm2fix.plain`). F2 to F7 no longer do anything; the files `mm2fix.<name>`

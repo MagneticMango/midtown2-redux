@@ -2034,6 +2034,14 @@ static void menu_over(void)
             int y0 = b * BAND, y1 = y0 + BAND < g_ov_h ? y0 + BAND : g_ov_h;
             memset(g_ov + (size_t)y0 * g_ov_w * 4, 0, (size_t)(y1 - y0) * g_ov_w * 4);
         }
+    {   /* the mouse: where it is in the game's window, in the 2D layer's pixels */
+        HWND hwnd = *(HWND *)GAME_HWND_ADDR;
+        POINT pt; RECT rc;
+        int mx = -1, my = -1;
+        if (hwnd && GetForegroundWindow() == hwnd && GetCursorPos(&pt) && ScreenToClient(hwnd, &pt) && GetClientRect(hwnd, &rc) && rc.right > 0 && rc.bottom > 0 &&
+            pt.x >= 0 && pt.y >= 0 && pt.x < rc.right && pt.y < rc.bottom) { mx = (int)((long long)pt.x * g_ov_w / rc.right); my = (int)((long long)pt.y * g_ov_h / rc.bottom); }
+        menu_mouse(g_menu, N_MENU, g_ov_w, g_ov_h, mx, my, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0, (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
+    }
     menu_draw(g_ov, g_ov_w, g_ov_h, g_menu, N_MENU, g_plain ? "F8: EFFECTS ARE OFF FOR THE MOMENT" : NULL);
     f_frame.overlay = g_ov; f_frame.overlay_w = g_ov_w; f_frame.overlay_h = g_ov_h;
     f_frame.overlay_nruns = 1; f_frame.overlay_runs[0].y0 = 0; f_frame.overlay_runs[0].y1 = g_ov_h;

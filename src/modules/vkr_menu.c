@@ -2,9 +2,12 @@
  * with F9. Not a module of its own: vkr.c owns the settings and hands them over as a
  * table (vkr_menu.h).
  *
- * Keys while it is open: Page Up / Page Down choose a line, Home raises or switches on,
- * End lowers or switches off or, on the line "save as default", saves. (The arrow keys
- * steer the car, and the game cannot be kept from seeing them.) A change holds until the
+ * While it is open: the arrow keys up and down choose a line, right raises or switches
+ * on, left lowers or switches off; Enter (or right) on the line "save as default" saves.
+ * Page Up / Page Down and Home / End do the same. The mouse works too: the line under
+ * the pointer is chosen, the left button raises, switches or saves, the right button
+ * lowers (the menu draws its own pointer, as the game hides the system's in a race).
+ * The game sees the arrow keys as well: the car steers while the menu is used with them. A change holds until the
  * game ends; saving writes all settings to mm2fix-graphics.ini beside the game, which is
  * read at every start after mm2fix.ini and wins over it. Deleting that file brings
  * mm2fix.ini's values back.
@@ -17,6 +20,7 @@
 #include <string.h>
 
 static int g_open, g_line = -1;
+static int g_mx = -1, g_my = -1; /* the pointer, in the picture's pixels; -1 = none */
 static DWORD g_saved_at; /* when the settings were last saved: the line says so for a moment */
 
 int menu_open(void) { return g_open; }
@@ -84,17 +88,19 @@ static void change(menu_item *it, int up)
 
 void menu_tick(menu_item *items, int n)
 {
-    static int f9, pgup, pgdn, home, end;
+    static int f9, pgup, pgdn, home, end, aup, adown, aleft, aright, enter;
     static DWORD held_since, last_step;
     int i;
     if (key_hit(VK_F9, &f9)) { g_open = !g_open; log_printf("vkr: menu %s", g_open ? "opened" : "closed"); }
     /* (the keys are read even while it is closed, so that a key held when it opens does not count) */
     {
-        int up = key_hit(VK_PRIOR, &pgup), down = key_hit(VK_NEXT, &pgdn), more = key_hit(VK_HOME, &home), less = key_hit(VK_END, &end);
+        int up = key_hit(VK_PRIOR, &pgup) | key_hit(VK_UP, &aup), down = key_hit(VK_NEXT, &pgdn) | key_hit(VK_DOWN, &adown);
+        int more = key_hit(VK_HOME, &home) | key_hit(VK_RIGHT, &aright) | key_hit(VK_RETURN, &enter), less = key_hit(VK_END, &end) | key_hit(VK_LEFT, &aleft);
+        int held_more = home || aright, held_less = end || aleft;
         {   /* Home or End held: after half a second the value runs */
             DWORD now = GetTickCount();
             if (more || less) held_since = last_step = now;
-            else if ((home || end) && now - held_since > 500 && now - last_step > 70) { last_step = now; more = home; less = end && !home; }
+            else if ((held_more || held_less) && now - held_since > 500 && now - last_step > 70) { last_step = now; more = held_more; less = held_less && !held_more; }
         }
         if (!g_open || n <= 0) return;
         if (g_line < 0 || g_line >= n || !selectable(&items[g_line])) for (g_line = 0; g_line < n - 1 && !selectable(&items[g_line]); g_line++) {}
@@ -104,6 +110,42 @@ void menu_tick(menu_item *items, int n)
         if (more) change(&items[g_line], 1);
         if (less) change(&items[g_line], 0);
     }
+}
+
+/* Where things are in a picture h pixels high: shared by the drawing and the mouse. */
+typedef struct { int s, line, wide, x0, y0, tall, first; } layout;
+static layout lay_out(int h, int n)
+{
+    layout l;
+    l.s = h >= 900 ? 2 : 1;
+    l.line = 10 * l.s; l.wide = 46 * 6 * l.s + 16 * l.s; l.x0 = 12 * l.s; l.y0 = 10 * l.s;
+    l.tall = (n + 4) * l.line + 10 * l.s;
+    if (l.tall > h - l.y0) l.tall = h - l.y0;
+    l.first = l.y0 + 6 * l.s + l.line + 4 * l.s;
+    return l;
+}
+
+void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left, int right)
+{
+    static int left_was, right_was;
+    static DWORD held_since, last_step;
+    layout l = lay_out(h, n);
+    DWORD now = GetTickCount();
+    int click_l = left && !left_was, click_r = right && !right_was, i;
+    (void)w;
+    left_was = left; right_was = right;
+    g_mx = mx; g_my = my;
+    if (!g_open || mx < 0) return;
+    if (click_l || click_r) held_since = last_step = now;
+    else if ((left || right) && now - held_since > 500 && now - last_step > 70) { last_step = now; click_l = left; click_r = right && !left; } /* held: the value runs */
+    if (mx < l.x0 || mx >= l.x0 + l.wide || my < l.first - l.s) return;
+    i = (my - (l.first - l.s)) / l.line;
+    if (i < 0 || i >= n || l.first + (i + 1) * l.line >= l.y0 + l.tall - l.line || !selectable(&items[i])) return;
+    g_line = i;
+    if (!click_l && !click_r) return;
+    if (items[i].kind == MENU_SAVE) { if (held_since == last_step) save_all(items, n); return; }
+    if (items[i].kind == MENU_SWITCH && click_l) { change(&items[i], !*(int *)items[i].value); return; } /* the left button switches over */
+    change(&items[i], click_l);
 }
 
 /* ---- drawing ---- */
@@ -159,24 +201,33 @@ static void text(const canvas *c, int x, int y, const char *t, unsigned r, unsig
 
 void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note)
 {
-    canvas c = { rgba, w, h, h >= 900 ? 2 : 1 };
-    int s = c.s, line = 10 * s, wide = 46 * 6 * s + 16 * s, x0 = 12 * s, y0 = 10 * s, i, y;
-    int tall = (n + 4) * line + 10 * s;
+    layout l = lay_out(h, n);
+    canvas c = { rgba, w, h, l.s };
+    int s = l.s, line = l.line, wide = l.wide, x0 = l.x0, y0 = l.y0, tall = l.tall, i, y;
     if (!g_open || !rgba) return;
-    if (tall > h - y0) tall = h - y0;
     fill(&c, x0, y0, x0 + wide, y0 + tall, 12, 16, 24, 255);
     text(&c, x0 + 8 * s, y0 + 6 * s, "MM2FIX GRAPHICS", 255, 210, 90);
-    y = y0 + 6 * s + line + 4 * s;
+    y = l.first;
     for (i = 0; i < n && y + line < y0 + tall - line; i++, y += line) {
         const menu_item *it = &items[i];
         char value[24] = "";
         if (it->kind == MENU_HEADING) { text(&c, x0 + 8 * s, y + s, it->label, 120, 170, 230); continue; }
         if (i == g_line) fill(&c, x0 + 4 * s, y - s, x0 + wide - 4 * s, y + 8 * s, 40, 92, 165, 255);
-        if (it->kind == MENU_SAVE) snprintf(value, sizeof(value), "%s", g_saved_at && GetTickCount() - g_saved_at < 2500 ? "SAVED" : "PRESS HOME");
+        if (it->kind == MENU_SAVE) snprintf(value, sizeof(value), "%s", g_saved_at && GetTickCount() - g_saved_at < 2500 ? "SAVED" : "ENTER OR CLICK");
         else if (it->kind == MENU_SWITCH) snprintf(value, sizeof(value), "%s", *(int *)it->value ? "ON" : "OFF");
         else snprintf(value, sizeof(value), "%d %s", (int)(*(float *)it->value * 100.0f + 0.5f), it->kind == MENU_CM ? "CM" : "%");
         text(&c, x0 + 16 * s, y, it->label, 235, 235, 235);
         text(&c, x0 + wide - 8 * s - (int)strlen(value) * 6 * s, y, value, 255, 255, 255);
     }
-    text(&c, x0 + 8 * s, y0 + tall - line - 2 * s, note ? note : "PGUP/PGDN: LINE   HOME/END: CHANGE   F9: CLOSE", 150, 160, 175);
+    text(&c, x0 + 8 * s, y0 + tall - line - 2 * s, note ? note : "ARROWS OR MOUSE (LEFT + / RIGHT -)   F9: CLOSE", 150, 160, 175);
+    if (g_mx >= 0 && g_my >= 0) { /* our own pointer: an arrow head with a dark edge */
+        for (i = 0; i < 9 * s; i++) {
+            int span = i < 6 * s ? i + 1 : 9 * s - i;
+            fill(&c, g_mx - 1, g_my + i - 1, g_mx + span + 1, g_my + i + 2, 0, 0, 0, 255);
+        }
+        for (i = 0; i < 9 * s; i++) {
+            int span = i < 6 * s ? i + 1 : 9 * s - i;
+            fill(&c, g_mx, g_my + i, g_mx + span, g_my + i + 1, 255, 255, 255, 255);
+        }
+    }
 }
