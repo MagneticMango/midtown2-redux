@@ -18,7 +18,7 @@ class Smoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        with TestIni("[display]\nEnabled=1\n[hud]\nEnabled=1\n"):
+        with TestIni("[display]\nEnabled=1\n[hud]\nEnabled=1\n[crashlog]\nSelfTest=1\n"):
             proc = start_game(NAME, RUN_SECONDS, display="xvfb")
             deadline = time.time() + RUN_SECONDS - 12
             while time.time() < deadline and "Just before GameLoop" not in fixlog(NAME):
@@ -66,8 +66,12 @@ class Smoke(unittest.TestCase):
         self.assertGreater(self.frames_mid, 0, "no frames counted (mm2fix.status)")
         self.assertGreater(self.frames_late, self.frames_mid, "frame counter stopped")
 
-    def test_no_exception(self):
-        self.assertNotIn("EXCEPTION #", self.log)
+    def test_exceptions_are_recorded_and_there_was_none(self):
+        """One exception is raised on purpose at start ([crashlog] SelfTest=1): its record shows
+        that the crash record works, which every "no EXCEPTION record" of the other tests rests on."""
+        self.assertIn("crashlog: self-test: the record above was raised on purpose", self.log)
+        self.assertRegex(self.log, r"EXCEPTION #1 code=c0000005[^\n]*\n[^\n]*read of address 00000024")
+        self.assertEqual(self.log.count("EXCEPTION #"), 1, "an exception besides the test's own")
 
     def test_screenshot_shows_something(self):
         shot = run_dir(NAME) / "menu.png"

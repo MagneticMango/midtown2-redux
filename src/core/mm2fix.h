@@ -28,7 +28,10 @@ void *patch_import(const char *dll, const char *func, void *replacement);
 void *hook_function(void *target, void *replacement, size_t stolen);
 /* Hook one slot of a COM vtable. Returns the function to call next, or NULL when this
  * replacement is already installed in that slot (keep the pointer you got the first time). */
-void *patch_vtable(void **vtable, int index, void *replacement);
+/* 1 = installed now, 0 = was installed already, below 0 = not installed (logged). The slot's previous content goes to
+ * *original (a `real_...` function pointer; NULL: not wanted) before the slot is changed. A NULL vtable is refused. */
+int hook_vtable(void **vtable, int index, void *replacement, void *original);
+void **com_vtable(void *object); /* a COM object's vtable, read with the guard; NULL when it cannot be read */
 
 /* Describe an address as "module+offset" for logs. */
 const char *describe_addr(const void *addr, char *buf, size_t len);

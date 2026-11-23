@@ -217,15 +217,11 @@ static HRESULT WINAPI my_CreateDevice(IDirectInputA *di, REFGUID guid, IDirectIn
 {
     HRESULT hr = real_CreateDevice(di, guid, out, outer);
     if (SUCCEEDED(hr) && out && *out) {
-        void **vt = (void **)(*out)->lpVtbl, *prev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, GetDeviceState) / sizeof(void *)), my_GetDeviceState);
-        if (prev) *(void **)&real_GetDeviceState = prev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, SetProperty) / sizeof(void *)), my_SetProperty);
-        if (prev) *(void **)&real_SetProperty = prev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirectInputDevice2AVtbl, Poll) / sizeof(void *)), my_Poll);
-        if (prev) *(void **)&real_Poll = prev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, Acquire) / sizeof(void *)), my_Acquire);
-        if (prev) *(void **)&real_Acquire = prev;
+        void **vt = (void **)(*out)->lpVtbl;
+        hook_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, GetDeviceState) / sizeof(void *)), my_GetDeviceState, &real_GetDeviceState);
+        hook_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, SetProperty) / sizeof(void *)), my_SetProperty, &real_SetProperty);
+        hook_vtable(vt, (int)(offsetof(IDirectInputDevice2AVtbl, Poll) / sizeof(void *)), my_Poll, &real_Poll);
+        hook_vtable(vt, (int)(offsetof(IDirectInputDeviceAVtbl, Acquire) / sizeof(void *)), my_Acquire, &real_Acquire);
     }
     return hr;
 }
@@ -234,9 +230,7 @@ static HRESULT WINAPI my_DirectInputCreateA(HINSTANCE inst, DWORD version, IDire
 {
     HRESULT hr = real_DirectInputCreateA(inst, version, out, outer);
     if (SUCCEEDED(hr) && out && *out) {
-        void *prev = patch_vtable((void **)(*out)->lpVtbl,
-                                  (int)(offsetof(IDirectInputAVtbl, CreateDevice) / sizeof(void *)), my_CreateDevice);
-        if (prev) *(void **)&real_CreateDevice = prev;
+        hook_vtable((void **)(*out)->lpVtbl, (int)(offsetof(IDirectInputAVtbl, CreateDevice) / sizeof(void *)), my_CreateDevice, &real_CreateDevice);
     }
     return hr;
 }

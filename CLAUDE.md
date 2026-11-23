@@ -290,7 +290,7 @@ Things that will trip you:
   `scripts/soak.py` uses it to steer, to unstick the car and to tell a hang from a crash.
   Do not judge liveness from screenshots.
 - Several modules may hook the same Direct3D vtable slot. Always go through
-  `patch_vtable`, which installs each hook once per slot; a hand-rolled patch will loop.
+  `hook_vtable`, which installs each hook once per slot; a hand-rolled patch will loop.
 
 ## Tests
 
@@ -338,7 +338,7 @@ rank above habit.
    that could not reach its state fails.
 3. **Guard first when touching the game.** Any read through a pointer of the game's goes
    through `mem_read` from the first line written, hooks are installed through
-   `patch_vtable` (which stores the original before the slot goes live), and every new
+   `hook_vtable` (which stores the original before the slot goes live), and every new
    patch site has its `expect...[]` bytes beside a `GAME_` address so the static level
    checks it.
 4. **Pictures: agree on the target before building.** For anything judged by eye, first

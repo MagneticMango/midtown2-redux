@@ -86,12 +86,10 @@ static void tick(void)
     IDirectDrawSurface7 *rend = *(IDirectDrawSurface7 **)GAME_LPDSREND_ADDR;
     char path[MAX_PATH];
     if (rend && rend != g_hooked) {
-        void **vt = (void **)rend->lpVtbl, *prev;
+        void **vt = com_vtable(rend);
         g_hooked = rend;
-        prev = patch_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, Blt) / sizeof(void *)), my_Blt);
-        if (prev) *(void **)&real_Blt = prev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, BltFast) / sizeof(void *)), my_BltFast);
-        if (prev) *(void **)&real_BltFast = prev;
+        hook_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, Blt) / sizeof(void *)), my_Blt, &real_Blt);
+        hook_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, BltFast) / sizeof(void *)), my_BltFast, &real_BltFast);
     }
     /* a new log window each time a file "mm2fix.hudlog" appears */
     snprintf(path, sizeof(path), "%smm2fix.hudlog", game_dir());

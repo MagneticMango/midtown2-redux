@@ -1,4 +1,5 @@
 #include "mm2fix.h"
+#include "vtable.h"
 #include "game.h"
 #include <stdio.h>
 #include <stdarg.h>
@@ -13,6 +14,7 @@ static BOOL active[NMODULES];
 static char g_dir[MAX_PATH];
 static HANDLE g_log = INVALID_HANDLE_VALUE;
 static CRITICAL_SECTION g_log_lock;
+static CRITICAL_SECTION g_vhook_lock; /* the record of vtable hooks, below */
 
 const char *game_dir(void) { return g_dir; }
 
@@ -63,6 +65,7 @@ void log_open(void)
 {
     char path[MAX_PATH];
     InitializeCriticalSection(&g_log_lock);
+    InitializeCriticalSection(&g_vhook_lock);
     snprintf(path, sizeof(path), "%smm2fix.log", g_dir);
     g_log = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 }
@@ -102,26 +105,31 @@ BOOL patch_bytes(void *addr, const void *bytes, size_t len)
     return TRUE;
 }
 
-/* Several modules may hook the same vtable slot, and the game recreates its Direct3D
- * device (same vtable) on every resolution change. Remember every hook installed so that
- * each replacement goes into a slot's chain exactly once. */
-static struct { void **slot; void *replacement; } g_vhooks[256];
-static int g_nvhooks;
+/* Vtable hooks: the record is in vtable.c. Modules install from two threads (the watcher's
+ * ticks and the game's own), so the record is locked here; and the original is stored
+ * before the slot is changed (see vtable.h): the game may be calling through the slot. */
+static int write_slot(void **slot, void *value) { return patch_bytes(slot, &value, sizeof(void *)); }
 
-void *patch_vtable(void **vtable, int index, void *replacement)
+int hook_vtable(void **vtable, int index, void *replacement, void *original)
 {
-    void **slot = &vtable[index];
-    void *prev;
-    int i;
-    for (i = 0; i < g_nvhooks; i++)
-        if (g_vhooks[i].slot == slot && g_vhooks[i].replacement == replacement) return NULL;
-    if (g_nvhooks == (int)(sizeof(g_vhooks) / sizeof(g_vhooks[0]))) return NULL;
-    prev = *slot;
-    patch_bytes(slot, &replacement, sizeof(void *));
-    g_vhooks[g_nvhooks].slot = slot;
-    g_vhooks[g_nvhooks].replacement = replacement;
-    g_nvhooks++;
-    return prev;
+    static LONG said_full, said_failed;
+    int r;
+    if (!vtable) return VHOOK_FAILED;
+    EnterCriticalSection(&g_vhook_lock);
+    r = vhook_install(&vtable[index], replacement, (void **)original, write_slot);
+    LeaveCriticalSection(&g_vhook_lock);
+    if (r == VHOOK_FULL && !InterlockedExchange(&said_full, 1)) log_printf("core: THE TABLE OF VTABLE HOOKS IS FULL (%d): a hook was not installed", VHOOK_MAX);
+    if (r == VHOOK_FAILED && !InterlockedExchange(&said_failed, 1)) log_printf("core: a vtable slot at %p could not be written: a hook was not installed", (void *)&vtable[index]);
+    return r;
+}
+
+/* The vtable of a COM object the game holds, read with the guard: NULL when the object is
+ * gone (asked from the watcher thread while the game takes its device or surface down). */
+void **com_vtable(void *object)
+{
+    void **vt = NULL;
+    if (!object || !mem_read(&vt, object, sizeof(vt))) return NULL;
+    return vt;
 }
 
 void *hook_function(void *target, void *replacement, size_t stolen)

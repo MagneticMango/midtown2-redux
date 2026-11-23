@@ -321,7 +321,6 @@ static void tick(void)
 {
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     void **vt;
-    void *prev;
     {
         char path[MAX_PATH];
         snprintf(path, sizeof(path), "%smm2fix.dump", game_dir());
@@ -329,10 +328,9 @@ static void tick(void)
     }
     if (!dev || dev == g_dev) return;
     g_dev = dev;
-    vt = (void **)dev->lpVtbl;
+    vt = com_vtable(dev);
 #define HOOK(method, mine, real) \
-    prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, method) / sizeof(void *)), mine); \
-    if (prev) *(void **)&real = prev;
+    hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, method) / sizeof(void *)), mine, &real);
     HOOK(BeginScene, my_BeginScene, real_BeginScene)
     HOOK(EndScene, my_EndScene, real_EndScene)
     HOOK(DrawPrimitive, my_DrawPrimitive, real_DrawPrimitive)

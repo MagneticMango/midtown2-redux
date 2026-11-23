@@ -19,7 +19,7 @@ done
 # the shaders that read the scene's depth once more, for a multisampled depth image
 glslangValidator -V --quiet -DMSAA --vn ao_ms_frag -o "$ROOT/build/gen/ao_ms_frag.h" vkr/shaders/ao.frag
 glslangValidator -V --quiet -DMSAA --vn refl_ms_frag -o "$ROOT/build/gen/refl_ms_frag.h" vkr/shaders/refl.frag
-$CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/main.c modules/*.c vkr/*.c mapgen/*.c -lgdi32 -Wl,--enable-stdcall-fixup
+$CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/*.c modules/*.c vkr/*.c mapgen/*.c -lgdi32 -Wl,--enable-stdcall-fixup
 $CC $CFLAGS -mwindows -o "$ROOT/build/mm2launch.exe" launcher/launcher.c
 $CC $CFLAGS -shared -o "$ROOT/build/dinput.dll" proxy/dinput.c proxy/dinput.def -Wl,--enable-stdcall-fixup
 ls -la "$ROOT/build"

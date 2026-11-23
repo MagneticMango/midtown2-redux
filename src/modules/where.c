@@ -66,9 +66,8 @@ static void tick(void)
     int down = (GetAsyncKeyState(VK_F11) & 0x8000) != 0, mark = down && !g_key_was_down;
     g_key_was_down = down;
     if (dev && dev != g_dev) {
-        void *prev = patch_vtable((void **)dev->lpVtbl, (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene);
+        hook_vtable(com_vtable(dev), (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene, &real_EndScene);
         g_dev = dev;
-        if (prev) *(void **)&real_EndScene = prev;
     }
     snprintf(path, sizeof(path), "%smm2fix.mark", game_dir());
     if (DeleteFileA(path)) mark = 1;

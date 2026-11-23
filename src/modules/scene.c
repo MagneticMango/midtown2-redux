@@ -348,9 +348,9 @@ static void meet_class(void **vt, int standing)
     g_classes[c].glow = vt[GAME_INSTANCE_VT_GLOW / 4];
     g_classes[c].vt = vt;
     g_nclasses++;
-    patch_vtable(vt, GAME_INSTANCE_VT_DRAW / 4, my_draw);
-    patch_vtable(vt, GAME_INSTANCE_VT_SHADOW / 4, my_shadow);
-    patch_vtable(vt, GAME_INSTANCE_VT_GLOW / 4, my_glow);
+    hook_vtable(vt, GAME_INSTANCE_VT_DRAW / 4, my_draw, NULL);
+    hook_vtable(vt, GAME_INSTANCE_VT_SHADOW / 4, my_shadow, NULL);
+    hook_vtable(vt, GAME_INSTANCE_VT_GLOW / 4, my_glow, NULL);
 }
 
 /* The weather's particles (rain), drawn at the end of DrawRooms through the second
@@ -398,7 +398,7 @@ static void __thiscall my_draw_rooms(BYTE *level, void *view, DWORD mask, int *r
             if ((DWORD)(ULONG_PTR)fn >= GAME_TEXT_START && (DWORD)(ULONG_PTR)fn < GAME_TEXT_END) {
                 g_weather_cull = fn;
                 g_weather_vt = weather_vt;
-                patch_vtable(g_weather_vt, 1, my_weather_cull);
+                hook_vtable(g_weather_vt, 1, my_weather_cull, NULL);
                 log_printf("scene: weather particles: class %p, draw function %p", (void *)g_weather_vt, fn);
             }
         }

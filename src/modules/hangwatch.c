@@ -17,20 +17,20 @@ static void dump_thread(DWORD tid)
     char buf[300];
     DWORD words[512];
     SIZE_T got = 0;
-    int i, n = 0;
+    int i, n = 0, have;
     if (!th) { log_printf("hangwatch: cannot open thread %lu", tid); return; }
     SuspendThread(th);
     c.ContextFlags = CONTEXT_FULL;
-    if (GetThreadContext(th, &c)) {
-        log_printf("hangwatch: thread %lu eip=%s", tid, describe_addr((void *)c.Eip, buf, sizeof(buf)));
-        log_printf("  eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx esp=%08lx ebp=%08lx",
-                   c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.Esp, c.Ebp);
-        /* Copy the stack while the thread is stopped; ReadProcessMemory fails cleanly on
-         * unreadable pages. */
-        ReadProcessMemory(GetCurrentProcess(), (void *)c.Esp, words, sizeof(words), &got);
-    }
+    /* While the thread is stopped: only copy. Nothing that takes a lock it may hold (the
+     * log's, the loader's): we would wait for it for ever and never let it run again. */
+    have = GetThreadContext(th, &c);
+    if (have) ReadProcessMemory(GetCurrentProcess(), (void *)c.Esp, words, sizeof(words), &got); /* (fails cleanly on unreadable pages) */
     ResumeThread(th);
     CloseHandle(th);
+    if (!have) { log_printf("hangwatch: thread %lu: its registers could not be read", tid); return; }
+    log_printf("hangwatch: thread %lu eip=%s", tid, describe_addr((void *)c.Eip, buf, sizeof(buf)));
+    log_printf("  eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx esp=%08lx ebp=%08lx",
+               c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.Esp, c.Ebp);
     for (i = 0; i < (int)(got / 4) && n < 40; i++) {
         MEMORY_BASIC_INFORMATION mbi;
         if (words[i] < 0x10000) continue;

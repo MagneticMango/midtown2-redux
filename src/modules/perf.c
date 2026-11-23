@@ -63,13 +63,10 @@ static void tick(void)
 {
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     if (dev && dev != g_dev) {
-        void **vt = (void **)dev->lpVtbl;
-        void *prev;
+        void **vt = com_vtable(dev);
         g_dev = dev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, BeginScene) / sizeof(void *)), my_BeginScene);
-        if (prev) *(void **)&real_BeginScene = prev;
-        prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene);
-        if (prev) *(void **)&real_EndScene = prev;
+        hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, BeginScene) / sizeof(void *)), my_BeginScene, &real_BeginScene);
+        hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene, &real_EndScene);
     }
     if (++g_ticks >= g_every_ticks) {
         LARGE_INTEGER now;

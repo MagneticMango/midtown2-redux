@@ -95,8 +95,7 @@ static HRESULT WINAPI my_DirectSoundCreate(const GUID *device, void **out, void 
     {
         HRESULT hr = real_DirectSoundCreate(NULL, out, outer);
         if (SUCCEEDED(hr) && g_wine && out && *out) {
-            void *prev = patch_vtable(*(void ***)*out, 3 /* IDirectSound::CreateSoundBuffer */, my_CreateSoundBuffer);
-            if (prev) *(void **)&real_CreateSoundBuffer = prev;
+            hook_vtable(*(void ***)*out, 3 /* IDirectSound::CreateSoundBuffer */, my_CreateSoundBuffer, &real_CreateSoundBuffer);
         }
         return hr;
     }

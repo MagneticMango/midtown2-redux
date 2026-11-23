@@ -282,12 +282,10 @@ static void hook_surface_vtable(IDirectDrawSurface7 *s)
 {
     static void **done;
     void **vt = (void **)s->lpVtbl;
-    void *prev;
     if (vt == done) return;
     done = vt;
 #define HOOK(method, mine, real) \
-    prev = patch_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, method) / sizeof(void *)), mine); \
-    if (prev) *(void **)&real = prev;
+    hook_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, method) / sizeof(void *)), mine, &real);
     HOOK(Lock, my_SurfLock, real_SurfLock)
     HOOK(Blt, my_SurfBlt, real_SurfBlt)
     HOOK(BltFast, my_SurfBltFast, real_SurfBltFast)
@@ -300,12 +298,10 @@ static void hook_vb_vtable(IDirect3DVertexBuffer7 *vb)
 {
     static void **done;
     void **vt = (void **)vb->lpVtbl;
-    void *prev;
     if (vt == done) return;
     done = vt;
 #define HOOK(method, mine, real) \
-    prev = patch_vtable(vt, (int)(offsetof(IDirect3DVertexBuffer7Vtbl, method) / sizeof(void *)), mine); \
-    if (prev) *(void **)&real = prev;
+    hook_vtable(vt, (int)(offsetof(IDirect3DVertexBuffer7Vtbl, method) / sizeof(void *)), mine, &real);
     HOOK(Lock, my_VbLock, real_VbLock)
     HOOK(ProcessVertices, my_VbProcess, real_VbProcess)
     HOOK(Release, my_VbRelease, real_VbRelease)
@@ -2119,12 +2115,10 @@ static void tick(void)
         if (rend) hook_surface_vtable(rend);
     }
     if (dev && dev != g_dev) {
-        void **vt = (void **)dev->lpVtbl;
-        void *prev;
+        void **vt = com_vtable(dev);
         g_dev = dev;
 #define HOOK(method, mine, real) \
-    prev = patch_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, method) / sizeof(void *)), mine); \
-    if (prev) *(void **)&real = prev;
+    hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, method) / sizeof(void *)), mine, &real);
         HOOK(BeginScene, my_BeginScene, real_BeginScene)
         HOOK(EndScene, my_EndScene, real_EndScene)
         HOOK(SetRenderState, my_SetRenderState, real_SetRenderState)

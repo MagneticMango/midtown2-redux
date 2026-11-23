@@ -3,16 +3,12 @@
  * A diagnostic, not a fix: it changes nothing about how the exception is handled. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include "crashlog_policy.h"
 
 static LONG g_count;
-
-static BOOL readable(const void *p, size_t len)
-{
-    MEMORY_BASIC_INFORMATION mbi;
-    if (!VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return FALSE;
-    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return FALSE;
-    return (const BYTE *)p + len <= (const BYTE *)mbi.BaseAddress + mbi.RegionSize;
-}
+static crash_policy g_policy;
+static CRITICAL_SECTION g_policy_lock;
+static volatile LONG g_self_test; /* the test's own exception is under way: carry on after it */
 
 static BOOL is_fatal_kind(DWORD code)
 {
@@ -32,11 +28,19 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep)
     EXCEPTION_RECORD *r = ep->ExceptionRecord;
     CONTEXT *c = ep->ContextRecord;
     char buf[300];
-    DWORD *sp, frame;
-    int i, n;
+    DWORD frame, pair[2], word;
+    long times;
+    int i, n, write;
 
     if (!is_fatal_kind(r->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH;
-    if (InterlockedIncrement(&g_count) > 40) return EXCEPTION_CONTINUE_SEARCH; /* keep the log bounded */
+    InterlockedIncrement(&g_count);
+    EnterCriticalSection(&g_policy_lock);
+    write = crash_policy_ask(&g_policy, (unsigned long)(ULONG_PTR)r->ExceptionAddress, &times);
+    LeaveCriticalSection(&g_policy_lock);
+    if (!write) { /* the same place again: every 100th time one line, so that the count is in the log */
+        if (times > 0 && times % 100 == 0) log_printf("EXCEPTION again at %s: %ld times so far (recorded in full the first %d)", describe_addr(r->ExceptionAddress, buf, sizeof(buf)), times, CRASH_PER_PLACE);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
 
     log_printf("EXCEPTION #%ld code=%08lx at %s thread=%lu", g_count, r->ExceptionCode,
                describe_addr(r->ExceptionAddress, buf, sizeof(buf)), GetCurrentThreadId());
@@ -50,27 +54,45 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep)
 
     /* Frame-pointer walk. The game is built with frame pointers in most functions. */
     frame = c->Ebp;
-    for (i = 0; i < 24 && readable((void *)frame, 8); i++) {
-        DWORD ret = ((DWORD *)frame)[1], next = ((DWORD *)frame)[0];
+    /* (read with the guard: at a fault the frame pointer may point anywhere) */
+    for (i = 0; i < 24 && mem_read(pair, (const void *)(ULONG_PTR)frame, 8); i++) {
+        DWORD ret = pair[1], next = pair[0];
         log_printf("  frame %2d: return %s", i, describe_addr((void *)ret, buf, sizeof(buf)));
         if (next <= frame) break;
         frame = next;
     }
     /* Stack scan: any word that points into the game's code. Catches frames the walk
      * misses; also lists stale values, so read it as hints. */
-    sp = (DWORD *)c->Esp;
-    for (i = 0, n = 0; i < 256 && n < 32 && readable(sp + i, 4); i++) {
-        if (sp[i] >= GAME_TEXT_START && sp[i] < GAME_TEXT_END) {
-            log_printf("  stack+%03x: %08lx", i * 4, sp[i]);
+    for (i = 0, n = 0; i < 256 && n < 32 && mem_read(&word, (const void *)(ULONG_PTR)(c->Esp + (DWORD)i * 4), 4); i++) {
+        if (word >= GAME_TEXT_START && word < GAME_TEXT_END) {
+            log_printf("  stack+%03x: %08lx", i * 4, word);
             n++;
         }
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* [crashlog] SelfTest=1 (the smoke test): one exception raised on purpose at start, to show
+ * that a record is written at all. Every test that says "no EXCEPTION record" rests on that. */
+static LONG WINAPI after_self_test(EXCEPTION_POINTERS *ep)
+{
+    (void)ep;
+    return g_self_test ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
+}
+
 static void init(void)
 {
+    InitializeCriticalSection(&g_policy_lock);
     AddVectoredExceptionHandler(1, on_exception);
+    if (cfg_int("crashlog", "SelfTest", 0)) {
+        ULONG_PTR args[2] = { 0, 0x24 }; /* "read of address 0x24" */
+        void *h = AddVectoredExceptionHandler(0, after_self_test); /* called last: lets the program go on */
+        g_self_test = 1;
+        RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 2, args);
+        g_self_test = 0;
+        RemoveVectoredExceptionHandler(h);
+        log_printf("crashlog: self-test: the record above was raised on purpose (%ld exception so far)", g_count);
+    }
 }
 
 const mm2_module mod_crashlog = { "crashlog", 1, init, NULL };
