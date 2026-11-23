@@ -59,10 +59,16 @@ def game_defines():
     return {m[1]: int(m[2], 0) for m in re.finditer(r"^#define\s+(GAME_\w+)\s+(0x[0-9A-Fa-f]+|\d+)\b", text, re.M)}
 
 
+def module_sources():
+    """Every source file of the modules: the .c files and the parts (.inc) some include."""
+    d = ROOT / "src/modules"
+    return sorted(list(d.glob("*.c")) + list(d.glob("*.inc")))
+
+
 def modules_in_source():
     """{module name: (file, on by default)} from the mod_ definitions in src/modules."""
     out = {}
-    for f in sorted((ROOT / "src/modules").glob("*.c")):
+    for f in module_sources():
         for m in re.finditer(r"const mm2_module (mod_\w+)\s*=\s*\{\s*\"(\w+)\",\s*(\d)", f.read_text()):
             out[m[2]] = (f.name, m[1], int(m[3]))
     return out

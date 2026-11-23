@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from common import ROOT, Exe, GAME_EXE, SUPPORTED_EXE_SHA256, game_defines, modules_in_source, need_game, sha256
+from common import ROOT, Exe, GAME_EXE, SUPPORTED_EXE_SHA256, game_defines, module_sources, modules_in_source, need_game, sha256
 
 
 def git_files():
@@ -57,7 +57,7 @@ class PatchSites(unittest.TestCase):
     def sites(self):
         defines = game_defines()
         found = []
-        for f in sorted((ROOT / "src/modules").glob("*.c")):
+        for f in module_sources():
             lines = f.read_text().splitlines()
             for i, line in enumerate(lines):
                 m = re.search(r"expect\w*\[[^\]]*\]\s*=\s*\{([^}]*)\}", line)
@@ -75,7 +75,7 @@ class PatchSites(unittest.TestCase):
     def unchecked(self):
         """How many lines declare an array of expected bytes, however it is named or laid out."""
         n = 0
-        for f in sorted((ROOT / "src/modules").glob("*.c")):
+        for f in module_sources():
             n += sum(1 for line in f.read_text().splitlines() if re.search(r"\bBYTE\s+\w*expect\w*\s*\[[^=]*=\s*\{", line))
         return n
 
@@ -244,7 +244,9 @@ class Shaders(unittest.TestCase):
     def test_nothing_hidden_in_the_world_matrix(self):
         """The seam (vkr.h) has a field for what it carries: the module does not write values
         of its own into a draw's world matrix (it did for the plants' foot and height)."""
-        self.assertNotRegex((ROOT / "src/modules/vkr.c").read_text(), r"->world\[\d+\]\s*=[^=]")
+        for f in module_sources():
+            if f.name.startswith("vkr"):
+                self.assertNotRegex(f.read_text(), r"->world\[\d+\]\s*=[^=]", f.name)
 
     def test_screen_differences_only_at_the_top_of_main(self):
         """dFdx, dFdy and fwidth of a value worked out inside a branch are undefined (research 61):

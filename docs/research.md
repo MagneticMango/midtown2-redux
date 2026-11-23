@@ -1884,6 +1884,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       renderer only sometimes tried to start, so the test passed or failed by timing),
       `ValidationOriginalLook` (the shipped settings under the validation layer:
       clean). Smoke class `SavedSettings` (a saved `mm2fix-graphics.ini` wins).
+    - **`vkr.c` split by job**: 2,262 lines became `vkr.c` (702) and seven parts it
+      includes (`vkr_cache.inc` 190, `vkr_maps.inc` 349, `vkr_state.inc` 76,
+      `vkr_walls.inc` 116, `vkr_capture.inc` 382, `vkr_window.inc` 138,
+      `vkr_lights.inc` 328). Parts of one translation unit, not files built on their
+      own: they share some hundred variables, and the capture of a draw call stays in
+      one piece for the compiler. The DLL without its debug information is the same
+      byte for byte before and after. Still over the 800 lines: `src/vkr/vkr_vk.c`
+      (1,870), not split.
     - **Reported by the owner, open: nothing but the key colour on the Nvidia machine**
       (kit 56cb399, shipped settings, 2560x1440, RTX 4090 laptop card, present mode
       immediate; F10 brings the game's own picture; with a race resolution of

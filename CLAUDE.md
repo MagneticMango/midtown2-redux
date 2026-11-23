@@ -60,7 +60,7 @@ Read both before starting work.
 | `work/ref/` | Clones of reference projects (mm2hook) |
 | `work/extract/` | Other unpacked downloads, for comparison |
 | `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
-| `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini` |
+| `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini`. Module vkr is `vkr.c` (shared state, frame, menu table, start) plus parts it includes, one job each (`vkr_cache.inc`, `vkr_maps.inc`, `vkr_state.inc`, `vkr_walls.inc`, `vkr_capture.inc`, `vkr_window.inc`, `vkr_lights.inc`), and files built on their own (`vkr_menu.c`, `vkr_keys.c`, `vkr_ground.c`) |
 | `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend, `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*`, `ao.frag`, `refl.frag` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
 | `src/mapgen/` | The surface-detail map generator the DLL carries: plain C, reads the texture archive, also built for the host by the static tests |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
@@ -402,7 +402,8 @@ rank above habit.
 10. **Say what a step displaces.** When the owner sets a priority, say in one line what
     waits because of it, and keep the README's "Next" list true.
 11. **Files stay small enough to read.** A module file over about 800 lines is split by
-    job (as `vkr_menu.c`, `vkr_ground.c`); the seam `src/vkr/vkr.h` gets a field for what
+    job (as `vkr_menu.c`, `vkr_ground.c`, or as parts included by the module's main file
+    where they share its state: the `vkr_*.inc` files; the tests read both kinds); the seam `src/vkr/vkr.h` gets a field for what
     it carries, never a value hidden in another field.
 12. **Nothing personal in the repository**: no description of the owner's machines beyond
     what a finding needs (graphics card vendor, operating system), no network or remote

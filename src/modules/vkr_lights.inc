@@ -1,0 +1,328 @@
+/* Part of module vkr (included by vkr.c, which holds what all parts share): night lights: street lamps, signals, headlights. */
+
+/* ---- night lights: the street lamps ----
+ * The game draws a glow at every lit lamp in view and lights nothing with it. The glows
+ * tell where the lamps are. The game leaves out those behind the camera (seen: none of 43
+ * to 45 lamp glows per frame lay behind it), and a lamp behind the car still lights the
+ * road in front of it, so each lamp is kept once seen, until another city is loaded.
+ * After the picture has stopped for a while (a race being loaded: it may be day next
+ * time; a pause) they stay dark until the game draws a lamp's glow again.
+ * A signal's amber uses the lamps' texture: an object that also shows red or green is a
+ * signal, and its entries are left out. */
+#define LAMP_SLOTS 8192
+#define SIGNAL_SLOTS 1024
+static struct { float pos[3]; uint32_t object; int used, white, round; } g_lamps[LAMP_SLOTS];
+static uint32_t g_nround;
+static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
+static uint32_t g_signals[SIGNAL_SLOTS];
+static vkr_local_light g_local[VKR_MAX_LOCAL_LIGHTS];
+static uint32_t g_nlocal, g_nheads, st_head_cars, st_head_nobody, st_head_single, st_head_unseen;
+/* The game lights its street lamps at night only; at dusk the cars drive with headlights
+ * under unlit lamps (measured: evening, any weather: 6 to 12 beams, 0 lamps). The scene is
+ * much brighter then, and beams of full strength washed walls out to white. */
+static int g_lamps_lit; /* several lamp glows drawn in one frame since the picture last stopped */
+static float g_dusk_beams = 0.35f; /* [vkr] DuskHeadlights: the beams' strength while the lamps are not lit */
+static int g_night; /* a lamp's or a headlight's glow has been drawn since the picture last stopped: it is night */
+static uint32_t st_night_asked;
+static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
+static int g_small_lights = 1; /* [vkr] SmallLights: signals and tail lights */
+static float g_rain_rings = 0.25f; /* [vkr] RainRings: percent */
+#define MAX_HEAD_CARS 96
+#define MAX_HEADLIGHTS 16
+#define HEADLIGHT_REACH 160.0f /* cars farther from the camera than this get no beam */
+static unsigned int g_lamp_city;
+static LONGLONG g_lamp_seen_us;
+
+static int is_signal(uint32_t object)
+{
+    uint32_t h = (object * 2654435761u) >> 22, n;
+    for (n = 0; n < SIGNAL_SLOTS && g_signals[(h + n) & (SIGNAL_SLOTS - 1)]; n++)
+        if (g_signals[(h + n) & (SIGNAL_SLOTS - 1)] == object) return 1;
+    return 0;
+}
+
+static void note_signal(uint32_t object)
+{
+    uint32_t h = (object * 2654435761u) >> 22, n;
+    if (!object) return;
+    for (n = 0; n < SIGNAL_SLOTS - 1; n++) {
+        uint32_t *e = &g_signals[(h + n) & (SIGNAL_SLOTS - 1)];
+        if (*e == object) return;
+        if (!*e) { *e = object; return; }
+    }
+}
+
+static void note_lamp(const float *pos, uint32_t object, int white)
+{
+    /* the same lamp is found again by its place (half a metre); a new one is added */
+    uint32_t i;
+    for (i = 0; i < g_nlamps; i++)
+        if (fabsf(g_lamps[i].pos[0] - pos[0]) < 0.5f && fabsf(g_lamps[i].pos[2] - pos[2]) < 0.5f && fabsf(g_lamps[i].pos[1] - pos[1]) < 0.5f) return;
+    if (g_nlamps >= LAMP_SLOTS) {
+        static int said;
+        if (!said) { said = 1; log_printf("vkr: night lights: the list of lamps is full (%d): lamps met from now on stay dark", LAMP_SLOTS); }
+        return;
+    }
+    memcpy(g_lamps[g_nlamps].pos, pos, 12); g_lamps[g_nlamps].object = object; g_lamps[g_nlamps].used = 1; g_lamps[g_nlamps].white = white;
+    {   /* A lantern or a head on an arm? The lamp's post is drawn under the same object
+         * number: a glow straight above where the post stands is a lantern and shines all
+         * round (Chinatown: 4.3 m up); one out to the side hangs from an arm and shines down. */
+        uint32_t j;
+        g_lamps[g_nlamps].round = 0;
+        for (j = 0; j < f_ndraws && object; j++) {
+            const vkr_draw *d = &f_draws[j];
+            float dx, dz;
+            if (d->object != object || d->kind == VKR_KIND_GLOW) continue;
+            dx = pos[0] - d->world[12]; dz = pos[2] - d->world[14];
+            if (dx * dx + dz * dz < 0.6f * 0.6f && pos[1] - d->world[13] > 1.0f && pos[1] - d->world[13] < 6.0f) { g_lamps[g_nlamps].round = 1; g_nround++; }
+            break;
+        }
+    }
+    g_lamp_list[g_nlamps] = g_nlamps; g_nlamps++;
+    return;
+}
+
+/* The middle of one square (six indices from `first`) of a draw, in the world. */
+static void square_middle(const vkr_draw *d, uint32_t first, uint32_t count, float *c)
+{
+    const float *m = d->world;
+    uint32_t j;
+    c[0] = c[1] = c[2] = 0.0f;
+    for (j = 0; j < count; j++) {
+        const vkr_vertex *v = &f_verts[f_idx[d->first_index + first + j]];
+        c[0] += v->pos[0] * m[0] + v->pos[1] * m[4] + v->pos[2] * m[8] + m[12];
+        c[1] += v->pos[0] * m[1] + v->pos[1] * m[5] + v->pos[2] * m[9] + m[13];
+        c[2] += v->pos[0] * m[2] + v->pos[1] * m[6] + v->pos[2] * m[10] + m[14];
+    }
+    c[0] /= (float)count; c[1] /= (float)count; c[2] /= (float)count;
+}
+
+/* Something of a vehicle is drawn under this object number in the frame. */
+static int is_vehicle(uint32_t object)
+{
+    uint32_t i;
+    for (i = 0; i < f_ndraws; i++) if (f_draws[i].object == object && f_draws[i].kind == VKR_KIND_VEHICLE) return 1;
+    return 0;
+}
+
+#define MAX_SMALL_LIGHTS 12
+#define SMALL_LIGHT_REACH 90.0f
+static struct { float d, pos[3], color[3]; } g_small[MAX_SMALL_LIGHTS + 1];
+static uint32_t g_nsmall, st_small;
+static void note_small(const float *pos, const float *cam, float r, float g, float b)
+{
+    float dist = sqrtf((pos[0] - cam[0]) * (pos[0] - cam[0]) + (pos[1] - cam[1]) * (pos[1] - cam[1]) + (pos[2] - cam[2]) * (pos[2] - cam[2]));
+    uint32_t j;
+    if (dist > SMALL_LIGHT_REACH || (g_nsmall == MAX_SMALL_LIGHTS && dist >= g_small[g_nsmall - 1].d)) return;
+    j = g_nsmall < MAX_SMALL_LIGHTS ? g_nsmall++ : g_nsmall - 1;
+    for (; j > 0 && g_small[j - 1].d > dist; j--) g_small[j] = g_small[j - 1];
+    g_small[j].d = dist; memcpy(g_small[j].pos, pos, 12); g_small[j].color[0] = r; g_small[j].color[1] = g; g_small[j].color[2] = b;
+}
+
+static void collect_lights(void)
+{
+    uint32_t i, k, main_pass = 0, ncand = 0, single_lamps = 0;
+    float cam[3], cut = 1e30f;
+    struct { float d; uint32_t at; } near_[VKR_MAX_LOCAL_LIGHTS + 1];
+    LONGLONG now = now_us();
+    unsigned int city = scene_level_stamp();
+    g_nlocal = 0;
+    if (city != g_lamp_city) {
+        if (g_nlamps) log_printf("vkr: night lights: %lu lamps forgotten (another city)", (unsigned long)g_nlamps);
+        memset(g_lamps, 0, sizeof(g_lamps)); memset(g_signals, 0, sizeof(g_signals)); g_nlamps = 0; g_nround = 0;
+        g_night = g_lamps_lit = 0; scene_forget_cars();
+        g_lamp_city = city;
+    } else if (now - g_lamp_seen_us > 1500000 && g_night) {
+        g_night = g_lamps_lit = 0; /* it may be day now: dark until a lamp's or a headlight's glow is drawn again */
+        st_night_asked++;
+    }
+    g_lamp_seen_us = now;
+    if (!g_modern || g_plain || !g_lights) return;
+    for (i = 0; i < f_nglows; i++) /* the signals first, so that one showing amber and red in the same frame is known */
+        if ((f_glows[i].cls == GLOW_SIGNAL || f_glows[i].cls == GLOW_SIG_RED || f_glows[i].cls == GLOW_SIG_GRN) && f_glows[i].draw < f_ndraws && f_draws[f_glows[i].draw].kind == VKR_KIND_GLOW)
+            note_signal(f_draws[f_glows[i].draw].object);
+    for (i = 0; i < f_nglows; i++) {
+        const vkr_draw *d;
+        int white = f_glows[i].cls == GLOW_LAMP_WHITE;
+        if (f_glows[i].draw >= f_ndraws) continue;
+        d = &f_draws[f_glows[i].draw];
+        if (d->kind != VKR_KIND_GLOW) continue;
+        if ((f_glows[i].cls != GLOW_LAMP && !white) || is_signal(d->object)) continue;
+        if (white && (!d->object || is_vehicle(d->object))) continue; /* (the white glow is also a car's: only what stands still is a lamp) */
+        for (k = 0; k + 6 <= d->index_count; k += 6) { /* one square per lamp; a draw may hold several */
+            float c[3];
+            square_middle(d, k, 6, c);
+            note_lamp(c, d->object, white);
+            if (d->index_count == 6) single_lamps++;
+        }
+    }
+    /* Night is told by the glows the game draws only then: headlights (below), or several
+     * lamps in one frame (a signal's amber, drawn by day as well, comes two to a draw). */
+    if (single_lamps >= 4) g_night = g_lamps_lit = 1;
+    {   /* the road view, as the renderer picks it: the one with the most draws that does not look straight down (the map does) */
+        uint32_t per[VKR_MAX_PASSES], most = 0;
+        memset(per, 0, sizeof(per));
+        for (i = 0; i < f_ndraws; i++) if (f_draws[i].pass < VKR_MAX_PASSES) per[f_draws[i].pass]++;
+        for (i = 0; i < f_npasses; i++) if (per[i] > most && fabsf(f_passes[i].view[6]) < 0.95f) { most = per[i]; main_pass = i; }
+    }
+    {
+        const float *m = f_passes[main_pass < f_npasses ? main_pass : 0].view;
+        for (k = 0; k < 3; k++) cam[k] = -(m[12] * m[k * 4] + m[13] * m[k * 4 + 1] + m[14] * m[k * 4 + 2]);
+    }
+    /* Headlights: the game draws a glow at each of a car's two lamps (a square that shrinks
+     * to nothing seen from behind, but is drawn). One beam per car, from between them,
+     * along the line from the middle of the car's body (drawn under the same object
+     * number) to the lamps. The nearest cars only. */
+    g_nheads = 0;
+    if (g_headlights) {
+        struct { uint32_t object; float lamp[2][3]; int n; float body[3]; int nbody; } cars[MAX_HEAD_CARS];
+        struct { float d; float pos[3], dir[3]; } best[MAX_HEADLIGHTS];
+        uint32_t ncars = 0, nbest = 0, c;
+        for (i = 0; i < f_nglows; i++) {
+            const vkr_draw *d;
+            const float *m;
+            float p[3] = { 0, 0, 0 };
+            uint32_t j;
+            if (f_glows[i].cls != GLOW_HEAD || f_glows[i].draw >= f_ndraws) continue;
+            d = &f_draws[f_glows[i].draw];
+            if (d->kind != VKR_KIND_GLOW || !d->object || d->index_count < 6) continue;
+            m = d->world;
+            for (j = 0; j < 6; j++) {
+                const vkr_vertex *v = &f_verts[f_idx[d->first_index + j]];
+                p[0] += v->pos[0] * m[0] + v->pos[1] * m[4] + v->pos[2] * m[8] + m[12];
+                p[1] += v->pos[0] * m[1] + v->pos[1] * m[5] + v->pos[2] * m[9] + m[13];
+                p[2] += v->pos[0] * m[2] + v->pos[1] * m[6] + v->pos[2] * m[10] + m[14];
+            }
+            for (c = 0; c < ncars && cars[c].object != d->object; c++) ;
+            if (c == ncars) { if (ncars == MAX_HEAD_CARS) continue; memset(&cars[c], 0, sizeof(cars[c])); cars[c].object = d->object; ncars++; }
+            if (cars[c].n < 2) { cars[c].lamp[cars[c].n][0] = p[0] / 6.0f; cars[c].lamp[cars[c].n][1] = p[1] / 6.0f; cars[c].lamp[cars[c].n][2] = p[2] / 6.0f; }
+            cars[c].n++;
+        }
+        /* where each of those cars is: the mean of where its parts are drawn (body, wheels) */
+        for (i = 0; i < f_ndraws && ncars; i++) {
+            const vkr_draw *d = &f_draws[i];
+            if (d->kind != VKR_KIND_VEHICLE || !d->object) continue;
+            for (c = 0; c < ncars && cars[c].object != d->object; c++) ;
+            if (c == ncars) continue;
+            cars[c].body[0] += d->world[12]; cars[c].body[1] += d->world[13]; cars[c].body[2] += d->world[14]; cars[c].nbody++;
+        }
+        st_head_cars = ncars; st_head_nobody = st_head_single = 0;
+        for (c = 0; c < ncars; c++) {
+            float mid[3], ax, az, fx, fz, len, dist;
+            uint32_t j;
+            if (!cars[c].nbody) { st_head_nobody++; continue; }
+            if (cars[c].n < 2) { st_head_single++; continue; }
+            /* the beam runs across the line between the two lamps, away from the car's middle */
+            for (k = 0; k < 3; k++) mid[k] = (cars[c].lamp[0][k] + cars[c].lamp[1][k]) * 0.5f;
+            ax = cars[c].lamp[1][0] - cars[c].lamp[0][0]; az = cars[c].lamp[1][2] - cars[c].lamp[0][2];
+            len = sqrtf(ax * ax + az * az);
+            if (len < 0.2f || len > 4.0f) { st_head_single++; continue; }
+            fx = -az / len; fz = ax / len;
+            if (fx * (mid[0] - cars[c].body[0] / (float)cars[c].nbody) + fz * (mid[2] - cars[c].body[2] / (float)cars[c].nbody) < 0.0f) { fx = -fx; fz = -fz; }
+            dist = sqrtf((mid[0] - cam[0]) * (mid[0] - cam[0]) + (mid[1] - cam[1]) * (mid[1] - cam[1]) + (mid[2] - cam[2]) * (mid[2] - cam[2]));
+            if (dist > HEADLIGHT_REACH || (nbest == MAX_HEADLIGHTS && dist >= best[nbest - 1].d)) continue;
+            j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
+            for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
+            best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz;
+        }
+        /* Cars of the player's class that are not drawn now (the player's own, seen from its
+         * bumper; one behind the camera): their beams from where the game has them, while
+         * it is night (headlight glows have been seen since the race was loaded). */
+        if (ncars) g_night = 1;
+        st_head_unseen = 0;
+        if (g_night) {
+            float pl[8][12];
+            int np = scene_car_placements(pl, 8), q;
+            for (q = 0; q < np; q++) {
+                float fx = -pl[q][6], fz = -pl[q][8], len = sqrtf(fx * fx + fz * fz), mid[3], dist;
+                uint32_t j;
+                int have = 0;
+                if (len < 0.3f) continue; /* standing on its nose */
+                fx /= len; fz /= len;
+                mid[0] = pl[q][9] + fx * 1.8f; mid[1] = pl[q][10] + 0.6f; mid[2] = pl[q][11] + fz * 1.8f;
+                for (j = 0; j < nbest; j++)
+                    if (fabsf(best[j].pos[0] - mid[0]) < 3.5f && fabsf(best[j].pos[1] - mid[1]) < 3.5f && fabsf(best[j].pos[2] - mid[2]) < 3.5f) have = 1;
+                if (have) continue; /* drawn: its beam is there already */
+                dist = sqrtf((mid[0] - cam[0]) * (mid[0] - cam[0]) + (mid[1] - cam[1]) * (mid[1] - cam[1]) + (mid[2] - cam[2]) * (mid[2] - cam[2]));
+                if (dist > HEADLIGHT_REACH || (nbest == MAX_HEADLIGHTS && dist >= best[nbest - 1].d)) continue;
+                j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
+                for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
+                best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz;
+                st_head_unseen++;
+            }
+        }
+        for (i = 0; i < nbest; i++) {
+            vkr_local_light *l = &g_local[g_nlocal++];
+            float fade = (HEADLIGHT_REACH - best[i].d) / (0.25f * HEADLIGHT_REACH), n = sqrtf(1.0f + 0.10f * 0.10f);
+            if (fade > 1.0f) fade = 1.0f;
+            l->dir[0] = best[i].dir[0] / n; l->dir[1] = best[i].dir[1] / n; l->dir[2] = best[i].dir[2] / n; l->cone = 0.72f;
+            l->pos[0] = best[i].pos[0] + l->dir[0] * 0.3f; l->pos[1] = best[i].pos[1]; l->pos[2] = best[i].pos[2] + l->dir[2] * 0.3f;
+            l->range = 80.0f; l->size = 20.0f; l->soft = 1.0f;
+            fade *= g_head_strength * (g_lamps_lit ? 1.0f : g_dusk_beams);
+            l->color[0] = 16.0f * fade; l->color[1] = 15.2f * fade; l->color[2] = 13.4f * fade; /* brightness set by eye (research 50) */
+        }
+        g_nheads = nbest;
+    }
+    /* Small coloured lights: each lit head of a signal (red, green, its amber), and each
+     * car's tail lights (one light for the pair). The nearest dozen. */
+    g_nsmall = 0;
+    if (g_small_lights && g_night) {
+        for (i = 0; i < f_nglows; i++) {
+            const vkr_draw *d;
+            float c[3];
+            int cls = f_glows[i].cls;
+            if (f_glows[i].draw >= f_ndraws) continue;
+            d = &f_draws[f_glows[i].draw];
+            if (d->kind != VKR_KIND_GLOW || d->index_count < 6) continue;
+            if (cls == GLOW_TAIL) { square_middle(d, 0, d->index_count - d->index_count % 6, c); note_small(c, cam, 5.0f, 0.35f, 0.2f); continue; }
+            if (cls != GLOW_SIG_RED && cls != GLOW_SIG_GRN && !(cls == GLOW_LAMP && is_signal(d->object))) continue;
+            for (k = 0; k + 6 <= d->index_count; k += 6) {
+                square_middle(d, k, 6, c);
+                if (cls == GLOW_SIG_RED) note_small(c, cam, 7.0f, 0.5f, 0.3f);
+                else if (cls == GLOW_SIG_GRN) note_small(c, cam, 0.5f, 6.0f, 2.2f);
+                else note_small(c, cam, 6.5f, 3.8f, 0.5f);
+            }
+        }
+        for (i = 0; i < g_nsmall && g_nlocal < VKR_MAX_LOCAL_LIGHTS; i++) {
+            vkr_local_light *l = &g_local[g_nlocal++];
+            float fade = (SMALL_LIGHT_REACH - g_small[i].d) / (0.25f * SMALL_LIGHT_REACH) * (g_lamps_lit ? 1.0f : g_dusk_beams);
+            if (fade > 1.0f) fade = 1.0f;
+            memcpy(l->pos, g_small[i].pos, 12);
+            l->range = 14.0f; l->size = 3.5f; l->soft = 0.5f;
+            l->color[0] = g_small[i].color[0] * fade; l->color[1] = g_small[i].color[1] * fade; l->color[2] = g_small[i].color[2] * fade;
+            l->dir[0] = 0.0f; l->dir[1] = -1.0f; l->dir[2] = 0.0f; l->cone = -1.0f; /* all round */
+        }
+    }
+    st_small = g_nsmall;
+    /* The lamps: the nearest ones; those about to drop out of the list fade first, so that none goes out at once. */
+    {
+        uint32_t room = VKR_MAX_LOCAL_LIGHTS - g_nlocal;
+        for (i = 0; i < g_nlamps; i++) {
+            uint32_t at = g_lamp_list[i], j;
+            float dx = g_lamps[at].pos[0] - cam[0], dy = g_lamps[at].pos[1] - cam[1], dz = g_lamps[at].pos[2] - cam[2], dist = sqrtf(dx * dx + dy * dy + dz * dz);
+            if (is_signal(g_lamps[at].object)) continue;
+            if (ncand == room + 1 && dist >= near_[ncand - 1].d) continue;
+            j = ncand < room + 1 ? ncand++ : ncand - 1;
+            for (; j > 0 && near_[j - 1].d > dist; j--) near_[j] = near_[j - 1];
+            near_[j].d = dist; near_[j].at = at;
+        }
+        if (ncand == room + 1) { cut = near_[room].d; ncand = room; }
+        if (!g_lamps_lit) ncand = 0;
+    }
+    for (i = 0; i < ncand; i++) {
+        vkr_local_light *l = &g_local[g_nlocal++];
+        float fade = cut < 1e29f ? (cut - near_[i].d) / (0.2f * cut) : 1.0f;
+        if (fade > 1.0f) fade = 1.0f;
+        if (fade < 0.0f) fade = 0.0f;
+        memcpy(l->pos, g_lamps[near_[i].at].pos, 12);
+        l->pos[1] -= 0.4f; /* just under the lamp's head */
+        l->range = 45.0f; l->size = 10.0f; l->soft = 0.0f;
+        if (g_lamps[near_[i].at].white) { l->color[0] = 13.0f * fade; l->color[1] = 12.3f * fade; l->color[2] = 10.6f * fade; } /* a white lamp */
+        else { l->color[0] = 17.0f * fade; l->color[1] = 12.0f * fade; l->color[2] = 6.2f * fade; } /* sodium light, as the game's glow shows it; brightness set by eye (research 50) */
+        l->dir[0] = 0.0f; l->dir[1] = -1.0f; l->dir[2] = 0.0f; l->cone = -0.05f; /* downwards and to the sides, nothing upwards */
+        if (g_lamps[near_[i].at].round) { /* a lantern: all round, from its middle, a smaller light */
+            l->cone = -1.0f; l->pos[1] += 0.4f; l->range = 30.0f; l->size = 7.0f;
+            l->color[0] *= 0.8f; l->color[1] *= 0.8f; l->color[2] *= 0.8f;
+        }
+    }
+}
