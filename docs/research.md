@@ -1713,8 +1713,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       works at the set size: everything is drawn into a target of that size and
       stretched over the window's image at the end of the frame (`vkr_frame.render_w`,
       `render_h`; log line "the picture is worked out at"). Seen in both looks.
-      Frame time at the lower size not compared. Not run on the owner's Nvidia
-      machine.
+      Frame time at the lower size not compared. The owner confirmed it working on
+      their Nvidia machine at 1920x1080 with kit 13ed227.
     - The owner confirmed on that machine that the black lines of finding 61 are gone
       with kit 5a60d45.
 
