@@ -509,7 +509,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
-            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? VKR_MAT_PLANT : VKR_MAT_NONE;
+            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? (!_strnicmp(name, "palm", 4) ? VKR_MAT_PALM : VKR_MAT_PLANT) : VKR_MAT_NONE;
             if (g_detail && (!e->maps_state || e->name != id || g_test_rename == 0) && e->maps_state != 2 && e->maps_state != 3) {
                 char path[MAX_PATH];
                 int from_file = maps_path(path, sizeof(path), name);
@@ -1026,7 +1026,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     {
         tex_entry *te = s_tex0 && dr->texture ? tex_find(s_tex0, 0) : NULL;
         dr->material = te && te->material ? te->material : scene_detailed_car() ? VKR_MAT_LACQUER : VKR_MAT_NONE;
-        if (dr->material == VKR_MAT_PLANT) dr->flags |= VKR_PLANT;
+        if (dr->material == VKR_MAT_PLANT || dr->material == VKR_MAT_PALM) dr->flags |= VKR_PLANT;
         if (dr->kind == VKR_KIND_GLOW && te && te->glow && f_nglows < MAX_FRAME_GLOWS) { f_glows[f_nglows].draw = (uint32_t)(dr - f_draws); f_glows[f_nglows].cls = te->glow; f_nglows++; }
         if (dr->kind == VKR_KIND_GLOW && te && te->named && !te->glow && !te->glow_told && g_lights) {
             /* a glow whose texture is not one of the lights we know: named once, so that it can be added */

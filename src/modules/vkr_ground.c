@@ -32,9 +32,10 @@ static float smooth(float a, float b, float x)
 }
 
 /* Joints: only the picture's clear, straight ones that run right across it. A row (rows
- * = 1) or column counts when at least four fifths of its texels are darker than the texels
- * two to either side and it is clearly darker on average; of neighbouring ones the
- * darkest. mark[y * w + x] = 1 along it. Returns the number of lines.
+ * = 1) or column counts when most of its texels are darker than the texels two to either
+ * side; of neighbouring ones the darkest. mark[y * w + x] along it = how deep the groove
+ * is to be, 1..255: the darker the joint in the picture, the deeper (the owner: the clear
+ * joints pronounced, the others faint). Returns the number of lines.
  * (Two finer ways were tried and seen: every faintly darker row, which put joints where
  * the picture has only half of one, and texel by texel, which gave broken pieces of
  * line. The owner disliked both. The picture's fainter joints stay as they are painted.) */
@@ -52,13 +53,17 @@ static int find_joints(const float *l, int w, int h, int rows, unsigned char *ma
             if (here < side - 0.02f) darker++;
             sum += side - here;
         }
-        if (darker * 5 >= len * 4 && sum / (float)len >= 0.085f) depth[i] = sum / (float)len;
+        if (darker * 10 >= len * 7 && sum / (float)len >= 0.045f) depth[i] = sum / (float)len;
     }
     for (i = 0; i < n; i++)
         if (depth[i] > 0.0f) {
             int e = i, best = i;
             while (e + 1 < n && depth[e + 1] > 0.0f) { e++; if (depth[e] > depth[best]) best = e; }
-            for (j = 0; j < len; j++) mark[rows ? best * w + j : j * w + best] = 1;
+            {   /* how strong: the picture's clearest joints full, a faint one a sixth of that */
+                float t = (depth[best] - 0.05f) / 0.20f;
+                unsigned char strength = (unsigned char)(255.0f * (t < 0.16f ? 0.16f : t > 1.0f ? 1.0f : t));
+                for (j = 0; j < len; j++) mark[rows ? best * w + j : j * w + best] = strength;
+            }
             found++;
             i = e;
         }
@@ -99,15 +104,17 @@ uint8_t *ground_map(const uint8_t *rgba, int w, int h, const char *name, int *mw
             /* a groove 0.4 texels wide with slanting sides, along each line's middle */
             for (y = 0; y < H; y++)
                 for (x = 0; x < W; x++) {
-                    float best = 1e9f, v = ((float)y + 0.5f) / (float)scale, u = ((float)x + 0.5f) / (float)scale;
+                    float deepest = 0.0f, v = ((float)y + 0.5f) / (float)scale, u = ((float)x + 0.5f) / (float)scale;
                     int ty = (int)v, tx = (int)u, k;
                     for (k = -1; k <= 1; k++) {
                         int r = (ty + k + h) % h, c = (tx + k + w) % w;
                         float dr = fabsf(v - ((float)(ty + k) + 0.5f)), dc = fabsf(u - ((float)(tx + k) + 0.5f));
-                        if (rowline[r * w + tx] && dr < best) best = dr;
-                        if (colline[ty * w + c] && dc < best) best = dc;
+                        float gr = (1.0f - smooth(0.10f, 0.32f, dr)) * (float)rowline[r * w + tx] / 255.0f;
+                        float gc = (1.0f - smooth(0.10f, 0.32f, dc)) * (float)colline[ty * w + c] / 255.0f;
+                        if (gr > deepest) deepest = gr;
+                        if (gc > deepest) deepest = gc;
                     }
-                    height[y * W + x] = smooth(0.10f, 0.32f, best);
+                    height[y * W + x] = 1.0f - deepest;
                 }
         } else if (stone && w >= 128) {
             /* irregular joints: darker than the surroundings (the mean of 9 x 9 around) */

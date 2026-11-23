@@ -569,6 +569,7 @@ void main()
         float ring = fract(vworld.y / 0.16 + 0.35 * patches(round_ * 2.3));
         float rings = (smoothstep(0.0, 0.18, ring) * (1.0 - smoothstep(0.55, 1.0, ring)) - 0.45) * clamp(1.0 - tpx / 0.16 * 2.5, 0.0, 1.0);
         float fibres = (patches(vec2(round_.x * 55.0, vworld.y * 3.0)) - 0.5) * clamp(1.0 - tpx * 55.0 * 1.2, 0.0, 1.0);
+        if ((flags & 8192) == 0) rings = 0.0; // rings are a palm's; other trees have bark without them (the owner asked for them gone there)
         float bark = 1.0 + (0.55 * rings + 0.35 * fibres + 0.3 * pixgrain(round_ + vworld.y, fine)) * fr.plants.y;
         float blade = 1.0 + 0.45 * pixgrain(round_ * 1.3 + vworld.y * 0.7, fine) * fr.plants.y;
         float f = mix(bark, blade, leaf);

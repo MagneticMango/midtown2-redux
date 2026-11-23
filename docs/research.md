@@ -1659,6 +1659,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       wheel tracks a quarter lane either side of a lane's middle (`TyreWear`): seen
       as two faintly darker bands per lane. The small far-away road pictures are left
       out (their lines are blurred away and lanes were miscounted).
+    - After the owner's play session the same day ("only pronounce the clear joints,
+      the others maybe faint"; "remove the horizontal lines from the non-palm trees"):
+      a groove's depth now follows how dark its joint is in the picture (the clearest
+      full, a faint one a sixth), and the fainter full-width joints are grooves again
+      at that small depth; rings are drawn on palm trunks only (`VKR_MAT_PALM`).
+      Checked on the two pavement pictures outside the game; not yet seen in it.
     - Rain water is drawn towards tracks and joints (`Puddles`). Ran in rain without
       fault; that the puddles follow them was not made out in the picture.
     - Palms and trees (textures `palm...`, `tree...`, `p_tree...`): measured, a palm

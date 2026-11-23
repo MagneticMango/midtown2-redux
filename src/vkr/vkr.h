@@ -66,7 +66,7 @@ typedef struct {
     uint32_t material;                 /* VKR_MAT_: what the surface is made of, where that is known */
 } vkr_draw;
 
-enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* palm, tree: trunk and leaves */ };
+enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* tree: trunk and leaves */, VKR_MAT_PALM /* palm: the same, its trunk has rings */ };
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 
