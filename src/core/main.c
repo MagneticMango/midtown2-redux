@@ -30,6 +30,8 @@ static void *volatile g_guard_resume;
 static volatile LONG g_guard_refused;
 static volatile int g_guard_never;
 long mem_read_refused(void) { return g_guard_refused; }
+/* This thread is inside a guarded read: a fault now is the read's own business (the crash record asks, whichever handler comes first). */
+int mem_read_under_way(void) { return g_guard_resume && g_guard_tid == GetCurrentThreadId(); }
 
 static LONG CALLBACK guard_handler(EXCEPTION_POINTERS *x)
 {

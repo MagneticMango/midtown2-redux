@@ -76,12 +76,14 @@ def game_running():
 
 
 def need_free_machine():
-    """One game instance at a time: a second one disturbs a running session and its results."""
+    """One game instance at a time: a second one disturbs a running session and its results.
+    A game test that cannot run FAILS: a skip would read as a pass (review, research 63)."""
     if game_running():
-        raise unittest.SkipTest("a game instance is already running; game tests run one at a time")
+        raise AssertionError("NOT RUN: a game instance is already running; game tests run one at a time")
     if not (ROOT / "build/mm2fix.dll").exists():
-        raise unittest.SkipTest("build/ missing: run scripts/build.sh")
-    need_game()
+        raise AssertionError("NOT RUN: build/ missing: run scripts/build.sh")
+    if not GAME_EXE.exists():
+        raise AssertionError("NOT RUN: work/game missing: run scripts/unpack.sh")
 
 
 class TestIni:

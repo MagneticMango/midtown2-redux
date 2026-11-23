@@ -2116,7 +2116,7 @@ static void tick(void)
     }
     if (dev && dev != g_dev) {
         void **vt = com_vtable(dev);
-        g_dev = dev;
+        if (vt) g_dev = dev; /* (a vtable that could not be read: try again at the next tick) */
 #define HOOK(method, mine, real) \
     hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, method) / sizeof(void *)), mine, &real);
         HOOK(BeginScene, my_BeginScene, real_BeginScene)

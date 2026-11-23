@@ -8,6 +8,20 @@ gamescope session. **Nothing has been run on Windows yet.**
 
 ### Fixes
 
+- **After the review (63): guards and ground maps.** Not seen as faults in play; found by
+  reading the code, each now with a test.
+  - Pavement joints are cut as deep in large pictures as in small ones (256-pixel
+    pictures had a quarter of the depth); a joint lying on a picture's edge is one joint,
+    not two; road pictures taller than wide are judged by all their rows.
+  - The crash record no longer stops after 40 exceptions: the first three at each place
+    are written in full, repeats are counted, and a fault at a new place is always
+    written. Before, the faults the game catches itself could use the limit up and leave
+    the one that ends the game without a record.
+  - The record of where a stuck game is no longer writes to the log while the game's
+    thread is stopped (it could have frozen the game it was describing).
+  - Our hooks into Direct3D, DirectInput and DirectSound are installed under a lock,
+    and each knows the original function before it goes live.
+
 - **Traffic cars lost at the edge of the simulated area.** The game only keeps traffic
   alive on the roads around the player. A car that reaches the end of a one-way road
   whose continuation is not alive is taken off the map, and there the game looks the

@@ -87,7 +87,7 @@ static void tick(void)
     char path[MAX_PATH];
     if (rend && rend != g_hooked) {
         void **vt = com_vtable(rend);
-        g_hooked = rend;
+        if (vt) g_hooked = rend; /* (a vtable that could not be read: try again at the next tick) */
         hook_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, Blt) / sizeof(void *)), my_Blt, &real_Blt);
         hook_vtable(vt, (int)(offsetof(IDirectDrawSurface7Vtbl, BltFast) / sizeof(void *)), my_BltFast, &real_BltFast);
     }

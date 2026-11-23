@@ -312,8 +312,9 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   keep coming. Software rendering: no statement about races or frame rate.
 - `race -k GameMemoryReads` is the test for faults in our reads of the game's memory:
   run it after touching anything that walks the game's lists or tables.
-- **race** and **soak** open a game window on the desktop and skip while another game
-  instance runs. They put their own ini in place and restore `work/mm2fix.ini`.
+- **race** and **soak** open a game window on the desktop. While another game instance
+  runs they fail with "NOT RUN" (a skip would read as a pass). They put their own ini in
+  place and restore `work/mm2fix.ini`.
 - A new code patch needs nothing extra for the static level as long as it follows the
   pattern `static const BYTE expect[...] = {...}` next to its `GAME_...` address. A fix
   for something that happens in a race gets a class in `tests/test_race.py`; if the

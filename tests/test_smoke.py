@@ -71,6 +71,7 @@ class Smoke(unittest.TestCase):
         that the crash record works, which every "no EXCEPTION record" of the other tests rests on."""
         self.assertIn("crashlog: self-test: the record above was raised on purpose", self.log)
         self.assertRegex(self.log, r"EXCEPTION #1 code=c0000005[^\n]*\n[^\n]*read of address 00000024")
+        self.assertIn("walk over unreadable memory ended, 2 reads refused, 1 exception so far", self.log)
         self.assertEqual(self.log.count("EXCEPTION #"), 1, "an exception besides the test's own")
 
     def test_screenshot_shows_something(self):

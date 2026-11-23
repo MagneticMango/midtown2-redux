@@ -64,7 +64,7 @@ static void tick(void)
     IDirect3DDevice7 *dev = *(IDirect3DDevice7 **)GAME_LPD3DDEV_ADDR;
     if (dev && dev != g_dev) {
         void **vt = com_vtable(dev);
-        g_dev = dev;
+        if (vt) g_dev = dev; /* (a vtable that could not be read: try again at the next tick) */
         hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, BeginScene) / sizeof(void *)), my_BeginScene, &real_BeginScene);
         hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, EndScene) / sizeof(void *)), my_EndScene, &real_EndScene);
     }

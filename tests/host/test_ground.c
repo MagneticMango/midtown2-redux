@@ -27,12 +27,12 @@ static int deepest(const uint8_t *m, int mw, int mh)
 
 int main(void)
 {
-    static const int sizes[] = { 64, 128, 256, 512 };
+    static const int sizes[] = { 32, 64, 128, 256, 512 };
     char what[64];
     int i, mw, mh;
 
     /* a joint as dark in a large picture as in a small one is cut as deep */
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         int n = sizes[i];
         uint8_t *p = picture(n, n, 170), *m;
         row(p, n, n / 2, 60); column(p, n, n, n / 3, 60);
@@ -60,6 +60,14 @@ int main(void)
         m = ground_map(p, 128, 256, "r1_tall", &mw, &mh, what, sizeof(what));
         CHECK(m != NULL, "tall road: no map");
         if (m) CHECK(!strcmp(what, "2 lanes"), "tall road: %s", what);
+        free(m); free(p);
+    }
+    {   /* wider than tall */
+        uint8_t *p = picture(256, 64, 170), *m;
+        row(p, 256, 20, 60); column(p, 256, 64, 100, 60);
+        m = ground_map(p, 256, 64, "swalk_wide", &mw, &mh, what, sizeof(what));
+        CHECK(m != NULL, "wide: no map");
+        if (m) { CHECK(!strcmp(what, "joints: 1 across, 1 along"), "wide: %s", what); CHECK(deepest(m, mw, mh) <= 12, "wide: cut only to %d", deepest(m, mw, mh)); }
         free(m); free(p);
     }
     {   /* a plain picture has neither joints nor (being no road) lanes */

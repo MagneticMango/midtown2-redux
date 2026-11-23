@@ -327,8 +327,9 @@ static void tick(void)
         if (DeleteFileA(path)) d3dtrace_request_dump("mm2fix.frame");
     }
     if (!dev || dev == g_dev) return;
-    g_dev = dev;
     vt = com_vtable(dev);
+    if (!vt) return; /* (a vtable that could not be read: try again at the next tick) */
+    g_dev = dev;
 #define HOOK(method, mine, real) \
     hook_vtable(vt, (int)(offsetof(IDirect3DDevice7Vtbl, method) / sizeof(void *)), mine, &real);
     HOOK(BeginScene, my_BeginScene, real_BeginScene)

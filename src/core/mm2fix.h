@@ -16,6 +16,7 @@ void log_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int cfg_int(const char *section, const char *key, int fallback);
 const char *game_dir(void); /* with trailing backslash */
 int mem_read(void *dst, const void *src, size_t n); /* a copy out of the game's memory; 0 instead of a fault when it cannot be read */
+int mem_read_under_way(void);                      /* this thread is inside mem_read right now */
 long mem_read_refused(void);                       /* how often that happened */
 
 /* ---- patching the game's memory ---- */

@@ -59,9 +59,8 @@ class TrafficRemoval(unittest.TestCase):
         cls.log = fixlog("test-traffic")
 
     def test_cars_were_removed_in_the_faulting_state(self):
-        avoided = self.log.count("FAULT AVOIDED")
-        if avoided == 0:
-            self.skipTest("no car with a road number beyond the intersections was removed in this drive: nothing shown")
+        # (a drive that did not reach the state shows nothing: that is a failure, not a skip)
+        self.assertGreater(self.log.count("FAULT AVOIDED"), 0, "no car with a road number beyond the intersections was removed in this drive: nothing shown")
 
     def test_no_fault(self):
         self.assertNotIn("Returning a NULL Intersection", self.log)

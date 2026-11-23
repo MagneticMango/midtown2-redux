@@ -23,16 +23,18 @@ static BOOL is_fatal_kind(DWORD code)
     return FALSE;
 }
 
+static void walk(DWORD frame, DWORD esp);
+
 static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep)
 {
     EXCEPTION_RECORD *r = ep->ExceptionRecord;
     CONTEXT *c = ep->ContextRecord;
     char buf[300];
-    DWORD frame, pair[2], word;
     long times;
-    int i, n, write;
+    int write;
 
     if (!is_fatal_kind(r->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH;
+    if (mem_read_under_way()) return EXCEPTION_CONTINUE_SEARCH; /* a guarded read that is being refused: no fault of anyone's, and our own walk below makes such reads */
     InterlockedIncrement(&g_count);
     EnterCriticalSection(&g_policy_lock);
     write = crash_policy_ask(&g_policy, (unsigned long)(ULONG_PTR)r->ExceptionAddress, &times);
@@ -52,8 +54,16 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep)
                c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi);
     log_printf("  eip=%08lx esp=%08lx ebp=%08lx efl=%08lx", c->Eip, c->Esp, c->Ebp, c->EFlags);
 
+    walk(c->Ebp, c->Esp);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void walk(DWORD frame, DWORD esp)
+{
+    char buf[300];
+    DWORD pair[2], word;
+    int i, n;
     /* Frame-pointer walk. The game is built with frame pointers in most functions. */
-    frame = c->Ebp;
     /* (read with the guard: at a fault the frame pointer may point anywhere) */
     for (i = 0; i < 24 && mem_read(pair, (const void *)(ULONG_PTR)frame, 8); i++) {
         DWORD ret = pair[1], next = pair[0];
@@ -63,13 +73,12 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep)
     }
     /* Stack scan: any word that points into the game's code. Catches frames the walk
      * misses; also lists stale values, so read it as hints. */
-    for (i = 0, n = 0; i < 256 && n < 32 && mem_read(&word, (const void *)(ULONG_PTR)(c->Esp + (DWORD)i * 4), 4); i++) {
+    for (i = 0, n = 0; i < 256 && n < 32 && mem_read(&word, (const void *)(ULONG_PTR)(esp + (DWORD)i * 4), 4); i++) {
         if (word >= GAME_TEXT_START && word < GAME_TEXT_END) {
             log_printf("  stack+%03x: %08lx", i * 4, word);
             n++;
         }
     }
-    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 /* [crashlog] SelfTest=1 (the smoke test): one exception raised on purpose at start, to show
@@ -92,6 +101,12 @@ static void init(void)
         g_self_test = 0;
         RemoveVectoredExceptionHandler(h);
         log_printf("crashlog: self-test: the record above was raised on purpose (%ld exception so far)", g_count);
+        {   /* and the walk over a stack that cannot be read (a fault with a wild frame pointer): it must end, without a record of its own */
+            BYTE *wild = VirtualAlloc(NULL, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
+            long before = mem_read_refused();
+            if (wild) { walk((DWORD)(ULONG_PTR)wild + 16, (DWORD)(ULONG_PTR)wild + 64); VirtualFree(wild, 0, MEM_RELEASE); }
+            log_printf("crashlog: self-test: walk over unreadable memory ended, %ld reads refused, %ld exception so far", mem_read_refused() - before, g_count);
+        }
     }
 }
 
