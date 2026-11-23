@@ -127,6 +127,8 @@ typedef struct {
     float reflections;                 /* 0 = none, 1 = full */
     float wetness;                     /* 0 = dry, 1 = raining: ground that faces up mirrors */
     float rain_rings;                  /* 0 = none, 1 = full: the rings of rain drops on puddles and water */
+    int render_w, render_h;            /* the size the picture is worked out at; 0, or the window's size: at the window's size.
+                                        * Smaller: worked out at this size and stretched over the window at the end */
     float ground_detail;               /* 0 = none, 1 = full: fine grain on roads, pavements and grass, made up by the shader */
     float joints;                      /* metres: how deep the joints between pavement slabs are; 0 = flat */
     float tyre_wear;                   /* 0 = none, 1 = full: the lanes' wheel tracks on asphalt */

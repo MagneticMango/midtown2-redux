@@ -57,6 +57,8 @@ gamescope session. **Nothing has been run on Windows yet.**
   the game's traffic update read through a null pointer and the game ended. The lane is
   now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
   the long-standing crash is not known. [56]
+- Our renderer now works with `[display] Width`/`Height` below the screen's size: it
+  draws at that size and stretches the picture (before, it did not come on at all). [62]
 - Shaders no longer take screen differences inside branches (black lines reported on an
   Nvidia card; fix not yet confirmed there); ambient occlusion no longer goes to black. [61]
 - **Graphics menu**: F9 opens a menu with every setting of our renderer, its last line

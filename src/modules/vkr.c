@@ -1708,6 +1708,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.detail = g_detail ? g_detail_strength : 0.0f;
     f_frame.relief = g_relief;
     f_frame.ground_detail = g_ground_detail;
+    f_frame.render_w = g_pic_w; f_frame.render_h = g_pic_h;
     if (!g_ground_on) f_frame.ground_detail = 0.0f;
     f_frame.joints = g_ground_on ? g_joints : 0.0f; f_frame.tyre_wear = g_ground_on ? g_tyre_wear : 0.0f; f_frame.puddles = g_ground_on ? g_puddles : 0.0f; f_frame.grass_depth = g_ground_on ? g_grass_depth : 0.0f;
     f_frame.wind = g_wind; f_frame.plant_detail = g_plant_detail;
@@ -1765,7 +1766,8 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
         RECT rc = { 0, 0, 0, 0 };
         display_window_to_picture(&pt, &pw, &ph);
         if (hwnd) GetClientRect(hwnd, &rc);
-        if (!hwnd || pw != rc.right || ph != rc.bottom || pw <= 640) want = 0;
+        /* (the picture is the window's size, or the size set in [display] Width/Height: then ours is worked out at that size and stretched) */
+        if (!hwnd || rc.right <= 0 || pw <= 640 || ph <= 0 || pw > rc.right || ph > rc.bottom) want = 0;
     }
     if (want && !g_swallow_only) {
         /* The renderer must exist before the first draw is captured: textures go to it as they are met. */

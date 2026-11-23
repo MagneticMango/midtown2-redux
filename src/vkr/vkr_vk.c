@@ -47,7 +47,7 @@
     X(EndCommandBuffer) X(ResetCommandBuffer) X(QueueSubmit) X(CreateFence) X(WaitForFences) X(ResetFences) \
     X(CreateSemaphore) X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) X(CmdSetDepthBias) X(CmdClearAttachments) \
     X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDrawIndexed) \
-    X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw)
+    X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw) X(CmdBlitImage)
 #define X(name) static PFN_vk##name vk##name;
 VK_FUNCS(X)
 #undef X
@@ -80,7 +80,12 @@ static VkSurfaceFormatKHR g_sfmt;
 static VkPresentModeKHR g_pmode;
 static VkFormat g_dfmt;
 static VkSwapchainKHR g_swap;
-static VkExtent2D g_extent;
+static VkExtent2D g_extent;      /* the size the picture is worked out at */
+static VkExtent2D g_swap_extent; /* the window's size: the swapchain's */
+/* A picture smaller than the window: everything is drawn into g_low instead of the
+ * swapchain image and stretched over that at the end of the frame. */
+static int g_low_on; static uint32_t g_want_w, g_want_h;
+static VkImage g_low; static VkDeviceMemory g_low_mem; static VkImageView g_low_view; static VkFramebuffer g_low_fb; static VkRenderPass g_pass_low;
 static uint32_t g_nimages;
 static VkImage g_images[8];
 static VkImageView g_views[8];
@@ -269,6 +274,8 @@ static void write_scene_views(void)
 static void destroy_swapchain_parts(void)
 {
     uint32_t i;
+    if (g_low_fb) { vkDestroyFramebuffer(g_dev, g_low_fb, NULL); g_low_fb = VK_NULL_HANDLE; }
+    if (g_low_view) { vkDestroyImageView(g_dev, g_low_view, NULL); vkDestroyImage(g_dev, g_low, NULL); vkFreeMemory(g_dev, g_low_mem, NULL); g_low_view = VK_NULL_HANDLE; }
     for (i = 0; i < g_nimages; i++) {
         if (g_fbs[i]) vkDestroyFramebuffer(g_dev, g_fbs[i], NULL);
         if (g_views[i]) vkDestroyImageView(g_dev, g_views[i], NULL);
@@ -301,18 +308,22 @@ static int make_swapchain(uint32_t w, uint32_t h)
     vkDeviceWaitIdle(g_dev);
     destroy_swapchain_parts();
     CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_phys, g_surface, &caps));
-    g_extent = caps.currentExtent;
-    if (g_extent.width == 0xFFFFFFFFu) { g_extent.width = w; g_extent.height = h; }
-    if (g_extent.width == 0 || g_extent.height == 0) return 0;
+    g_swap_extent = caps.currentExtent;
+    if (g_swap_extent.width == 0xFFFFFFFFu) { g_swap_extent.width = w; g_swap_extent.height = h; }
+    if (g_swap_extent.width == 0 || g_swap_extent.height == 0) return 0;
+    g_extent = g_swap_extent;
+    g_low_on = g_pass_low && g_want_w >= 320 && g_want_h >= 240 && (g_want_w != g_swap_extent.width || g_want_h != g_swap_extent.height) &&
+               g_want_w <= 8192 && g_want_h <= 8192 && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    if (g_low_on) { g_extent.width = g_want_w; g_extent.height = g_want_h; }
     si.surface = g_surface;
     si.minImageCount = caps.minImageCount + 1;
     if (caps.maxImageCount && si.minImageCount > caps.maxImageCount) si.minImageCount = caps.maxImageCount;
     if (si.minImageCount > 8) si.minImageCount = 8;
     si.imageFormat = g_sfmt.format;
     si.imageColorSpace = g_sfmt.colorSpace;
-    si.imageExtent = g_extent;
+    si.imageExtent = g_swap_extent;
     si.imageArrayLayers = 1;
-    si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    si.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (g_low_on ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0);
     si.preTransform = caps.currentTransform;
     si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     si.presentMode = g_pmode;
@@ -334,10 +345,21 @@ static int make_swapchain(uint32_t w, uint32_t h)
         VkFramebufferCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_pass,
             .attachmentCount = g_samples != VK_SAMPLE_COUNT_1_BIT ? 3 : 2,
             .pAttachments = att, .width = g_extent.width, .height = g_extent.height, .layers = 1 };
+        if (g_low_on) continue; /* nothing is drawn into the swapchain's images directly */
         CHECK(vkCreateImageView(g_dev, &vi, NULL, &g_views[i]));
         if (g_samples != VK_SAMPLE_COUNT_1_BIT) { att[0] = g_msaa_view; att[1] = g_depth_view; att[2] = g_views[i]; }
         else { att[0] = g_views[i]; att[1] = g_depth_view; }
         CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, &g_fbs[i]));
+    }
+    if (g_low_on) {
+        VkImageView att[3];
+        VkFramebufferCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_pass_low,
+            .attachmentCount = g_samples != VK_SAMPLE_COUNT_1_BIT ? 3 : 2, .pAttachments = att, .width = g_extent.width, .height = g_extent.height, .layers = 1 };
+        if (!make_image(&g_low, &g_low_mem, &g_low_view, g_extent.width, g_extent.height, 1, VK_SAMPLE_COUNT_1_BIT, g_sfmt.format,
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
+        if (g_samples != VK_SAMPLE_COUNT_1_BIT) { att[0] = g_msaa_view; att[1] = g_depth_view; att[2] = g_low_view; }
+        else { att[0] = g_low_view; att[1] = g_depth_view; }
+        CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, &g_low_fb));
     }
     if (g_hdr_pass) { /* the modern mode's target; without it that mode is simply not offered */
         int msaa = g_samples != VK_SAMPLE_COUNT_1_BIT;
@@ -378,7 +400,8 @@ static int make_swapchain(uint32_t w, uint32_t h)
         wr.dstSet = g_hdr_set;
         vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     }
-    LOG("vkr: swapchain %ux%u, %u images", g_extent.width, g_extent.height, g_nimages);
+    if (g_low_on) LOG("vkr: swapchain %ux%u, %u images; the picture is worked out at %ux%u and stretched", g_swap_extent.width, g_swap_extent.height, g_nimages, g_extent.width, g_extent.height);
+    else LOG("vkr: swapchain %ux%u, %u images", g_extent.width, g_extent.height, g_nimages);
     return 1;
 }
 
@@ -881,6 +904,13 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkRenderPassCreateInfo rp = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = msaa ? 3 : 2, .pAttachments = att,
             .subpassCount = 1, .pSubpasses = &sub, .dependencyCount = 1, .pDependencies = &dep };
         CHECK(vkCreateRenderPass(g_dev, &rp, NULL, &g_pass));
+        {   /* the same pass for a picture smaller than the window: its target is copied from afterwards, not shown */
+            VkImageLayout keep0 = att[0].finalLayout, keep2 = att[2].finalLayout;
+            if (!msaa) att[0].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            att[2].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            if (vkCreateRenderPass(g_dev, &rp, NULL, &g_pass_low) != VK_SUCCESS) g_pass_low = VK_NULL_HANDLE;
+            att[0].finalLayout = keep0; att[2].finalLayout = keep2;
+        }
         {   /* The modern mode's scene pass: the same shape with a floating-point colour target that is read afterwards. */
             VkFormatProperties fp;
             VkSubpassDependency deps[2] = { dep, { .srcSubpass = 0, .dstSubpass = VK_SUBPASS_EXTERNAL,
@@ -1239,8 +1269,13 @@ int vkr_render(const vkr_frame *f, int width, int height)
     VkDescriptorSet last_set = VK_NULL_HANDLE;
     g_serial++;
     if (!g_started || width <= 0 || height <= 0) return 0;
-    if (!g_swap || g_extent.width != (uint32_t)width || g_extent.height != (uint32_t)height)
-        if (!make_swapchain((uint32_t)width, (uint32_t)height)) return 0;
+    {
+        uint32_t rw = f->render_w > 0 && f->render_h > 0 ? (uint32_t)f->render_w : (uint32_t)width, rh = f->render_w > 0 && f->render_h > 0 ? (uint32_t)f->render_h : (uint32_t)height;
+        int changed = rw != g_want_w || rh != g_want_h;
+        g_want_w = rw; g_want_h = rh;
+        if (!g_swap || changed || g_swap_extent.width != (uint32_t)width || g_swap_extent.height != (uint32_t)height)
+            if (!make_swapchain((uint32_t)width, (uint32_t)height)) return 0;
+    }
     modern = f->modern && g_hdr_pass && g_hdr_fb;
     pipes = modern ? g_pipes_modern : g_pipes;
     shadows = modern && f->shadow_strength > 0.0f && f->shadow_distance > 1.0f && npasses > 0;
@@ -1546,7 +1581,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
         }
         vkCmdEndRenderPass(cmd);
     }
-    rb.framebuffer = modern ? g_hdr_fb : g_fbs[image];
+    rb.framebuffer = modern ? g_hdr_fb : g_low_on ? g_low_fb : g_fbs[image];
+    if (!modern && g_low_on) rb.renderPass = g_pass_low;
     if (modern) { rb.renderPass = g_hdr_pass; clear[0].color.float32[3] = clear[2].color.float32[3] = 0.0f; } /* alpha there: how mirror-like, nothing to begin with */
     rb.renderArea.extent = g_extent;
     vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
@@ -1657,8 +1693,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
             vkCmdEndRenderPass(cmd);
             g_refl_drawn = f->reflections > 0.0f;
         }
-        rb.renderPass = g_pass;
-        rb.framebuffer = g_fbs[image];
+        rb.renderPass = g_low_on ? g_pass_low : g_pass;
+        rb.framebuffer = g_low_on ? g_low_fb : g_fbs[image];
         vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
         if (g_post_pipe || make_cover_pipeline(1, &g_post_pipe)) {
             offs[0] = shadow_pass * UBO_STRIDE; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
@@ -1688,6 +1724,20 @@ int vkr_render(const vkr_frame *f, int width, int height)
         }
     }
     vkCmdEndRenderPass(cmd);
+    if (g_low_on) { /* the smaller picture, stretched over the window's image */
+        VkImageMemoryBarrier b = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = 0, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = g_images[image], .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
+        VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 } };
+        blit.srcOffsets[1] = (VkOffset3D){ (int32_t)g_extent.width, (int32_t)g_extent.height, 1 };
+        blit.dstOffsets[1] = (VkOffset3D){ (int32_t)g_swap_extent.width, (int32_t)g_swap_extent.height, 1 };
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+        vkCmdBlitImage(cmd, g_low, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_images[image], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+        b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = 0;
+        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+    }
     vkEndCommandBuffer(cmd);
     si.pWaitSemaphores = &g_acquired[slot];
     si.pCommandBuffers = &cmd;

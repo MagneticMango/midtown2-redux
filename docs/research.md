@@ -1702,6 +1702,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       black specks, in rain and by day, with and without reflections. The occlusion
       now darkens to 35 percent at most. Same view after: no specks.
 
+62. **Our renderer did not come on with a race resolution set** (reported by the owner
+    2026-11-23: `[display] Width=1920 Height=1080` on a larger screen, the game's own
+    picture and no F9 menu; reproduced here with 800x600 in a 1280x960 window, run
+    `restest`; fixed, same run after: our picture with the menu).
+    - Cause, reproduced: module vkr took "the picture is as large as the window" as
+      the sign of a race. With a smaller resolution set that never holds, so the
+      renderer never started (and the menu is drawn by it).
+    - Now a race is a picture wider than 640 that fits the window, and the renderer
+      works at the set size: everything is drawn into a target of that size and
+      stretched over the window's image at the end of the frame (`vkr_frame.render_w`,
+      `render_h`; log line "the picture is worked out at"). Seen in both looks.
+      Frame time at the lower size not compared. Not run on the owner's Nvidia
+      machine.
+    - The owner confirmed on that machine that the black lines of finding 61 are gone
+      with kit 5a60d45.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
