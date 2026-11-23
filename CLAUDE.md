@@ -196,9 +196,10 @@ Things that will trip you:
   then the DLL's own maps are used: `src/mapgen` makes them from `mm2tex.ar` into
   `mm2fix-cache/maps` at the first start, research 55; a file `<name>.none` in
   `mm2fix-maps` means no map at all for that texture.
-  The owner's corrections ship in the kit as `mm2fix-masks.bin` (`tools/maskpack.py`,
-  made by `scripts/package.sh` from `work/maps`: glass masks only, decided 2026-11-23);
-  the file is not committed. `MM2_MASKS=1` puts it into a test run. After changing the generator:
+  The owner's corrections ship in the kit as `mm2fix-masks.bin`: committed as
+  `packaging/mm2fix-masks.bin` (glass masks only, decided 2026-11-23); after a round of
+  corrections make it anew with `tools/maskpack.py work/game/mm2tex.ar work/maps
+  packaging/mm2fix-masks.bin` and commit it. `MM2_MASKS=1` puts it into a test run. After changing the generator:
   `build/host/mapgen maps work/game/mm2tex.ar <dir>` and `tools/mapcheck.py`).
   `tools/mapreview.py work/game/mm2tex.ar work/maps` serves the page for correcting the
   glass masks by hand (http://127.0.0.1:8765/, this machine only; boxes and colours).

@@ -21,6 +21,11 @@ gamescope session. **Nothing has been run on Windows yet.**
     thread is stopped (it could have frozen the game it was describing).
   - Our hooks into Direct3D, DirectInput and DirectSound are installed under a lock,
     and each knows the original function before it goes live.
+  - The kit: both installers stop with a message when a file is missing or cannot be
+    copied (the Windows one used to say "Installed." whatever happened; it is still not
+    run on Windows); the licence is in the kit; the readme lists every file and says
+    which one is worked out from the game (`mm2fix-masks.bin`). The masks file is now
+    in the repository, so a clone builds the same kit.
 
 - **Traffic cars lost at the edge of the simulated area.** The game only keeps traffic
   alive on the roads around the player. A car that reaches the end of a one-way road

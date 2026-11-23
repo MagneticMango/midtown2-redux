@@ -200,10 +200,92 @@ class HostUnits(unittest.TestCase):
                 self.assertNotIn("Sanitizer", r.stderr)
 
 
+MASKS = "packaging/mm2fix-masks.bin"   # the one game-derived file that ships (the owner, 2026-11-23): glass masks, no colour
+
+
+class Kit(unittest.TestCase):
+    """scripts/package.sh: what a player downloads. Built here from the repository alone,
+    looked into, and the Linux installer run against a folder with the supported exe."""
+
+    FILES = {"mm2fix.dll", "mm2launch.exe", "mm2fix.ini", "mm2fix-modern.ini", "mm2fix-masks.bin",
+             "README.txt", "LICENSE.txt", "install.sh", "install.bat"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = subprocess.run([str(ROOT / "scripts/package.sh"), "testkit"], capture_output=True, text=True)
+        cls.kit = ROOT / "dist/mm2fix-testkit"
+
+    def test_builds(self):
+        self.assertEqual(self.r.returncode, 0, self.r.stderr[-2000:])
+        self.assertTrue((ROOT / "dist/mm2fix-testkit.zip").exists())
+
+    def test_holds_exactly_these_files(self):
+        self.assertEqual({f.name for f in self.kit.iterdir()}, self.FILES)
+
+    def test_masks_are_the_committed_file(self):
+        """The kit does not depend on what this machine has under work/."""
+        self.assertIn(MASKS, git_files(), "the masks file is not tracked")
+        self.assertEqual((self.kit / "mm2fix-masks.bin").read_bytes(), (ROOT / MASKS).read_bytes())
+        self.assertNotIn("work/", re.sub(r"(?m)^\s*#.*$", "", (ROOT / "scripts/package.sh").read_text()), "package.sh reads from work/")
+
+    def test_readme_names_every_file_and_what_is_from_the_game(self):
+        text = (self.kit / "README.txt").read_text()
+        for f in self.FILES - {"README.txt"}:
+            with self.subTest(file=f):
+                self.assertIn(f, text)
+        self.assertNotIn("contains no game files", text)
+        self.assertRegex(text, r"(?s)mm2fix-masks\.bin.{0,400}(worked out|derived)\s+from\s+the\s+game")
+
+    def test_linux_installer(self):
+        need_game()
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp, "game"); game.mkdir()
+            shutil.copy(GAME_EXE, game / "Midtown2.exe")   # (the name's case varies between copies)
+            r = subprocess.run(["sh", str(self.kit / "install.sh"), str(game)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for f in ("mm2fix.dll", "mm2launch.exe", "mm2fix.ini", "mm2fix-masks.bin"):
+                self.assertEqual((game / f).read_bytes(), (self.kit / f).read_bytes(), f)
+            (game / "mm2fix.ini").write_text("mine")       # a player's own settings survive an update
+            subprocess.run(["sh", str(self.kit / "install.sh"), str(game)], capture_output=True, check=True)
+            self.assertEqual((game / "mm2fix.ini").read_text(), "mine")
+            # another exe: refused, nothing put there
+            other = Path(tmp, "other"); other.mkdir()
+            (other / "midtown2.exe").write_bytes(b"MZ not the game")
+            r = subprocess.run(["sh", str(self.kit / "install.sh"), str(other)], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertEqual([f.name for f in other.iterdir()], ["midtown2.exe"])
+            # a kit with a file missing: says so and fails
+            broken = Path(tmp, "kit"); shutil.copytree(self.kit, broken); (broken / "mm2launch.exe").unlink()
+            fresh = Path(tmp, "fresh"); fresh.mkdir(); shutil.copy(GAME_EXE, fresh / "midtown2.exe")
+            r = subprocess.run(["sh", str(broken / "install.sh"), str(fresh)], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertNotIn("installed", r.stdout.lower())
+
+    def test_windows_installer_checks_every_copy(self):
+        """Not run (no Windows here): read. Every copy is followed by a check, and "Installed."
+        cannot be reached past a failed one."""
+        lines = [l.strip() for l in (ROOT / "packaging/install.bat").read_text().splitlines()]
+        copies = [i for i, l in enumerate(lines) if re.search(r"\bcopy\b", l) and not l.startswith("rem")]
+        self.assertGreaterEqual(len(copies), 4)
+        for i in copies:
+            with self.subTest(line=lines[i]):
+                self.assertRegex(lines[i], r"\|\| goto failed$")
+        self.assertIn(":failed", lines)
+        failed = lines.index(":failed")
+        self.assertLess(max(i for i, l in enumerate(lines) if l.startswith("echo Installed")), failed)
+        self.assertRegex(" ".join(lines[failed:]), r"exit /b 1")
+
+    def test_line_ends(self):
+        for f in ("install.bat", "mm2fix.ini", "mm2fix-modern.ini", "README.txt", "LICENSE.txt"):
+            self.assertIn(b"\r\n", (self.kit / f).read_bytes(), f)
+        self.assertNotIn(b"\r", (self.kit / "install.sh").read_bytes())
+
+
 class Repository(unittest.TestCase):
     def test_no_game_files_are_tracked(self):
         bad = [f for f in git_files() if f and (f.startswith(("source/", "work/", "build/", "dist/"))
-               or f.lower().endswith((".exe", ".dll", ".ar", ".iso", ".nrg", ".zip", ".7z", ".dat", ".dds", ".tga", ".png", ".avif", ".frame")))]
+               or f.lower().endswith((".exe", ".dll", ".ar", ".iso", ".nrg", ".zip", ".7z", ".dat", ".dds", ".tga", ".png", ".avif", ".frame", ".bin", ".npz", ".tex")))
+               and f != MASKS]
         self.assertEqual(bad, [])
 
     def test_ignored_paths_stay_ignored(self):
@@ -219,7 +301,8 @@ class Repository(unittest.TestCase):
             with self.subTest(file=f):
                 data = p.read_bytes()
                 self.assertLess(len(data), 2_000_000, "large file: a game file?")
-                self.assertNotIn(b"\0", data[:4096], "binary file in the repository")
+                if f != MASKS:   # the one exception, by name
+                    self.assertNotIn(b"\0", data[:4096], "binary file in the repository")
 
     def test_scripts_parse(self):
         for f in sorted(ROOT.glob("scripts/*.sh")) + [ROOT / "packaging/install.sh"]:

@@ -1,6 +1,10 @@
 #!/bin/sh
-# Build the patch kit: dist/mm2fix-<version>.zip. It holds only our own files (binaries
-# built from src/, the installers, the settings file and a readme) and no game bytes.
+# Build the patch kit: dist/mm2fix-<version>.zip. It holds our own files (binaries built
+# from src/, the installers, the settings file, a readme, the licence) and one file worked
+# out from the game's pictures: packaging/mm2fix-masks.bin, the glass masks corrected by
+# hand (texture names and, per pixel, glass or not; no colour of the game's). The owner
+# decided on 2026-11-23 that it ships and is committed. No other game bytes.
+# Everything comes from the repository: a fresh clone builds the same kit.
 # Run inside `nix develop`.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -11,14 +15,10 @@ rm -rf "$OUT" "$OUT.zip"
 mkdir -p "$OUT"
 cp "$ROOT/build/mm2fix.dll" "$ROOT/build/mm2launch.exe" "$OUT/"
 cp "$ROOT/packaging/mm2fix.ini" "$ROOT/packaging/README.txt" "$ROOT/packaging/install.sh" "$ROOT/packaging/install.bat" "$OUT/"
-# The glass masks corrected by hand (where the windows are, texture by texture; no colour
-# of the game's in them: tools/maskpack.py). Made here when this machine has the
-# corrections; a clone without them builds a kit without the file, and the DLL then goes
-# by its rules alone.
-if [ -f "$ROOT/work/maps/corrections.json" ] && [ -f "$ROOT/work/game/mm2tex.ar" ]; then
-  uv run --no-project --with numpy "$ROOT/tools/maskpack.py" "$ROOT/work/game/mm2tex.ar" "$ROOT/work/maps" "$ROOT/build/mm2fix-masks.bin" >/dev/null
-  cp "$ROOT/build/mm2fix-masks.bin" "$OUT/"
-fi
+# The glass masks: the committed file. (After a round of corrections it is made anew with
+# tools/maskpack.py <archive> <maps folder> packaging/mm2fix-masks.bin, and committed.)
+cp "$ROOT/packaging/mm2fix-masks.bin" "$OUT/"
+cp "$ROOT/LICENSE" "$OUT/LICENSE.txt"
 # The same settings with the modern graphics switched on: borderless window, enlarged
 # HUD, our renderer in its modern mode. To try it, copy it over mm2fix.ini.
 awk '/^\[/ { sec = $0 }
@@ -26,7 +26,7 @@ awk '/^\[/ { sec = $0 }
      /^Modern=0/ && sec == "[vkr]" { print "Modern=1"; next }
      { print }' "$ROOT/packaging/mm2fix.ini" > "$OUT/mm2fix-modern.ini"
 # Windows tools expect CRLF in .bat, .ini and .txt
-for f in install.bat mm2fix.ini mm2fix-modern.ini README.txt; do sed -i 's/\r$//; s/$/\r/' "$OUT/$f"; done
+for f in install.bat mm2fix.ini mm2fix-modern.ini README.txt LICENSE.txt; do sed -i 's/\r$//; s/$/\r/' "$OUT/$f"; done
 i686-w64-mingw32-strip "$OUT/mm2fix.dll" "$OUT/mm2launch.exe"
 (cd "$ROOT/dist" && 7z a -tzip -bso0 "mm2fix-$VER.zip" "mm2fix-$VER")
 echo "$OUT.zip"

@@ -18,9 +18,16 @@ if /i not "%HAVE%"=="%WANT%" (
   pause
   exit /b 1
 )
-copy /y "%HERE%mm2fix.dll" "%GAME%\" >nul
-copy /y "%HERE%mm2launch.exe" "%GAME%\" >nul
-if exist "%HERE%mm2fix-masks.bin" copy /y "%HERE%mm2fix-masks.bin" "%GAME%\" >nul
-if not exist "%GAME%\mm2fix.ini" copy "%HERE%mm2fix.ini" "%GAME%\" >nul
+rem every copy is checked: a folder that cannot be written to (under Program Files, say) must not end in "Installed."
+copy /y "%HERE%mm2fix.dll" "%GAME%\" >nul || goto failed
+copy /y "%HERE%mm2launch.exe" "%GAME%\" >nul || goto failed
+copy /y "%HERE%mm2fix-masks.bin" "%GAME%\" >nul || goto failed
+if not exist "%GAME%\mm2fix.ini" copy "%HERE%mm2fix.ini" "%GAME%\" >nul || goto failed
 echo Installed. Start the game with mm2launch.exe in "%GAME%".
 pause
+exit /b 0
+:failed
+echo A file could not be copied to "%GAME%". Not installed completely.
+echo If the game is under "Program Files", run this as administrator or move the game to another folder.
+pause
+exit /b 1

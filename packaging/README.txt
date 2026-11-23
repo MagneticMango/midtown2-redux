@@ -1,9 +1,20 @@
 mm2fix for Midtown Madness 2 (build 3393)
 =========================================
 
-Fixes and additions for the original game on Wine/Proton and modern Windows. This kit
-contains no game files. It adds three files to your own copy and changes none of the
+Fixes and additions for the original game on Wine and Proton (written for Windows too, but
+not tested there yet). It adds files to your own copy of the game and changes none of the
 game's.
+
+What is in this kit
+  mm2fix.dll, mm2launch.exe   our code (source: see LICENSE.txt, MIT)
+  mm2fix.ini                  the settings, with a comment on each
+  mm2fix-modern.ini           the same with the modern graphics switched on (see below)
+  install.sh, install.bat     the installers
+  mm2fix-masks.bin            where the windows are in 430 of the game's wall pictures,
+                              marked by hand. It is the one file here worked out from the
+                              game: picture names and, for each pixel, "glass or not". It
+                              holds no picture and no colour of the game's.
+  No file of the game itself is in the kit.
 
 Needs: the "RIP version" of the game (midtown2.exe build 3393). The installer checks the
 exe and refuses any other build.
@@ -31,7 +42,8 @@ Modern graphics (experimental)
   Tested under Wine on Linux only; nothing of it has run on Windows yet.
 
 Remove
-  Delete mm2fix.dll, mm2launch.exe, mm2fix.ini, mm2fix-masks.bin, mm2fix.log and the folder mm2fix-cache from the game folder.
+  Delete mm2fix.dll, mm2launch.exe, mm2fix.ini, mm2fix-graphics.ini, mm2fix-masks.bin, mm2fix.log,
+  mm2fix.status and the folder mm2fix-cache from the game folder.
 
 Game pad
   Plug it in before starting; nothing to configure. Right trigger accelerates, left

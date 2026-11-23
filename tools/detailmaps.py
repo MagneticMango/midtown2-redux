@@ -18,7 +18,9 @@ Corrections made by hand on the review page (tools/mapreview.py, kept in
 masks) makes the masks of the textures not corrected by hand. It decides per colour and
 is worse than the rules on shop fronts: an experiment, not the default.
 --sheet N also writes <outdir>/sheet.png with N textures: day, night, glass, height.
-The maps are derived from game data: they stay under work/ and are not shipped."""
+The maps are derived from game data: they stay under work/ and are not shipped. (What
+ships of all this, by the owner's decision: the hand-corrected glass masks alone,
+packaging/mm2fix-masks.bin, made by tools/maskpack.py.)"""
 import argparse
 import sys
 from pathlib import Path

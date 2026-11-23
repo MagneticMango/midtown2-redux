@@ -1434,7 +1434,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
 
 55. **The surface-detail maps are made on the player's machine** (reproduced under
     Wine 11 in gamescope, 2026-11-22; `work/report/detail/windows-maps-made-by-the-dll.png`).
-    The maps are game-derived and cannot be shipped, so the DLL makes them:
+    The maps (relief, height, colour-dependent) are game-derived and are not shipped, so
+    the DLL makes them (the hand-corrected glass masks alone ship, see below):
     `src/mapgen/mapgen.c` (plain C, no Windows or game types) reads `mm2tex.ar` with
     our own archive reader and our own decompression, decodes each texture and its
     night twin and applies the rules of finding 53 (no hand corrections, no
@@ -1479,9 +1480,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       105 textures drawn with a map at the boulevard (rules alone: 85), and all 430
       corrected textures come out as on the owner's machine (largest mean difference
       0.07 of 255). The 133 textures nobody corrected go by the rules on a player's
-      machine and by the learned masks on the owner's. `scripts/package.sh` puts the
-      file into the kit when this machine has the corrections. It is not in the
-      repository: whether it may be committed there is still the owner's to say.
+      machine and by the learned masks on the owner's. The file is committed as `packaging/mm2fix-masks.bin` (the owner,
+      2026-11-23: it stays in the kit and may be committed) and `scripts/package.sh`
+      takes it from there, so a fresh clone builds the same kit. It is the one
+      game-derived file in the repository and the kit; the kit's readme and the
+      README say so.
 
 56. **A lane whose chain of cars is shorter than its count ends the game** (the fault
     was seen once in an ordinary drive, 2026-11-22; the code path is reproduced with a

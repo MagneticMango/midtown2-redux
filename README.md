@@ -30,7 +30,9 @@ In order of priority:
 ## What you get
 
 - **A patch kit**: our own files plus installers that check your copy of the game by hash
-  and add the fix next to it. It contains nothing from the game. Build it with
+  and add the fix next to it. It contains no file of the game. One file in it is worked
+  out from the game's pictures: `mm2fix-masks.bin`, hand-marked glass masks for 430 wall
+  textures (texture names and, per pixel, glass or not; no colour). Build it with
   `scripts/package.sh` (output in `dist/`).
 - **A ready-to-copy overlay zip** for personal use is planned. It will never be published.
 
@@ -149,8 +151,9 @@ textures is out. The idea to try: a small model trained on a few hand-labelled s
 ("this is a window, this is wall, the window sits 20 cm back"), run over all textures,
 with a page to look through the results and correct the worst, which become new samples.
 Two constraints from this project's rules: the maps are derived from the game's
-textures, so they cannot be shipped and have to be made on the player's machine from
-their own game files; and the originals stay untouched, the maps go in beside them like
+textures, so they are not shipped and are made on the player's machine from their own
+game files (the exception, decided by the owner on 2026-11-23: the hand-corrected glass
+masks, `packaging/mm2fix-masks.bin`); and the originals stay untouched, the maps go in beside them like
 any other override (step 9 shares that mechanism).
 
 ## Repository layout
