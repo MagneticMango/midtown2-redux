@@ -1970,6 +1970,20 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       finding 28's pad entry). Not confirmed by the owner yet that the second pointer
       was this one: it only shows while the pad was the last to move the pointer.
     - Reflections 70 % as installed (the owner: 50 % was too subtle).
+    - **The pause menu's control and graphics screens were still garbled** (reported;
+      reproduced at 2560x1440, `work/run/big/o-controls.png`). Their pieces reach from
+      a twentieth to nineteen twentieths of the width (logged: rows 920x48 at 243 and
+      1395, a title 2304x116 at 128, slider parts a few pixels high), so no "middle of
+      the screen" holds them, and the fiftieth of finding 65 only covered the pause
+      menu itself. Logged as well: while a menu is up the game draws no HUD at all, and
+      the game's message-pump flags (0x683114) are 0 driving, paused and on those
+      screens, so they are no sign of a menu. Now module hud decides by frame: when the
+      last frame had two or more copies a quarter of the picture wide, a menu is up and
+      nothing is enlarged (`placement.h`, host test with the logged pieces; frames are
+      told apart by module telemetry's scene count). The first frame of a menu is still
+      judged piece by piece. The hud log says for each copy whether it was enlarged;
+      `race -k DisplayAndHud` asserts "some while driving, none on the controls
+      screen" (and so do its two subclasses).
 
 ### Reported, not yet reproduced
 

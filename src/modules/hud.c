@@ -18,6 +18,7 @@ static HRESULT (WINAPI *real_Blt)(IDirectDrawSurface7 *, RECT *, IDirectDrawSurf
 static HRESULT (WINAPI *real_BltFast)(IDirectDrawSurface7 *, DWORD, DWORD, IDirectDrawSurface7 *, RECT *, DWORD);
 static IDirectDrawSurface7 *g_hooked;
 static int g_log, g_logged, g_enabled_scale, g_percent;
+static hud_frames g_frames; /* wide pieces seen in this frame and the last: a menu over the race */
 
 static int frame_size(IDirectDrawSurface7 *s, int *w, int *h)
 {
@@ -34,13 +35,20 @@ static HRESULT WINAPI my_BltFast(IDirectDrawSurface7 *dst, DWORD x, DWORD y, IDi
     int fw, fh;
     if (dst == *(IDirectDrawSurface7 **)GAME_LPDSREND_ADDR && src && sr && frame_size(dst, &fw, &fh)) {
         int w = sr->right - sr->left, h = sr->bottom - sr->top;
+        /* HUD pieces sit along the screen edges; what is wholly in the middle stays, and so does everything while a menu is up. */
+        /* a new frame: the scene before these copies was another one (module telemetry counts
+         * them; the modules' ticks come from a thread of their own and say nothing about frames) */
+        static LONG scene;
+        LONG now = telemetry_frames();
+        int enlarge;
+        if (now != scene) { scene = now; hud_next_frame(&g_frames); }
+        enlarge = hud_enlarge(&g_frames, (int)x, (int)y, w, h, fw, fh) && g_enabled_scale;
         if (g_log && g_logged < 60) {
             g_logged++;
-            log_printf("hud: BltFast %dx%d at %lu,%lu flags=%lx on %dx%d", w, h, (unsigned long)x, (unsigned long)y, (unsigned long)flags, fw, fh);
+            log_printf("hud: BltFast %dx%d at %lu,%lu flags=%lx on %dx%d: %s", w, h, (unsigned long)x, (unsigned long)y, (unsigned long)flags, fw, fh,
+                       enlarge ? "enlarged" : "left as it is");
         }
-        /* HUD pieces sit along the screen edges; what is wholly in the middle stays. */
-        int central = hud_is_central((int)x, (int)y, w, h, fw, fh);
-        if (g_enabled_scale && !central && fh > 480 && w > 0 && h > 0 && w < fw && h < fh) {
+        if (enlarge) {
             double s = hud_scale(fh, g_percent);
             RECT dr;
             int nx, ny, nw, nh;

@@ -27,6 +27,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   pushed out of place from about 1080 lines up (reported by the owner at 2560x1440;
   reproduced: its lower edge lies one pixel outside the area the HUD scaling leaves
   alone). [65]
+- **The pause menu's option screens (controls, graphics) at high resolutions** are no
+  longer garbled: while a menu is up over the race nothing is enlarged (reported by the
+  owner at 2560x1440; reproduced; the screens' pieces lie all over the picture, so the
+  "leave the middle alone" rule could not hold). [66]
 - **No second pointer in the menus with a pad.** The arrow we drew where the pad moves
   the pointer is off: it was made for a report that turned out to be the remote
   desktop's doing, and on a real screen it stood beside the system's pointer

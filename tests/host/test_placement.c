@@ -77,6 +77,40 @@ int main(void)
             if (bp - (ap + al) < -1 || bp - (ap + al) > 1) { CHECK(0, "%d wide: neighbours at %d and %d end up %d apart", total, pos, pos + 32, bp - (ap + al)); break; }
         }
     }
+    {
+        /* A menu over the race (pause menu and its option screens): nothing is enlarged. The
+         * copies of one frame as logged at 2560x1440 (research 66). */
+        static const int driving[][4] = { { 129, 12, 8, 1428 }, { 41, 56, 102, 1326 }, { 20, 23, 16, 1386 }, { 10, 43, 8, 1381 } };
+        static const int controls[][4] = { { 25, 29, 1395, 895 }, { 300, 6, 1420, 906 }, { 920, 48, 1395, 847 }, { 920, 48, 243, 271 }, { 920, 23, 243, 319 },
+            { 20, 21, 1143, 319 }, { 2304, 116, 128, 144 }, { 920, 115, 128, 1181 }, { 920, 115, 1510, 1181 }, { 25, 29, 243, 607 }, { 200, 6, 268, 618 }, { 418, 1, 450, 906 } };
+        static const int paused[][4] = { { 1536, 115, 512, 288 }, { 1536, 115, 512, 432 }, { 768, 116, 1280, 1181 } };
+        hud_frames fr = { 0, 0 };
+        int frame, n;
+        unsigned i;
+        for (frame = 0; frame < 3; frame++) {   /* driving: every piece enlarged, in every frame */
+            for (i = 0, n = 0; i < 4; i++) n += hud_enlarge(&fr, driving[i][2], driving[i][3], driving[i][0], driving[i][1], 2560, 1440);
+            CHECK(n == 4, "driving, frame %d: %d of 4 pieces enlarged", frame, n);
+            hud_next_frame(&fr);
+        }
+        for (frame = 0; frame < 3; frame++) {   /* the controls screen: from its second frame on nothing is enlarged */
+            for (i = 0, n = 0; i < sizeof(controls) / sizeof(controls[0]); i++) n += hud_enlarge(&fr, controls[i][2], controls[i][3], controls[i][0], controls[i][1], 2560, 1440);
+            if (frame > 0) CHECK(n == 0, "controls screen, frame %d: %d pieces enlarged", frame, n);
+            hud_next_frame(&fr);
+        }
+        for (i = 0, n = 0; i < 3; i++) n += hud_enlarge(&fr, paused[i][2], paused[i][3], paused[i][0], paused[i][1], 2560, 1440);
+        CHECK(n == 0, "back on the pause menu: %d pieces enlarged", n);
+        hud_next_frame(&fr);
+        for (i = 0, n = 0; i < 4; i++) n += hud_enlarge(&fr, driving[i][2], driving[i][3], driving[i][0], driving[i][1], 2560, 1440);
+        hud_next_frame(&fr);   /* (the one frame after a menu shuts still counts as the menu's) */
+        for (i = 0, n = 0; i < 4; i++) n += hud_enlarge(&fr, driving[i][2], driving[i][3], driving[i][0], driving[i][1], 2560, 1440);
+        CHECK(n == 4, "driving again: %d of 4 pieces enlarged", n);
+        /* one wide piece alone (a message across the screen) is no menu */
+        hud_next_frame(&fr);
+        hud_enlarge(&fr, 400, 20, 900, 60, 2560, 1440);
+        hud_next_frame(&fr);
+        for (i = 0, n = 0; i < 4; i++) n += hud_enlarge(&fr, driving[i][2], driving[i][3], driving[i][0], driving[i][1], 2560, 1440);
+        CHECK(n == 4, "after a frame with one wide piece: %d of 4 pieces enlarged", n);
+    }
     if (!fails) printf("ok\n");
     return fails != 0;
 }

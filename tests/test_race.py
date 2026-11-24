@@ -403,12 +403,23 @@ class DisplayAndHud(unittest.TestCase):
         need_free_machine()
         game = run_dir(cls.NAME) / "game"
 
+        def ctl(*args):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *args], capture_output=True, env=dict(os.environ, MM2_SCALE="2"))
+
         def script(name):
             time.sleep(6)
             (game / "mm2fix.hudlog").touch(); time.sleep(2)
-            subprocess.run([str(ROOT / "scripts/ctl.sh"), name, "shot", "race"], capture_output=True)
+            ctl("shot", "race")
             a = int((game / "mm2fix.status").read_text().split()[1]); time.sleep(5)
-            return a, int((game / "mm2fix.status").read_text().split()[1])
+            b = int((game / "mm2fix.status").read_text().split()[1])
+            # the pause menu, its Options, there Control Options: a screen whose pieces lie all over the picture
+            cls.cut = len(fixlog(name))
+            ctl("down", "Escape"); time.sleep(0.15); ctl("up", "Escape"); time.sleep(2)
+            ctl("click", "320", "163"); time.sleep(2)
+            ctl("click", "320", "207"); time.sleep(2)
+            (game / "mm2fix.hudlog").touch(); time.sleep(2)
+            ctl("shot", "controls")
+            return a, b
 
         ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
         ini = ini.replace("[hud]\n", "[hud]\nLog=1\n", 1).replace("[display]\n", "[display]\n" + cls.EXTRA, 1).replace("[vkr]\n", "[vkr]\n" + cls.VKR_EXTRA, 1)
@@ -426,6 +437,16 @@ class DisplayAndHud(unittest.TestCase):
         pieces = re.findall(r"hud: BltFast (\d+)x(\d+) at (\d+),(\d+) flags=\w+ on (\d+)x(\d+)", self.log)
         self.assertGreaterEqual(len(pieces), 3, "the HUD's copies were not seen (module hud's hook)")
         self.assertEqual({(p[4], p[5]) for p in pieces}, {tuple(self.SIZE.split("x"))}, "the HUD is drawn onto a frame of another size")
+
+    def test_menus_over_the_race_are_left_as_they_are(self):
+        """While driving the HUD's pieces are enlarged; on the pause menu's controls screen
+        nothing is (reported by the owner at 2560x1440: the option screens garbled)."""
+        driving = re.findall(r"hud: BltFast [^\n]*: (enlarged|left as it is)", self.log[:self.cut])
+        menu = re.findall(r"hud: BltFast (\d+)x\d+ [^\n]*: (enlarged|left as it is)", self.log[self.cut:])
+        if self.SIZE.split("x")[1] > "480" and int(self.SIZE.split("x")[1]) * 0.6 > 480:
+            self.assertIn("enlarged", driving, "no piece of the HUD was enlarged while driving")
+        self.assertGreaterEqual(len([w for w, _ in menu if int(w) >= int(self.SIZE.split("x")[0]) // 4]), 6, f"the controls screen was not reached: {menu[:8]}")
+        self.assertEqual([w for w, what in menu if what == "enlarged"], [], "pieces of a menu over the race were enlarged")
 
     def test_the_picture_is_ours(self):
         self.assertTrue(self.shot.exists(), "no screenshot")

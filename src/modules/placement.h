@@ -42,6 +42,23 @@ static inline int hud_is_central(int x, int y, int w, int h, int fw, int fh)
     return x >= fw / 5 - m && x + w <= fw * 4 / 5 + m && y >= fh / 10 - m && y + h <= fh * 9 / 10 + m;
 }
 
+/* hud: is a menu up over the race? The pause menu and its option screens are drawn with the
+ * same copies as the HUD, and their pieces lie anywhere (the controls screen reaches from
+ * a twentieth to nineteen twentieths of the width). While one is up the game draws no HUD,
+ * and a menu shows at least two pieces a quarter of the picture wide, which the HUD
+ * never does. So: the last frame's count of wide pieces decides for this frame. (The
+ * first frame of a menu is judged piece by piece, as before.) */
+typedef struct { int wide_now, wide_last; } hud_frames;
+static inline void hud_next_frame(hud_frames *f) { f->wide_last = f->wide_now; f->wide_now = 0; }
+
+/* hud: is this copy (w x h at x, y on a frame fw x fh) a piece of the HUD to enlarge? */
+static inline int hud_enlarge(hud_frames *f, int x, int y, int w, int h, int fw, int fh)
+{
+    if (w >= fw / 4) f->wide_now++;
+    if (f->wide_last >= 2) return 0;
+    return !hud_is_central(x, y, w, h, fw, fh) && fh > 480 && w > 0 && h > 0 && w < fw && h < fh;
+}
+
 /* hud: where a scaled span goes: spans in the outer thirds keep their (scaled) distance
  * to that edge, spans in the middle third keep their (scaled) distance to the middle. */
 static inline void hud_place(int pos, int len, int total, double s, int *out_pos, int *out_len)
