@@ -656,7 +656,10 @@ void main()
         if (kind == 4 && dot(vnrm, vnrm) > 0.0) n = normalize(vnrm);
         if (dot(detail_n, detail_n) > 0.0) n = detail_n;
         if (dot(ground_n, ground_n) > 0.0) n = ground_n; // a lamp over the road lights the stones' slopes
-        bool card = (flags & 6) == 6 && (flags & 36) != 0; // a cut-out (a leaf): lit from either side
+        // A cut-out (a leaf) is lit from either side. Not a car's piece: the game draws some
+        // of those with the alpha test on as well (the VW New Beetle's right half), and the
+        // beams of cars ahead lit that half from behind (research 69).
+        bool card = kind != 4 && (flags & 6) == 6 && (flags & 36) != 0;
         vec3 sum = vec3(0.0);
         int count = int(fr.local.x);
         for (int i = 0; i < count; i++) {

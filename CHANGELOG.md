@@ -36,6 +36,11 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   highest setting and nothing beyond 300 m, which shows as pop-in. `[lod] Scale=300`
   multiplies its four distances (210 m, 390 m, 600 m, 900 m). Measured here: 30 % more
   draws, 0.5 ms more per frame, one point more GPU load. [67]
+- **Cars lit on one half only** (the owner: the VW New Beetle "cut in half" in the
+  evening, the right half far too bright): the game draws some pieces of a car with
+  the alpha test on, and our lamps lit every such piece from both sides, as they do a
+  leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
+  now lit from their outside only. [69]
 - **Police lights light what is around them**: the flashing red and blue lamps of a
   light bar throw their colour on the road, the walls and the cars near, in step with
   the game's own flashing; strong at night, faint by day (`[vkr] SirenLights`, percent;

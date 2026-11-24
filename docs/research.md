@@ -2034,6 +2034,38 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     Cost: not measured apart (at most four more of the 64 local lights). Owed: the
     owner's eye, the Nvidia machine, and a look with several police cars at once.
 
+69. **A car lit on one half** (2026-11-24; reported by the owner: the VW New Beetle
+    looks cut in half at the evening start in San Francisco, the right half too
+    bright and growing brighter; reproduced, cause found, fixed).
+    - Reproduced in run `spawn` (`MM2_TIME=1 MM2_VEHICLE=-7`, a still 1.5 s after the
+      start): the right half of the car's back 1.43 times as bright as the left
+      (grey means 0.675 and 0.965); the game's own picture 1.05; with night lights
+      off 1.09. Stills `work/report/review/beetle-halves-fault.png` and `-fixed.png`.
+    - Four guesses were tested and were wrong, in this order: the tail lights'
+      light sitting in the car's middle plane (the split stays with `TailLights=0`);
+      a crease in the normals where the halves meet (a frame dump shows the seam's
+      normals alike on both sides, and averaging them changed nothing); a
+      surface-detail map on one half's texture (none is bound; `Detail=0` changes
+      nothing); the right rear piece being alpha-blended at 0.988 (drawing it solid
+      changed nothing). "Headlights=0 removes it" had misled: at dusk that leaves
+      all local lights off.
+    - What settled it: `[vkr] ReportCar=n` (new diagnostic: every piece of the car
+      nearest the camera as we draw it, and the lights near) together with the dumped
+      frame (`work/report/review/beetle-evening-spawn.frame`). By the shader's own
+      formula the lights listed give the right half no light at all (two cars 12 m
+      ahead to the left shine towards the Beetle; its back faces away from them).
+      The only difference between the halves on our side: the game draws the right
+      half's pieces with the alpha test on. The lamp code took every textured,
+      alpha-tested piece for a cut-out ("a leaf: lit from either side"), so beams
+      from ahead lit that half's back. "Brighter and brighter": the dusk beams
+      fading in and cars coming nearer.
+    - Fix: in `modern.frag` a vehicle's piece is never such a cut-out. After it: 0.675
+      and 0.733 (1.09); the split in the rear window is gone with it.
+      `race -k CarHalves` measures the two halves. Any car with alpha-tested pieces
+      was affected, wherever beams came from the far side.
+    - Owed: the Vulkan validation run for the shader change is in this commit's
+      test list; the Nvidia machine has not seen it.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

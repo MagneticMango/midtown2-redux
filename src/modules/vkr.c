@@ -70,6 +70,7 @@ enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signal
        GLOW_LAMP_WHITE /* fxltglow, s_fxltglow, s_ltglow, glowcircle: lamps with white light */, GLOW_SIG_RED /* s_red_glow */, GLOW_SIG_GRN /* s_grn_glow */ };
 #define MAX_FRAME_GLOWS 1024
 static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
+static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
 static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
 static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.7f;
@@ -338,6 +339,41 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                         log_printf("vkr: the game's texture list walked %ld times, %ld objects read, %ld reads refused", walks, nodes, refused);
                     }
                     log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out; the game drew %d blocks of the city in the last frame, %d different ones so far, %d more drawn once out of sight", pieces, verts, drawn, blocks, blocks_ever, scene_survey_count());
+                }
+            }
+            if (g_report_car > 0) {
+                /* diagnostic: what we make of every piece of the car nearest the camera */
+                const float *vm = f_passes[0].view;
+                float cx = -(vm[12] * vm[0] + vm[13] * vm[1] + vm[14] * vm[2]), cz = -(vm[12] * vm[8] + vm[13] * vm[9] + vm[14] * vm[10]), best = 1e30f;
+                uint32_t i, t, object = 0;
+                g_report_car--;
+                for (i = 0; i < f_ndraws; i++) {
+                    float dx = f_draws[i].world[12] - cx, dz = f_draws[i].world[14] - cz, dd = dx * dx + dz * dz;
+                    if (f_draws[i].kind == VKR_KIND_VEHICLE && f_draws[i].object && dd < best) { best = dd; object = f_draws[i].object; }
+                }
+                for (i = 0; i < g_nlocal; i++) {
+                    const vkr_local_light *l = &g_local[i];
+                    float dx = l->pos[0] - cx, dz = l->pos[2] - cz;
+                    if (dx * dx + dz * dz < 30.0f * 30.0f)
+                        log_printf("vkr: light %lu near the camera (%.1f %.1f): at %.2f %.2f %.2f, colour %.2f %.2f %.2f, towards %.2f %.2f %.2f, cone %.2f, reach %.1f, size %.1f",
+                                   (unsigned long)i, (double)cx, (double)cz, (double)l->pos[0], (double)l->pos[1], (double)l->pos[2], (double)l->color[0], (double)l->color[1], (double)l->color[2],
+                                   (double)l->dir[0], (double)l->dir[1], (double)l->dir[2], (double)l->cone, (double)l->range, (double)l->size);
+                }
+                for (i = 0; i < f_ndraws && object; i++) if (f_draws[i].object == object && f_draws[i].kind == VKR_KIND_VEHICLE) {
+                    log_printf("vkr: the car nearest the camera stands at %.2f %.2f %.2f, its x axis %.2f %.2f, its z axis %.2f %.2f", (double)f_draws[i].world[12], (double)f_draws[i].world[13], (double)f_draws[i].world[14],
+                               (double)f_draws[i].world[0], (double)f_draws[i].world[2], (double)f_draws[i].world[8], (double)f_draws[i].world[10]);
+                    break;
+                }
+                for (i = 0; i < f_ndraws && object; i++) {
+                    const vkr_draw *d = &f_draws[i];
+                    const tex_entry *e = NULL;
+                    const char *name = NULL;
+                    if (d->object != object) continue;
+                    for (t = 0; t < NCACHE && !e; t++) if (g_texs[t].key && g_texs[t].texture == d->texture && d->texture) e = &g_texs[t];
+                    if (e) name = scene_texture_name(e->key, e->last_src, (unsigned long)g_frame_no);
+                    log_printf("vkr: car piece %lu: %lu indices, kind %lu, flags %lx, lights %lu, material %lu, alpha %.3f, texture %lu %s; its entry: material %lu, maps state %d, maps %lu, ground map %d, named %d",
+                               (unsigned long)i, (unsigned long)d->index_count, (unsigned long)d->kind, (unsigned long)d->flags, (unsigned long)d->lights, (unsigned long)d->material, (double)d->diffuse[3],
+                               (unsigned long)d->texture, name ? name : "(no name)", e ? (unsigned long)e->material : 0ul, e ? e->maps_state : -1, e ? (unsigned long)e->maps : 0ul, e ? e->ground_map : -1, e ? e->named : -1);
                 }
             }
             if (g_report_glows > 0) {
@@ -687,6 +723,7 @@ static void init(void)
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
     g_report_additive = cfg_int("vkr", "ReportAdditive", 0);
+    g_report_car = cfg_int("vkr", "ReportCar", 0);
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */

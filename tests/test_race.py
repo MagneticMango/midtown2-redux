@@ -554,6 +554,37 @@ class DetailDistance(unittest.TestCase):
         self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
 
 
+class CarHalves(unittest.TestCase):
+    """The two halves of a car are lit alike (research 69). The game draws the VW New Beetle's
+    right half with the alpha test on; our lamps lit such pieces from both sides, and at the
+    evening start in San Francisco, with cars' beams ahead, the right half of its back came
+    out 1.4 times as bright as the left (the game's own picture: 1.05)."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+
+        def script(name):
+            time.sleep(1.5)   # before the bus arrives (8 s)
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), name, "shot", "halves"], capture_output=True)
+            time.sleep(25)    # one statistics line
+
+        drive("test-halves", ini, 1, script=script, enter_env={"MM2_VEHICLE": "-7", "MM2_TIME": "1"})
+        cls.log = fixlog("test-halves")
+
+    def test_both_halves_alike(self):
+        shot = run_dir("test-halves") / "halves.png"
+        self.assertTrue(shot.exists(), "no screenshot")
+        mean = [float(subprocess.run(["magick", str(shot), "-crop", box, "+repage", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout or 0)
+                for box in ("120x70+500+755", "120x70+660+755")]   # the back of the car left and right of its middle (1280x960)
+        self.assertGreater(min(mean), 0.3, f"the car is not where the picture is measured: {mean}")
+        self.assertLess(max(mean) / min(mean), 1.2, f"left and right half of the car's back: {mean}")
+        self.assertIn("vkr: night lights on", self.log)
+        heads = [int(x) for x in re.findall(r"(\d+) of them headlights", self.log)]
+        self.assertTrue(heads and max(heads) > 0, f"no beams in the picture: the test would pass without the fix ({heads})")
+
+
 class SirenLights(unittest.TestCase):
     """The lamps of a police car's light bar are lights (research 68): by day, in the police
     Mustang with its siren on (Enter), the renderer counts them, and it is still day for it

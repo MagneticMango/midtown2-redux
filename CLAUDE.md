@@ -194,7 +194,9 @@ Things that will trip you:
   `scripts/ctl.sh <run> lights`; `LightStrength` and `HeadlightStrength` in percent, `Headlights=0`, `DuskHeadlights`
   for the beams while the street lamps are not lit): street lamps (found through the game's
   glow draws and kept once seen) and headlight beams (the `c` key switches to the
-  bumper camera, where the player's beam comes from the car's placement). `[vkr] ReportGlows=n` lists every
+  bumper camera, where the player's beam comes from the car's placement). `[vkr] ReportCar=n` lists every piece of
+  the car nearest the camera as we draw it and the lights near it (research 69);
+  `[vkr] ReportGlows=n` lists every
   glow of n frames (place, size, texture name) in `mm2fix.log`.
   `MM2_TIME=2 VKR_TOGGLE=lights scripts/vkr-shadows.sh <name> [seconds ...]` for
   with/without; off in `vkr-compare.sh` like the others.
@@ -342,6 +344,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
   `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights),
+  `CarHalves` (a car's two halves lit alike: the evening start with the Beetle),
   `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
   not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
