@@ -25,6 +25,8 @@ static float g_dusk_beams = 0.35f; /* [vkr] DuskHeadlights: the beams' strength 
 static int g_night; /* a lamp's or a headlight's glow has been drawn since the picture last stopped: it is night */
 static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
+static uint32_t st_strobe_beams; static float st_strobe; /* beams of police cars with strobing headlights since the last statistics line, and the strongest flash */
+static int g_report_siren; /* [vkr] ReportSiren=n: for n frames, every headlight-texture glow within 12 m of the camera and the lights we make there (diagnostic) */
 static float g_siren_strength = 1.0f; /* [vkr] SirenLights, percent: the light a police car's flashing lamps throw; 0 = none */
 static float g_tail_strength = 0.3f; /* [vkr] TailLights, percent: how much red the cars' tail lights throw on what is near */
 static int g_small_lights = 1; /* [vkr] SmallLights: signals and tail lights */
@@ -153,6 +155,8 @@ static void note_small(const float *pos, const float *cam, float r, float g, flo
 static void collect_lights(void)
 {
     uint32_t i, k, main_pass = 0, ncand = 0, single_lamps = 0, nsiren = 0;
+    int reported = 0;
+    static int siren_seen;
     float cam[3], cut = 1e30f;
     struct { float d; uint32_t at; } near_[VKR_MAX_LOCAL_LIGHTS + 1];
     LONGLONG now = now_us();
@@ -206,8 +210,8 @@ static void collect_lights(void)
      * number) to the lamps. The nearest cars only. */
     g_nheads = 0;
     if (g_headlights) {
-        struct { uint32_t object; float lamp[2][3]; int n; float body[3]; int nbody; } cars[MAX_HEAD_CARS];
-        struct { float d; float pos[3], dir[3]; } best[MAX_HEADLIGHTS];
+        struct { uint32_t object; float lamp[2][3]; int n; float body[3]; int nbody; float pulse; /* the larger of its headlight glows, as siren_pulse */ } cars[MAX_HEAD_CARS];
+        struct { float d; float pos[3], dir[3]; float strobe; /* a police car with its siren on: how far its headlights' flash is at this moment (0..1); -1 = an ordinary beam */ } best[MAX_HEADLIGHTS];
         uint32_t ncars = 0, nbest = 0, c, sirens[8], nsir = 0;
         for (i = 0; i < f_nglows; i++) {
             const vkr_draw *d;
@@ -231,6 +235,7 @@ static void collect_lights(void)
             for (c = 0; c < ncars && cars[c].object != d->object; c++) ;
             if (c == ncars) { if (ncars == MAX_HEAD_CARS) continue; memset(&cars[c], 0, sizeof(cars[c])); cars[c].object = d->object; ncars++; }
             if (cars[c].n < 2) { cars[c].lamp[cars[c].n][0] = p[0] / 6.0f; cars[c].lamp[cars[c].n][1] = p[1] / 6.0f; cars[c].lamp[cars[c].n][2] = p[2] / 6.0f; }
+            { float mid[3], rgb[3], size; square_middle(d, 0, 6, mid); square_look(d, 0, mid, rgb, &size); if (siren_pulse(size) > cars[c].pulse) cars[c].pulse = siren_pulse(size); }
             cars[c].n++;
         }
         /* where each of those cars is: the mean of where its parts are drawn (body, wheels) */
@@ -259,6 +264,7 @@ static void collect_lights(void)
             j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
             for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
             best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz;
+            { uint32_t q; for (q = 0; q < nsir && sirens[q] != cars[c].object; q++) ; best[j].strobe = q < nsir ? cars[c].pulse : -1.0f; }
         }
         /* Cars of the player's class that are not drawn now (the player's own, seen from its
          * bumper; one behind the camera): their beams from where the game has them, while
@@ -284,7 +290,7 @@ static void collect_lights(void)
                 if (dist > HEADLIGHT_REACH || (nbest == MAX_HEADLIGHTS && dist >= best[nbest - 1].d)) continue;
                 j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
                 for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
-                best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz;
+                best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz; best[j].strobe = -1.0f;
                 st_head_unseen++;
             }
         }
@@ -295,6 +301,11 @@ static void collect_lights(void)
             l->dir[0] = best[i].dir[0] / n; l->dir[1] = best[i].dir[1] / n; l->dir[2] = best[i].dir[2] / n; l->cone = 0.72f;
             l->pos[0] = best[i].pos[0] + l->dir[0] * 0.3f; l->pos[1] = best[i].pos[1]; l->pos[2] = best[i].pos[2] + l->dir[2] * 0.3f;
             l->range = 80.0f; l->size = 20.0f; l->soft = 1.0f;
+            if (best[i].strobe >= 0.0f) { /* a police car's strobing headlights (research 70) */
+                fade *= g_head_strength * siren_beam(best[i].strobe, g_night) * (g_lamps_lit || !g_night ? 1.0f : g_dusk_beams);
+                if (best[i].strobe > st_strobe) st_strobe = best[i].strobe;
+                st_strobe_beams++;
+            } else
             fade *= g_head_strength * (g_lamps_lit ? 1.0f : g_dusk_beams);
             l->color[0] = 16.0f * fade; l->color[1] = 15.2f * fade; l->color[2] = 13.4f * fade; /* brightness set by eye (research 50) */
         }
@@ -315,6 +326,14 @@ static void collect_lights(void)
                 /* the lamps of a police car's light bar flash by day as well */
                 float pulse, s;
                 int which = siren_of(d, c, &pulse);
+                if (which) siren_seen = 1; /* the report starts with the first lamp of a light bar */
+                if (g_report_siren > 0 && siren_seen && (c[0] - cam[0]) * (c[0] - cam[0]) + (c[2] - cam[2]) * (c[2] - cam[2]) < 144.0f) {
+                    float rgb[3], size;
+                    square_look(d, 0, c, rgb, &size);
+                    log_printf("vkr: siren report, frame %lu: %s glow at %.2f %.2f %.2f, size %.2f, colour %.0f %.0f %.0f", (unsigned long)g_frame_no,
+                               which == SIREN_RED ? "red" : which == SIREN_BLUE ? "blue" : "white", (double)c[0], (double)c[1], (double)c[2], (double)size, (double)rgb[0], (double)rgb[1], (double)rgb[2]);
+                    reported = 1;
+                }
                 /* against daylight the lamps are faint; at dusk in between (set by eye, research 68) */
                 s = pulse * g_siren_strength * (g_lamps_lit ? 0.5f : g_night ? 0.12f : 0.025f);
                 if (!which || s <= 0.0f) continue;
@@ -345,6 +364,12 @@ static void collect_lights(void)
         }
     }
     st_small = g_nsmall; if (nsiren > st_siren) st_siren = nsiren;
+    if (reported) {
+        g_report_siren--;
+        for (i = 0; i < g_nlocal; i++) if ((g_local[i].pos[0] - cam[0]) * (g_local[i].pos[0] - cam[0]) + (g_local[i].pos[2] - cam[2]) * (g_local[i].pos[2] - cam[2]) < 144.0f)
+            log_printf("vkr: siren report, frame %lu: light at %.2f %.2f %.2f, colour %.2f %.2f %.2f, cone %.2f", (unsigned long)g_frame_no, (double)g_local[i].pos[0], (double)g_local[i].pos[1], (double)g_local[i].pos[2],
+                       (double)g_local[i].color[0], (double)g_local[i].color[1], (double)g_local[i].color[2], (double)g_local[i].cone);
+    }
     /* The lamps: the nearest ones; those about to drop out of the list fade first, so that none goes out at once. */
     {
         uint32_t room = VKR_MAX_LOCAL_LIGHTS - g_nlocal;

@@ -2027,7 +2027,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     bar no longer decide the hour. Now: `src/modules/sirenglow.h` tells them
     by colour (host test), each lit lamp is a small all-round light of 30 m reach whose
     strength follows the glow's size, at half strength under lit street lamps, 0.12 at
-    dusk and 0.025 by day (set by eye on stills: the first try at one strength for all
+    dusk and 0.025 by day (the day stills of that round showed 0.12, not 0.025:
+    see 70, which has stills at 0.025; set by eye on stills: the first try at one strength for all
     flooded the day picture red). `[vkr] SirenLights` (percent). They share the dozen
     small lights with signals and tail lights, nearest first; no shader was changed.
     Stills night without/with, dusk, day: `work/report/review/siren-lights.png`.
@@ -2065,6 +2066,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       was affected, wherever beams came from the far side.
     - Owed: the Vulkan validation run for the shader change is in this commit's
       test list; the Nvidia machine has not seen it.
+
+70. **Police lights, second look** (2026-11-24; the owner: not sure the red and blue
+    light is in step with the lamps; "the white flashes are not done by the real
+    lights").
+    - Measured per frame with `[vkr] ReportSiren=n` (every headlight-texture glow
+      within 12 m of the camera and the lights we make there, from the first lamp of
+      a light bar on; logs `work/report/review/siren-frames-before.log` and
+      `-after.log`). Red and blue: each lamp's light is made in the same frame from
+      that lamp's glow and follows its size (a lamp swells and fades over about 20
+      frames, one after another along the bar). In step: reproduced by the numbers.
+    - The white flashes: with the siren the game strobes both headlights together
+      (glow from nothing to 1.35 m and back in about five frames, every nine frames
+      at 60 a second). Our beam was steady at full strength (reproduced: 16.0 in
+      every frame of the "before" log). Now a beam of a car with a light bar follows
+      the larger of its two headlight glows (`siren_beam` in `sirenglow.h`, host
+      test): at night 0.45 of an ordinary beam between flashes and 1.3 at the peak
+      (7.2 to 20.8 in the "after" log), by day 0.15 at the peak and nothing between.
+    - The day stills of research 68 were taken while the siren's headlights still
+      made it "night" for the renderer (factor 0.12); after that fix day uses 0.025.
+      New stills by day and at night: `work/report/review/strobe-day.png`,
+      `strobe-night.png`.
+    - Not done: the player's own police car seen from the bumper camera keeps a
+      steady beam (its glows are not drawn there). Several police cars at once and
+      the Nvidia machine are still owed. No shader changed.
 
 ### Reported, not yet reproduced
 

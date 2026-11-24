@@ -26,4 +26,16 @@ static inline float siren_pulse(float size)
     return p < 0.0f ? 0.0f : p > 1.0f ? 1.0f : p;
 }
 
+/* With its siren on the game strobes a police car's two headlights together (their glows
+ * go from nothing to full size and back within about five frames, some seven times a
+ * second). How strong the car's beam is at this moment, as a share of an ordinary beam:
+ * at night the dipped beam stays and the strobe goes above it; by day only the flashes
+ * show, and faintly. `pulse` is the larger of the two glows' siren_pulse. */
+static inline float siren_beam(float pulse, int night)
+{
+    if (pulse < 0.0f) pulse = 0.0f;
+    if (pulse > 1.0f) pulse = 1.0f;
+    return night ? 0.45f + 0.85f * pulse : 0.15f * pulse;
+}
+
 #endif

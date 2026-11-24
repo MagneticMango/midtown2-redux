@@ -22,6 +22,12 @@ int main(void)
     CHECK(siren_pulse(-1.0f) == 0.0f, "never negative");
     CHECK(siren_pulse(1.36f) == 1.0f, "a lamp at full size");
     CHECK(siren_pulse(0.65f) > 0.49f && siren_pulse(0.65f) < 0.51f, "half way");
+    /* the strobing headlights' beam */
+    CHECK(siren_beam(0.0f, 1) > 0.4f && siren_beam(0.0f, 1) < 0.5f, "at night the dipped beam stays between flashes");
+    CHECK(siren_beam(1.0f, 1) > 1.2f, "a flash goes above an ordinary beam");
+    CHECK(siren_beam(0.0f, 0) == 0.0f, "by day nothing between flashes");
+    CHECK(siren_beam(1.0f, 0) > 0.0f && siren_beam(1.0f, 0) < 0.3f, "by day a flash is faint");
+    CHECK(siren_beam(5.0f, 1) == siren_beam(1.0f, 1) && siren_beam(-1.0f, 0) == 0.0f, "kept within bounds");
     if (!fails) printf("ok\n");
     return fails != 0;
 }

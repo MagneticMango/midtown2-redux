@@ -41,6 +41,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **A police car's headlights strobe as lights too**: with the siren on the game
+  flashes both headlights about seven times a second; our beam stayed steady. It now
+  follows the flashes (at night the dipped beam stays between them, by day only a
+  faint flash). [70]
 - **Police lights light what is around them**: the flashing red and blue lamps of a
   light bar throw their colour on the road, the walls and the cars near, in step with
   the game's own flashing; strong at night, faint by day (`[vkr] SirenLights`, percent;

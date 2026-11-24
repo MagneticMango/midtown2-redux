@@ -608,6 +608,13 @@ class SirenLights(unittest.TestCase):
         n = [int(x) for x in re.findall(r"lamps of police light bars lit at once, at most (\d+)", self.log)]
         self.assertTrue(n and max(n) >= 2, f"lamps of the light bar counted as lights: {n}")
 
+    def test_the_headlights_strobe(self):
+        """The beam of a car with its siren on follows the game's strobing headlight glows
+        (research 70): such beams are counted, and a full flash is among them."""
+        m = [(int(a), float(b)) for a, b in re.findall(r"strobing police beams (\d+) \(strongest flash ([\d.]+)\)", self.log)]
+        self.assertTrue(m and max(n for n, _ in m) > 0, f"no strobing beam counted: {m}")
+        self.assertGreater(max(f for _, f in m), 0.8, f"no full flash seen: {m}")
+
     def test_it_stays_day(self):
         """With its siren the game also flashes the car's own headlights: one car with headlight
         glows, and that must not make it night for the renderer (signals and tail lights

@@ -194,7 +194,9 @@ Things that will trip you:
   `scripts/ctl.sh <run> lights`; `LightStrength` and `HeadlightStrength` in percent, `Headlights=0`, `DuskHeadlights`
   for the beams while the street lamps are not lit): street lamps (found through the game's
   glow draws and kept once seen) and headlight beams (the `c` key switches to the
-  bumper camera, where the player's beam comes from the car's placement). `[vkr] ReportCar=n` lists every piece of
+  bumper camera, where the player's beam comes from the car's placement). `[vkr] ReportSiren=n` logs for n frames the
+  police car's glows near the camera and the lights made from them (research 70);
+  `[vkr] ReportCar=n` lists every piece of
   the car nearest the camera as we draw it and the lights near it (research 69);
   `[vkr] ReportGlows=n` lists every
   glow of n frames (place, size, texture name) in `mm2fix.log`.
