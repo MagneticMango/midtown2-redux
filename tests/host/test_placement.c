@@ -42,6 +42,18 @@ int main(void)
     CHECK(hud_is_central(500, 400, 200, 40, 1280, 960), "a pause menu label");
     CHECK(!hud_is_central(10, 900, 120, 50, 1280, 960) && !hud_is_central(1100, 20, 150, 40, 1280, 960), "pieces at the edges");
     CHECK(!hud_is_central(200, 400, 200, 40, 1280, 960), "a piece reaching out of the middle is the HUD's");
+    /* the pause menu as logged at 2560x1440 (research 65): four rows and the "Resume Driving" box,
+     * whose lower edge lies one pixel below nine tenths of the height. All five are the menu's. */
+    CHECK(hud_is_central(512, 288, 1536, 115, 2560, 1440) && hud_is_central(512, 720, 1536, 115, 2560, 1440), "the pause menu's rows at 2560x1440");
+    CHECK(hud_is_central(1280, 1181, 768, 116, 2560, 1440), "the pause menu's Resume Driving box at 2560x1440 (ends at 1297 of 1440)");
+    for (k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+        /* the same box at other sizes, a pixel more or less by rounding */
+        int fw = sizes[k][0], fh = sizes[k][1], d;
+        for (d = -1; d <= 1; d++)
+            CHECK(hud_is_central(fw / 2, fh * 1181 / 1440 + d, fw * 3 / 10, fh * 116 / 1440 + 1, fw, fh), "the Resume Driving box at %dx%d, %+d", fw, fh, d);
+        /* and the HUD's own pieces stay the HUD's: within a twentieth of an edge */
+        CHECK(!hud_is_central(fw / 40, fh - fh / 20 - 40, 120, 40, fw, fh) && !hud_is_central(fw - fw / 40 - 150, fh / 40, 150, 40, fw, fh), "pieces at the edges at %dx%d", fw, fh);
+    }
     for (k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
         int total = sizes[k][0], np, nl;
         double s = hud_scale(sizes[k][1], 60);

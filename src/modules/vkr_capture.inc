@@ -270,6 +270,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
             DWORD fc = s_rs[D3DRENDERSTATE_FOGCOLOR];
             float W = g_pic_w > 0 ? (float)g_pic_w : 1.0f, H = g_pic_h > 0 ? (float)g_pic_h : 1.0f;
             p = &f_passes[f_npasses++];
+            memset(&f_pass_fog[f_npasses - 1], 0, sizeof(f_pass_fog[0]));
             memcpy(p->view, &s_view, 64);
             memcpy(p->proj, &s_proj, 64);
             f_pass_vp = s_viewport;
@@ -293,6 +294,24 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         }
         f_clear_depth = f_clear_color = 0;
         dr->pass = f_npasses - 1;
+        if (s_rs[D3DRENDERSTATE_FOGENABLE]) { /* what the fogged draws of this view are drawn with */
+            float a, b;
+            pass_fog *pf = &f_pass_fog[f_npasses - 1];
+            memcpy(&a, &s_rs[D3DRENDERSTATE_FOGSTART], 4); memcpy(&b, &s_rs[D3DRENDERSTATE_FOGEND], 4);
+            if (!pf->draws || a != pf->last[0] || b != pf->last[1]) pf->ranges++;
+            if (!pf->draws) {
+                /* The view's fog is the fog of its first fogged draw. (It used to be taken when the
+                 * view opened, at its first draw of any kind: the game sets a view's fog after that
+                 * draw, so with the mirror on the road view got the mirror's 70 to 100 m and the
+                 * mirror the road's; research 65.) */
+                vkr_pass *vp = &f_passes[f_npasses - 1];
+                DWORD fc = s_rs[D3DRENDERSTATE_FOGCOLOR];
+                vp->fog_color[0] = ((fc >> 16) & 0xFF) / 255.0f; vp->fog_color[1] = ((fc >> 8) & 0xFF) / 255.0f; vp->fog_color[2] = (fc & 0xFF) / 255.0f;
+                vp->fog_start = a; vp->fog_end = b;
+                pf->first[0] = a; pf->first[1] = b;
+            }
+            pf->last[0] = a; pf->last[1] = b; pf->draws++;
+        }
     }
     st_draws++;
     st_capture += now_us() - t0;

@@ -35,7 +35,11 @@ static inline double hud_scale(int fh, int percent)
  * messages): left where the game puts them, its click areas depend on it. */
 static inline int hud_is_central(int x, int y, int w, int h, int fw, int fh)
 {
-    return x >= fw / 5 && x + w <= fw * 4 / 5 && y >= fh / 10 && y + h <= fh * 9 / 10;
+    /* a fiftieth of the height to spare: the "Resume Driving" box ends a pixel below nine
+     * tenths (1297 of 1440), was taken for a piece of the HUD and enlarged out of its
+     * place (seen by the owner at 2560x1440; research 65) */
+    int m = fh / 50;
+    return x >= fw / 5 - m && x + w <= fw * 4 / 5 + m && y >= fh / 10 - m && y + h <= fh * 9 / 10 + m;
 }
 
 /* hud: where a scaled span goes: spans in the outer thirds keep their (scaled) distance

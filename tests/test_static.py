@@ -178,9 +178,9 @@ class Map(unittest.TestCase):
 
 
 class ShippedSettings(unittest.TestCase):
-    """packaging/mm2fix.ini, as a player gets it (the owner, 2026-11-23): full window, enlarged
-    HUD and our renderer on, in the original look; every part of the modern look off and
-    switched on by the player in the menu, one by one. mm2fix-modern.ini: all of it on."""
+    """packaging/mm2fix.ini, as a player gets it (the owner, 2026-11-24): full window, enlarged
+    HUD, our renderer and the modern look with every part on; the player switches off in
+    the menu what they do not want. mm2fix-original.ini: the look and all its parts off."""
 
     PARTS = ("Shadows", "AmbientOcclusion", "Reflections", "Lights", "Headlights", "Detail", "Ground", "Plants")
 
@@ -195,9 +195,10 @@ class ShippedSettings(unittest.TestCase):
         ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
         for section in ("display", "hud", "vkr", "scene"):
             self.assertEqual(ini[section]["Enabled"], "1", f"[{section}]")
-        self.assertEqual(ini["vkr"]["Modern"], "0")
+        self.assertEqual(ini["vkr"]["Modern"], "1")
         for part in self.PARTS:
-            self.assertEqual(ini["vkr"][part], "0", part)
+            self.assertEqual(ini["vkr"][part], "1", part)
+        self.assertEqual(ini["vkr"]["ReflectionStrength"], "50")
         for strength in ("ShadowStrength", "AoStrength", "ReflectionStrength", "LightStrength", "HeadlightStrength", "GroundDetail", "Joints", "Wind", "Relief"):
             self.assertGreater(int(ini["vkr"][strength]), 0, f"{strength}: a part switched on in the menu must show something")
 
@@ -209,12 +210,13 @@ class ShippedSettings(unittest.TestCase):
         self.assertEqual([k for k in keys if k not in ini["vkr"]], [])
         self.assertEqual([p for p in self.PARTS if p not in keys], [], "a part of the look without a line in the menu")
 
-    def test_modern_preset(self):
-        r = subprocess.run(["sh", str(ROOT / "scripts/modern-ini.sh"), str(ROOT / "packaging/mm2fix.ini")], capture_output=True, text=True)
+    def test_original_preset(self):
+        r = subprocess.run(["sh", str(ROOT / "scripts/original-ini.sh"), str(ROOT / "packaging/mm2fix.ini")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         ini = self.read(r.stdout)
-        for key in ("Enabled", "Modern") + self.PARTS:
-            self.assertEqual(ini["vkr"][key], "1", key)
+        self.assertEqual(ini["vkr"]["Enabled"], "1")
+        for key in ("Modern",) + self.PARTS:
+            self.assertEqual(ini["vkr"][key], "0", key)
         base = self.read((ROOT / "packaging/mm2fix.ini").read_text())
         differ = {k for k in base["vkr"] if base["vkr"][k] != ini["vkr"][k]}
         self.assertEqual(differ, {"Modern"} | set(self.PARTS), "the preset differs from the shipped file in more than the switches")
@@ -292,7 +294,7 @@ class Kit(unittest.TestCase):
     """scripts/package.sh: what a player downloads. Built here from the repository alone,
     looked into, and the Linux installer run against a folder with the supported exe."""
 
-    FILES = {"mm2fix.dll", "mm2launch.exe", "mm2fix.ini", "mm2fix-modern.ini", "mm2fix-masks.bin",
+    FILES = {"mm2fix.dll", "mm2launch.exe", "mm2fix.ini", "mm2fix-original.ini", "mm2fix-masks.bin",
              "README.txt", "LICENSE.txt", "install.sh", "install.bat"}
 
     @classmethod
@@ -361,7 +363,7 @@ class Kit(unittest.TestCase):
         self.assertRegex(" ".join(lines[failed:]), r"exit /b 1")
 
     def test_line_ends(self):
-        for f in ("install.bat", "mm2fix.ini", "mm2fix-modern.ini", "README.txt", "LICENSE.txt"):
+        for f in ("install.bat", "mm2fix.ini", "mm2fix-original.ini", "README.txt", "LICENSE.txt"):
             self.assertIn(b"\r\n", (self.kit / f).read_bytes(), f)
         self.assertNotIn(b"\r", (self.kit / "install.sh").read_bytes())
 

@@ -24,8 +24,8 @@ if [ -n "$BUSY" ] && [ "${MM2_COST_ANYWAY:-0}" != 1 ]; then
 fi
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
-# the shipped settings (every part off), plus the test aid that puts the car in its place
-{ sed 's/^AutoSetup=1/AutoSetup=0/' packaging/mm2fix.ini; printf '\n[warp]\nEnabled=1\n'; } > work/mm2fix.ini
+# the kit's original-look settings (every part off), plus the test aid that puts the car in its place
+{ scripts/original-ini.sh packaging/mm2fix.ini | sed 's/^AutoSetup=1/AutoSetup=0/'; printf '\n[warp]\nEnabled=1\n'; } > work/mm2fix.ini
 rm -f work/run/gpucost/game/mm2fix-graphics.ini
 MM2_DISPLAY=gamescope MM2_GS_SIZE=1280x960 MM2_DESKTOP=off MM2_RUN_FOR=520 MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh gpucost -nomovie >/dev/null 2>&1 &

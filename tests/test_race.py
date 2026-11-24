@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 
-from common import key_colour_share, OWNER_INI, ROOT, drive, fixlog, need_free_machine, run_dir
+from common import key_colour_share, original_look_ini, OWNER_INI, ROOT, drive, fixlog, need_free_machine, run_dir
 
 
 def result(line):
@@ -252,20 +252,20 @@ class SunShadows(unittest.TestCase):
 
 
 class ShippedDefaults(unittest.TestCase):
-    """The settings a player gets (packaging/mm2fix.ini, unchanged but for the pad's
-    automatic set-up, which would take the keys from the driver): until research 63 no
-    test ran them. Our renderer draws the original look; nothing of the modern look runs
-    and module scene does not have blocks out of sight drawn. Then, as a player would in
-    the menu, the modern look and every part of it are switched on one after another,
-    from "off at the start": each must come on. (The first version of this test switched
-    on shadows alone and missed that window glass and pavement joints never came on.)"""
+    """The kit's other settings file, mm2fix-original.ini: our renderer in the game's original
+    look, the modern look and every part of it off (until 2026-11-24 this was what a player
+    got as installed, hence the class's name). Nothing of the modern look runs and module
+    scene does not have blocks out of sight drawn. Then, as a player would in the menu,
+    the modern look and every part of it are switched on one after another, from "off at
+    the start": each must come on. (The first version of this test switched on shadows
+    alone and missed that window glass and pavement joints never came on.)"""
 
     PARTS = ("shadows", "ao", "reflections", "lights", "detail", "ground")   # the switch files of scripts/ctl.sh
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        ini = original_look_ini()
         game = run_dir("test-shipped") / "game"
         (game / "mm2fix-graphics.ini").unlink(missing_ok=True)   # a player's first start: nothing saved
         shutil.rmtree(game / "mm2fix-cache", ignore_errors=True)  # and no maps made yet
@@ -455,11 +455,55 @@ class CopyToWindow(DisplayAndHud):
     owner's Nvidia machine, where the kit showed nothing but the key colour at 2560x1440 and
     a picture with a resolution set (research 64). The modern look, as on that machine."""
     NAME = "test-copy"
-    VKR_EXTRA = "CopyToWindow=1\nModern=1\n"
+    VKR_EXTRA = "CopyToWindow=1\n"
 
     def test_the_picture_is_copied(self):
         self.assertIn("the picture is worked out at 1280x960 and copied into the window's image", self.log)
         self.assertNotIn("vkr: window image:", self.log, "a call for the window's images did not succeed")
+
+
+class Mirror(unittest.TestCase):
+    """The rear mirror (Backspace held) is a second view drawn before the road view. Reported
+    by the owner 2026-11-24: with the mirror on, the fog distance of our picture changed.
+    A view's fog was taken at the view's first draw, which is drawn before the game sets
+    that view's fog: the road view got the mirror's. Here: the road view's fog range with
+    the mirror held is the one it has without."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+
+        def ctl(*args):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), "test-mirror", *args], capture_output=True)
+
+        def script(name):
+            ctl("warp", "66.5", "0.5", "85", "40"); time.sleep(14)   # one statistics line at least without the mirror
+            cls.cut = len(fixlog(name))
+            ctl("down", "BackSpace"); time.sleep(24); ctl("up", "BackSpace")
+            return ""
+
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0") + "\n[warp]\nEnabled=1\n"
+        drive("test-mirror", ini, 1, script=script)
+        cls.log = fixlog("test-mirror")
+
+    @staticmethod
+    def road_views(text):
+        """(number of views, fog range of the largest view) per statistics line."""
+        out = []
+        for line in re.findall(r"vkr: views of the last frame: ([^\n]*)", text):
+            views = re.findall(r"\d+: (\d+)% x (\d+)% of the picture, fog (-?\d+) to (-?\d+)", line)
+            if views:
+                big = max(views, key=lambda v: int(v[0]) * int(v[1]))
+                out.append((len(views), (int(big[2]), int(big[3]))))
+        return out
+
+    def test_the_road_view_keeps_its_fog_with_the_mirror_on(self):
+        before, during = self.road_views(self.log[:self.cut]), self.road_views(self.log[self.cut:])
+        self.assertTrue(before, "no statistics line before the mirror")
+        mirrored = [fog for n, fog in during if n > before[-1][0]]
+        self.assertTrue(mirrored, f"the mirror did not add a view: {before} then {during}")
+        self.assertEqual(set(mirrored), {before[-1][1]}, f"the road view's fog without the mirror {before[-1][1]}, with it {mirrored}")
+        self.assertNotIn("EXCEPTION #", self.log)
 
 
 class MenuKeys(unittest.TestCase):
@@ -544,7 +588,8 @@ class Validation(unittest.TestCase):
 
     @staticmethod
     def ini():
-        return OWNER_INI + "[vkr]\nEnabled=1\nModern=1\nTestInvalid=1\n[scene]\nEnabled=1\n"
+        # what a player gets as installed: the modern look with every part on
+        return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("[vkr]\n", "[vkr]\nTestInvalid=1\n", 1)
 
     @classmethod
     def setUpClass(cls):
@@ -581,17 +626,15 @@ class Validation(unittest.TestCase):
 
 
 class ValidationOriginalLook(Validation):
-    """The same for what a player gets as installed: the shipped settings, the original look
-    drawn straight into the window's image. Until research 64 only the modern look had been
-    under the layer, and this route had never run on the owner's Nvidia card, where the
-    first kit with these settings showed nothing but the key colour."""
+    """The same for the original look (mm2fix-original.ini), which is drawn straight into the
+    window's image. Until research 64 only the modern look had been under the layer."""
     NAME = "test-validation-orig"
     ENTER = None
     RAN = "ambient occlusion not drawn"
 
     @staticmethod
     def ini():
-        return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("[vkr]\n", "[vkr]\nTestInvalid=1\n", 1)
+        return original_look_ini().replace("[vkr]\n", "[vkr]\nTestInvalid=1\n", 1)
 
 
 class RendererFailures(unittest.TestCase):

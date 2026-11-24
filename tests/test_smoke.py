@@ -78,7 +78,7 @@ class Smoke(unittest.TestCase):
 
     def test_without_a_saved_file_the_shipped_settings_hold(self):
         """(Class SavedSettings is the other half: a saved file wins.)"""
-        self.assertIn("vkr: starts in the original look; parts switched on: shadows 0, ambient occlusion 0, reflections 0, night lights 0, window glass 0, ground detail 0", self.log)
+        self.assertIn("vkr: starts in the modern look; parts switched on: shadows 1, ambient occlusion 1, reflections 1, night lights 1, window glass 1, ground detail 1", self.log)
         self.assertNotIn("saved settings read", self.log)
 
     def test_screenshot_shows_something(self):
@@ -95,14 +95,14 @@ if __name__ == "__main__":
 class SavedSettings(unittest.TestCase):
     """What the player saved in the menu (mm2fix-graphics.ini beside the game) wins over
     mm2fix.ini at the next start. Here: the shipped settings (the modern look and its parts
-    off) with a saved file that has the modern look and two parts on."""
+    on) with a saved file that has the modern look and sun shadows off."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
         name = "test-smoke-saved"
         saved = ROOT / "work/test-saved-graphics.ini"
-        saved.write_text("[vkr]\nModern=1\nShadows=1\nReflections=1\nShadowStrength=70\n")
+        saved.write_text("[vkr]\nModern=0\nShadows=0\nReflections=1\nShadowStrength=70\n")
         try:
             with TestIni((ROOT / "packaging/mm2fix.ini").read_text()):
                 proc = start_game(name, 45, display="xvfb", game_env={"MM2_GRAPHICS_INI": str(saved)})
@@ -114,4 +114,4 @@ class SavedSettings(unittest.TestCase):
 
     def test_the_saved_settings_win(self):
         self.assertIn("vkr: menu: 4 saved settings read", self.log)
-        self.assertIn("vkr: starts in the modern look; parts switched on: shadows 1, ambient occlusion 0, reflections 1, night lights 0, window glass 0, ground detail 0", self.log)
+        self.assertIn("vkr: starts in the original look; parts switched on: shadows 0, ambient occlusion 1, reflections 1, night lights 1, window glass 1, ground detail 1", self.log)

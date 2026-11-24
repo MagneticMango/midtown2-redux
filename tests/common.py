@@ -186,3 +186,11 @@ def key_colour_share(png):
     r = subprocess.run(["magick", str(png), "-fuzz", "12%", "-fill", "black", "+opaque", "#FF00FF", "-fill", "white", "-opaque", "#FF00FF",
                         "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
     return float(r.stdout or 1.0)
+
+
+def original_look_ini():
+    """The kit's mm2fix-original.ini: the shipped settings with the modern look and every part
+    of it off (scripts/original-ini.sh), and without the pad's automatic set-up, which would
+    take the keys from the driver."""
+    r = subprocess.run(["sh", str(ROOT / "scripts/original-ini.sh"), str(ROOT / "packaging/mm2fix.ini")], capture_output=True, text=True, check=True)
+    return r.stdout.replace("AutoSetup=1", "AutoSetup=0")

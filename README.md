@@ -56,7 +56,7 @@ Other editions are not supported; why is explained in
 Unpack the kit and run `install.sh <game folder>` (Linux) or `install.bat` (Windows,
 untested), then start the game through `mm2launch.exe`. Settings are in `mm2fix.ini`; the
 kit's `README.txt` explains them. As installed the game runs in a borderless window at the
-desktop's resolution with an enlarged HUD, drawn by our own renderer in the original look;
+desktop's resolution with an enlarged HUD, drawn by our own renderer in its modern look (every part on; the F9 menu switches parts off);
 the modern look and each of its parts are switched on in the F9 menu, which also shows the
 frame rate.
 

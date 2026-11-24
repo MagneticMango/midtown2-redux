@@ -114,9 +114,11 @@ Things that will trip you:
 - The owner's configuration for tests is `work/mm2fix.ini` with `[display] Enabled=1` and
   `[hud] Enabled=1`. In the code every module that changes the picture is off by default;
   the kit's `packaging/mm2fix.ini` switches display, hud, vkr and scene on, with the
-  modern look and each of its parts off (the owner, 2026-11-23: the player switches them
-  on in the menu). `scripts/modern-ini.sh` makes the all-on preset from it. The smoke
-  level and `race -k ShippedDefaults` run the shipped file.
+  modern look and each of its parts on and reflections at 50 % (the owner, 2026-11-24;
+  a day earlier: all parts off). `scripts/original-ini.sh` makes the kit's
+  `mm2fix-original.ini` from it (the look and its parts off). The smoke level and most
+  race classes run the shipped file; `race -k ShippedDefaults` and
+  `-k ValidationOriginalLook` run the original-look file.
 - `MM2_PROFILE=cruise-max` is the same plus free roam (Cruise) in San Francisco with all
   densities at maximum; Quick Race then starts free roam. Soak in free roam with
   `--roads`, at full window size (`[display] Enabled=1` in `work/mm2fix.ini`): the owner
@@ -334,7 +336,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   raised on purpose so that "no EXCEPTION record" means something. Software rendering:
   no statement about races or frame rate.
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
-  `SunShadows`, `ShippedDefaults` (the kit's settings, then the look switched on),
+  `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
+  on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
   `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
   not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no

@@ -70,10 +70,13 @@ enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signal
 #define MAX_FRAME_GLOWS 1024
 static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
-static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.3f;
+static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.5f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 1.0f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
+/* per view: the fog range of its first and last fogged draw, how many fogged draws, how often the range changed among them */
+typedef struct { float first[2], last[2]; uint32_t draws, ranges; } pass_fog;
+static pass_fog f_pass_fog[VKR_MAX_PASSES];
 static D3DVIEWPORT7 f_pass_vp;   /* the viewport the current pass was opened with */
 static int f_clear_depth, f_clear_color; static D3DCOLOR f_clear_argb; /* clears since the last draw */
 static int g_pic_w, g_pic_h;     /* size of the picture, for viewport rectangles */
@@ -301,6 +304,14 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                    st_written, st_why[0], st_why[1], st_why[2], st_why[3], st_why[4], st_why[5], st_why[6], st_why[7]);
         memset(st_why, 0, sizeof(st_why));
         st_written = 0;
+        {   /* the views of the last frame and their fog: the road view, the map, the mirror */
+            char line[400]; int at = 0; uint32_t v;
+            for (v = 0; v < f_npasses && at < 300; v++)
+                at += snprintf(line + at, sizeof(line) - (size_t)at, "%s%u: %.0f%% x %.0f%% of the picture, fog %.0f to %.0f (its fogged draws: %lu, first %.0f to %.0f, %lu ranges)", v ? "; " : "", (unsigned)v,
+                               (double)f_passes[v].w * 100.0, (double)f_passes[v].h * 100.0, (double)f_passes[v].fog_start, (double)f_passes[v].fog_end,
+                               (unsigned long)f_pass_fog[v].draws, (double)f_pass_fog[v].first[0], (double)f_pass_fog[v].first[1], (unsigned long)f_pass_fog[v].ranges);
+            if (f_npasses) log_printf("vkr: views of the last frame: %s", line);
+        }
         if (st_frames)
             log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
                        "skipped draws %ld, line draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld, draws in a state not reproduced %ld, light sets in the last frame %lu (over the limit %ld); textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
@@ -666,7 +677,7 @@ static void init(void)
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
-    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 30) / 100.0f; /* percent */
+    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 50) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);

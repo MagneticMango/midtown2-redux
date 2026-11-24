@@ -1922,6 +1922,40 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       logged with every swapchain. Cause not established; the race part of that
       machine's log is needed.
 
+65. **The owner's first session with kit 895f196 on the Nvidia machine** (2026-11-24).
+    - **A picture at 2560x1440** (reported: "works now with that resolution in default
+      settings"). Whether through `CopyToWindow=1` or by the new settings file alone was
+      not said; the cause of the key-colour picture of finding 64 stays open until then.
+    - **Under 40 frames per second there at 2560x1440** (reported; fine at 1920x1080).
+      Not examined: that machine's statistics lines ("vkr: N frames, ... capture, 2D
+      layer, render ms") are needed. Here at 2560x1440 on the AMD card, original look:
+      capture 0.8 ms, 2D layer 1.3 ms, render 1.3 ms per frame (run `big`).
+    - **The rear mirror changed the fog** (reported; reproduced, `race -k Mirror`). The
+      mirror (Backspace held) is a second view drawn before the road view. A view's fog
+      was taken when the view opened, at its first draw of any kind; the game sets a
+      view's fog after that draw. New statistics line "vkr: views of the last frame":
+      with the mirror the road view had fog 70 to 100 while its fogged draws were drawn
+      with 600 to 1000, and the mirror the reverse. Now a view's fog is that of its
+      first fogged draw; same run after: 600 to 1000 and 70 to 100. In every line seen
+      a view's fogged draws share one range.
+    - **"Fog feels too close with the new engine"** (reported, not reproduced). Without
+      the mirror the road view's fog is the game's own figures (600 to 1000 by day in
+      free roam, cruise profile), applied by depth along the view as the game's
+      renderer does. Not compared by picture; the modern look adds no haze of its own
+      that I know of, but its tone curve and reflections of the sky may read as haze.
+      Open: a still of both renderers at a place the owner names.
+    - **The pause menu "all over the place" at high resolution** (reported; reproduced
+      at 2560x1440 in both renderers, `work/run/big/r-menu-*.png`). Module hud leaves
+      alone what lies wholly in the middle of the screen (a fifth in from the sides, a
+      tenth from top and bottom). Logged at 2560x1440: the menu's rows are 1536x115 at
+      512, and the "Resume Driving" box is 768x116 at 1280,1181: it ends at 1297, one
+      pixel below nine tenths of 1440, was taken for a piece of the HUD, enlarged 1.8
+      times and moved. The area now has a fiftieth of the height to spare (host test
+      with the logged figures at five screen sizes).
+    - **Defaults** (the owner's decision): the modern look and every part on as
+      installed, reflections at 50 %. The kit's second settings file is now
+      `mm2fix-original.ini` (all of it off).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
