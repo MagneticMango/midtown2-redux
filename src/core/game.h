@@ -280,4 +280,19 @@
 #define GAME_DRAW_RAIL_VEHICLE_B_FN 0x543BA0
 #define GAME_DRAW_GIZMO_OTHER_FN 0x578240
 
+/* Object detail by distance. The function at 0x443E50 (thiscall on the level object, one
+ * argument 0..3, "ret 4") is a switch that writes four floats: 0x5C6660 (20, 30, 40, 70),
+ * 0x5C665C (70, 90, 100, 130), 0x5C6658 (150, 175, 200, 200) and 0x5C571C (200, 250, 300,
+ * 300). 0x5C6660, 0x5C665C and 0x5C6658 are read in one function (0x464A8C to 0x464ACE:
+ * the choice between an object's versions), 0x5C571C at five places from 0x445DC8 to
+ * 0x446163. Found by disassembling 0x443E50 and searching the exe for the four addresses
+ * (research 67); the reference project mm2hook calls the function cityLevel::SetObjectDetail
+ * and names the values no-draw, very low, low and medium thresholds, which fits. */
+#define GAME_LOD_SET_FN 0x443E50
+#define GAME_LOD_SET_PROLOGUE 6
+#define GAME_LOD_MEDIUM_FROM 0x5C6660   /* full detail up to here */
+#define GAME_LOD_LOW_FROM 0x5C665C
+#define GAME_LOD_LOWEST_FROM 0x5C6658
+#define GAME_LOD_NOTHING_FROM 0x5C571C
+
 #endif

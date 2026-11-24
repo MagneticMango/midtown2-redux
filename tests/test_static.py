@@ -193,7 +193,7 @@ class ShippedSettings(unittest.TestCase):
 
     def test_defaults(self):
         ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
-        for section in ("display", "hud", "vkr", "scene"):
+        for section in ("display", "hud", "vkr", "scene", "lod"):
             self.assertEqual(ini[section]["Enabled"], "1", f"[{section}]")
         self.assertEqual(ini["vkr"]["Modern"], "1")
         for part in self.PARTS:

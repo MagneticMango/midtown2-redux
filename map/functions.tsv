@@ -965,7 +965,7 @@ addr	size	name	provenance	note
 00443970	391			
 00443b00	94			
 00443b60	659			
-00443e50	198			
+00443e50	198	level_set_detail_distances	manual	switch on the object detail option (0..3) writing the four distances at which an object's versions change (0x5C6660, 0x5C665C, 0x5C6658, 0x5C571C). Disassembled; name is ours. The reference project mm2hook has this as cityLevel::SetObjectDetail
 00443f30	4522	cityLevel::Load	string	
 004450e0	83			
 00445140	152			
@@ -8714,6 +8714,10 @@ addr	size	name	provenance	note
 005af17b	11	Unwind@005af17b	ghidra-fid	
 005af190	11	Unwind@005af190	ghidra-fid	
 005c28fc		g_build_string	manual	data: \"Angel: 3393 / Nov  3 2000 14:34:22\"
+005c571c		lod_nothing_from	manual	data: float, metres: objects further away are not drawn (200, 250, 300, 300); read at five places from 0x445DC8
+005c6658		lod_lowest_from	manual	data: float, metres (150, 175, 200, 200)
+005c665c		lod_low_from	manual	data: float, metres (70, 90, 100, 130)
+005c6660		lod_medium_from	manual	data: float, metres: objects nearer are drawn in full detail (20, 30, 40 or 70 by the option). Written only at 0x443E50, read at 0x464ACE
 006276f8		session_state_ptr	manual	global: pointer to the session's state (what was chosen on the Races page). Read at the start of cityLevel::Load (0x443F30); the field at +0x58 is the weather (0 clear, 1 cloudy, 2 foggy, 3 raining: the rain is created when it is 3), logged in all four. Name is ours. The reference project mm2hook has this address as dgStatePack::Instance (read as a cross-check, name not taken)
 0062997c		room_geometry_table	manual	global: pointer to the table of the rooms' geometry objects, indexed by room number (0x4459C9: the object handed to 0x448330). Name is ours
 00655d9c		lvlLevel::Singleton	manual	global: pointer to the city's level object; +0x08 the table of room records (bounding sphere at +0x0C..+0x18, ambient colour at +0x1C), +0x0C the number of rooms (1172 in San Francisco, read at run time). From 0x443625 and the room loop of 0x445820. Name is ours, after the reference project's class name

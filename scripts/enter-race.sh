@@ -31,6 +31,17 @@ else
   sleep 0.5; "$C" "$NAME" shot races-page >/dev/null
   "$C" "$NAME" click 525 447             # Races: Select Vehicle
 fi
+# MM2_VEHICLE, MM2_COLOR: clicks on the arrows of Vehicle and Color on the vehicle page
+# (positive = down arrow, negative = up arrow), from the profile's last car (the Panoz
+# Roadster, blue). Vehicle: -7 the VW New Beetle, -14 the New Beetle RSi, -4 the Ford F-350. Check vehicle-page.png for the result.
+if [ "${MM2_VEHICLE:-0}" != 0 ] || [ "${MM2_COLOR:-0}" != 0 ]; then
+  sleep 5
+  varrows() { n=$1; y=$4; [ "$n" -lt 0 ] && { n=$((-n)); y=$3; }
+    i=0; while [ $i -lt "$n" ]; do "$C" "$NAME" click "$2" "$y"; sleep 1.5; i=$((i + 1)); done; }
+  varrows "${MM2_VEHICLE:-0}" 622 278 296
+  varrows "${MM2_COLOR:-0}" 622 318 334
+  sleep 1; "$C" "$NAME" shot vehicle-page >/dev/null
+fi
 sleep 6; "$C" "$NAME" click 525 447      # vehicle select: Go Drive
 waitfor 'Just before GameLoop' 2 180 || exit 1
 sleep 3; echo "race running"

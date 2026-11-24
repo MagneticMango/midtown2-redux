@@ -25,6 +25,7 @@ static float g_dusk_beams = 0.35f; /* [vkr] DuskHeadlights: the beams' strength 
 static int g_night; /* a lamp's or a headlight's glow has been drawn since the picture last stopped: it is night */
 static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
+static float g_tail_strength = 0.3f; /* [vkr] TailLights, percent: how much red the cars' tail lights throw on what is near */
 static int g_small_lights = 1; /* [vkr] SmallLights: signals and tail lights */
 static float g_rain_rings = 0.25f; /* [vkr] RainRings: percent */
 #define MAX_HEAD_CARS 96
@@ -274,7 +275,7 @@ static void collect_lights(void)
             if (f_glows[i].draw >= f_ndraws) continue;
             d = &f_draws[f_glows[i].draw];
             if (d->kind != VKR_KIND_GLOW || d->index_count < 6) continue;
-            if (cls == GLOW_TAIL) { square_middle(d, 0, d->index_count - d->index_count % 6, c); note_small(c, cam, 5.0f, 0.35f, 0.2f); continue; }
+            if (cls == GLOW_TAIL) { square_middle(d, 0, d->index_count - d->index_count % 6, c); note_small(c, cam, 5.0f * g_tail_strength, 0.35f * g_tail_strength, 0.2f * g_tail_strength); continue; }
             if (cls != GLOW_SIG_RED && cls != GLOW_SIG_GRN && !(cls == GLOW_LAMP && is_signal(d->object))) continue;
             for (k = 0; k + 6 <= d->index_count; k += 6) {
                 square_middle(d, k, 6, c);

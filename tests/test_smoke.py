@@ -48,7 +48,7 @@ class Smoke(unittest.TestCase):
     def test_modules_switch_as_configured(self):
         for name, (_, _, default_on) in modules_in_source().items():
             # the shipped settings switch these on over the code's default (test aids stay off)
-            want = "on" if default_on or name in ("display", "hud", "vkr", "scene") else "off"
+            want = "on" if default_on or name in ("display", "hud", "vkr", "scene", "lod") else "off"
             with self.subTest(module=name):
                 self.assertRegex(self.log, rf"module {name}: {want}\b")
 

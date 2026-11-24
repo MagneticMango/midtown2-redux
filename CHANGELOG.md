@@ -31,6 +31,13 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   longer garbled: while a menu is up over the race nothing is enlarged (reported by the
   owner at 2560x1440; reproduced; the screens' pieces lie all over the picture, so the
   "leave the middle alone" rule could not hold). [66]
+- **Full-detail models from three times as far** (module `lod`, on as installed): the
+  game draws buildings' fronts, props and cars in full detail only up to 70 m at its
+  highest setting and nothing beyond 300 m, which shows as pop-in. `[lod] Scale=300`
+  multiplies its four distances (210 m, 390 m, 600 m, 900 m). Measured here: 30 % more
+  draws, 0.5 ms more per frame, one point more GPU load. [67]
+- **Tail lights throw less red on the road** (`[vkr] TailLights=30`, percent; was the
+  equivalent of 100: a red wash around every car at dusk). [67]
 - **No second pointer in the menus with a pad.** The arrow we drew where the pad moves
   the pointer is off: it was made for a report that turned out to be the remote
   desktop's doing, and on a real screen it stood beside the system's pointer

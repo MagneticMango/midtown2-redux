@@ -674,6 +674,7 @@ static void init(void)
     g_plant_detail = (float)cfg_int("vkr", "PlantDetail", 100) / 100.0f; /* percent: made-up detail on trunks and leaves */
     g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 50) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
     g_relief = (float)cfg_int("vkr", "Relief", 5) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
+    g_tail_strength = (float)cfg_int("vkr", "TailLights", 30) / 100.0f;
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */

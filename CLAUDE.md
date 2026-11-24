@@ -152,7 +152,10 @@ Things that will trip you:
 - "Vehicle N biffed." (also Opp, Cop, Ped) in the game's output is the game's own
   exception handler around each AI object's update: a fault was caught and the game went
   on. The `EXCEPTION` record just above it in `mm2fix.log` says where (research 43).
-- `scripts/enter-race.sh` takes `MM2_TIME` (-1 morning, 1 evening, 2 night),
+- Module `lod` (`[lod] Scale`, percent) multiplies the distances at which the game
+  changes an object's version (research 67); on in the kit.
+- `scripts/enter-race.sh` takes `MM2_VEHICLE` (clicks on the vehicle page: -7 the VW New
+  Beetle), `MM2_TIME` (-1 morning, 1 evening, 2 night),
   `MM2_WEATHER` (1 cloudy, 2 foggy, 3 raining) and `MM2_CITY` (1 London): clicks on the
   Races page. `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
   through our renderer and the game's; `scripts/vkr-menu.sh` goes race, menu, race.
@@ -338,6 +341,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
+  `DetailDistance` (module lod),
   `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
   not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no

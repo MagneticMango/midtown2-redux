@@ -1985,6 +1985,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       `race -k DisplayAndHud` asserts "some while driving, none on the controls
       screen" (and so do its two subclasses).
 
+67. **Detail by distance, and a car that "looks very wrong" in the evening** (2026-11-24).
+    - **The game's object detail distances** (reported by the owner: pop-in from low
+      to high detail is very noticeable; cause found by disassembly, effect measured,
+      the owner's eye still owed). The function at 0x443E50 writes four distances from
+      the "object detail" option (addresses in `game.h`): at the highest option full
+      detail to 70 m, medium to 130 m, low to 200 m, nothing beyond 300 m. Module `lod`
+      multiplies them after the game set them (`[lod] Scale`, 300 as shipped: 210, 390,
+      600, 900 m; `race -k DetailDistance`). Standing on the boulevard by day, modern
+      look, 1280x960 (run `lodab`, one run each): 2,010 draws per frame with the
+      game's distances, 2,630 with three times as far; capture 0.55 to 0.70 ms, render
+      3.0 to 3.35 ms, GPU load 30 to 31 %. Not touched: the detail of the city's own
+      blocks (ground and buildings of a room), which `cityLevel::draw_frame` chooses by
+      distance in another way, and the game's lower-detail textures. If pop-in remains
+      it is one of those.
+    - **"The new VW Beetle looks very wrong on evening"** (reported; what was meant is
+      not confirmed). An evening frame with the VW New Beetle (`MM2_VEHICLE=-7`,
+      standing on the boulevard) against the game's own picture and with single parts
+      off: the body matches; what differs is a red wash on the road around the car,
+      gone with night lights off. It is the tail lights (one light of strength 5 and
+      14 m reach per glow), and the Panoz has it as well. `[vkr] TailLights` (percent)
+      now sets their strength, 30 as shipped; stills at 100, 30 and 10 in
+      `work/report/review/tail-lights-100-30-10-panoz100.png` for the owner to choose.
+      Also seen and not changed: the headlight beams start beside the roof with a hard
+      edge, and the rear window shows a vertical split in the modern look.
+    - `scripts/enter-race.sh` takes `MM2_VEHICLE` and `MM2_COLOR` (clicks on the
+      vehicle page). A warp to the quay with the Beetle ended at the start again
+      (the game put the car back; cause not looked at).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

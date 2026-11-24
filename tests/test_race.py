@@ -527,6 +527,33 @@ class Mirror(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class DetailDistance(unittest.TestCase):
+    """Module lod: the distances at which the game changes an object's version are multiplied
+    ([lod] Scale, 300 percent as shipped). The game sets them when a race starts; the
+    module's line says what they were and what they are."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        cls.line = drive("test-lod", ini, 1)
+        cls.log = fixlog("test-lod")
+
+    def test_the_distances_are_scaled(self):
+        self.assertIn("module lod: on", self.log)
+        m = re.findall(r"lod: the game set its object detail: full detail to (\d+) m \(the game: (\d+)\), medium to (\d+) \((\d+)\), low to (\d+) \((\d+)\), nothing beyond (\d+) \((\d+)\)", self.log)
+        self.assertTrue(m, "the game did not set its object detail, or the module did not see it")
+        got = [int(x) for x in m[-1]]
+        self.assertIn(tuple(got[1::2]), {(20, 70, 150, 200), (30, 90, 175, 250), (40, 100, 200, 300), (70, 130, 200, 300)}, "the game's own distances are not one of its four sets")
+        self.assertEqual(got[0::2], [3 * x for x in got[1::2]])
+
+    def test_the_drive_survives(self):
+        self.assertTrue(result(self.line)["survived"], self.line)
+        self.assertNotIn("EXCEPTION #", self.log)
+        fps = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", self.log))
+        self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
+
+
 class MenuKeys(unittest.TestCase):
     """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
     the menu is open its keys must not reach the game: until research 64 the car drove off

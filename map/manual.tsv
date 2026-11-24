@@ -86,3 +86,8 @@ addr	name	note
 00549060	aiPath::AddVehicleToLane	appends a car to a lane's chain (side, lane): sets the last-car entry, the two chain pointers and raises the count. Decompiled. Name ours
 00548e70	aiPath::PopVehicleFromLane	takes the first car off a lane's chain (message "I'm trying to pop a vehicle off a ..."); any other car goes to 0x549540. Decompiled. Name ours
 00549540	aiPath::RemoveVehicleFromLane	takes a car out of the middle of a lane's chain; relinks the car before it only if both report the same road number (research 56). Decompiled. Name ours
+00443e50	level_set_detail_distances	switch on the object detail option (0..3) writing the four distances at which an object's versions change (0x5C6660, 0x5C665C, 0x5C6658, 0x5C571C). Disassembled; name is ours. The reference project mm2hook has this as cityLevel::SetObjectDetail
+005c6660	lod_medium_from	data: float, metres: objects nearer are drawn in full detail (20, 30, 40 or 70 by the option). Written only at 0x443E50, read at 0x464ACE
+005c665c	lod_low_from	data: float, metres (70, 90, 100, 130)
+005c6658	lod_lowest_from	data: float, metres (150, 175, 200, 200)
+005c571c	lod_nothing_from	data: float, metres: objects further away are not drawn (200, 250, 300, 300); read at five places from 0x445DC8
