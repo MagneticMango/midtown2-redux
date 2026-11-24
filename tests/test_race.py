@@ -554,6 +554,41 @@ class DetailDistance(unittest.TestCase):
         self.assertTrue(fps and fps[len(fps) // 2] > 50, f"perf lines: {fps}")
 
 
+class SirenLights(unittest.TestCase):
+    """The lamps of a police car's light bar are lights (research 68): by day, in the police
+    Mustang with its siren on (Enter), the renderer counts them, and it is still day for it
+    (their glows have the headlights' texture, and the headlights that flash with them say nothing about the hour)."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+
+        def script(name):
+            ctl = str(ROOT / "scripts/ctl.sh")
+            time.sleep(3)
+            subprocess.run([ctl, name, "down", "Return"]); time.sleep(0.3); subprocess.run([ctl, name, "up", "Return"])
+            time.sleep(40)
+
+        drive("test-siren", ini, 1, script=script, enter_env={"MM2_VEHICLE": "-2"})
+        cls.log = fixlog("test-siren")
+
+    def test_the_lamps_are_lights(self):
+        n = [int(x) for x in re.findall(r"lamps of police light bars lit at once, at most (\d+)", self.log)]
+        self.assertTrue(n and max(n) >= 2, f"lamps of the light bar counted as lights: {n}")
+
+    def test_it_stays_day(self):
+        """With its siren the game also flashes the car's own headlights: one car with headlight
+        glows, and that must not make it night for the renderer (signals and tail lights
+        throw light only at night, the bar's lamps always)."""
+        heads = [int(x) for x in re.findall(r"cars with headlight glows (\d+)", self.log)]
+        self.assertTrue(heads, "no line about the night lights")
+        self.assertLessEqual(max(heads), 1, f"more than the police car's own headlights: {heads}")
+        small = [(int(a), int(b)) for a, b in re.findall(r"signals and tail lights (\d+); lamps of police light bars lit at once, at most (\d+)", self.log)]
+        self.assertTrue(all(a <= b for a, b in small), f"small lights beyond the bar's lamps by day (small lights now, the bar's lamps at most): {small}")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class MenuKeys(unittest.TestCase):
     """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
     the menu is open its keys must not reach the game: until research 64 the car drove off

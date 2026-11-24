@@ -1,0 +1,29 @@
+/* Plain logic for the flashing lights of police cars (research 68), kept apart so that
+ * the host tests can run it.
+ *
+ * The game draws each lamp of a light bar as a glow with the headlights' texture
+ * (lt_glow), tinted by its vertex colour (red 121 12 12, blue 8 0 121 in build 3393)
+ * and growing and shrinking as it flashes: from nothing to about 1.36 m from its middle
+ * to a corner. A headlight's glow is white or nearly so. */
+#ifndef SIRENGLOW_H
+#define SIRENGLOW_H
+
+enum { SIREN_NONE, SIREN_RED, SIREN_BLUE };
+#define SIREN_FULL_SIZE 1.3f
+
+/* Which lamp of a light bar a glow of this colour is (0..255 each), if any. */
+static inline int siren_colour(float r, float g, float b)
+{
+    if (r >= 40.0f && r > 3.0f * b && r > 3.0f * g) return SIREN_RED;
+    if (b >= 40.0f && b > 3.0f * r && b > 3.0f * g) return SIREN_BLUE;
+    return SIREN_NONE;
+}
+
+/* How bright the lamp is at this moment (0..1), from the size of its glow. */
+static inline float siren_pulse(float size)
+{
+    float p = size / SIREN_FULL_SIZE;
+    return p < 0.0f ? 0.0f : p > 1.0f ? 1.0f : p;
+}
+
+#endif

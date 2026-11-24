@@ -2013,6 +2013,27 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       vehicle page). A warp to the quay with the Beetle ended at the start again
       (the game put the car back; cause not looked at).
 
+68. **Police lights as lights** (2026-11-24; asked for by the owner). How the game
+    draws them (found with `[vkr] ReportGlows` driving the police Mustang,
+    `MM2_VEHICLE=-2`, siren on with Enter): each lamp of the light bar is a glow with
+    the headlights' texture `lt_glow`, tinted by vertex colour (red 121 12 12, blue
+    8 0 121), four per car, growing from nothing to about 1.36 m as it flashes. Our
+    night lights took them for headlights (same texture). With the siren the game also
+    flashes the car's own headlights (warm white glows at 0.6 m, by day too: glow
+    report of run `siren`), and any headlight glow meant night to our renderer:
+    signals and tail lights threw light by day while a siren ran (reproduced: the
+    first run of `race -k SirenLights`, 12 small lights by day, log kept as
+    `work/report/review/siren-day-headlights.log`). Headlights of a car with a light
+    bar no longer decide the hour. Now: `src/modules/sirenglow.h` tells them
+    by colour (host test), each lit lamp is a small all-round light of 30 m reach whose
+    strength follows the glow's size, at half strength under lit street lamps, 0.12 at
+    dusk and 0.025 by day (set by eye on stills: the first try at one strength for all
+    flooded the day picture red). `[vkr] SirenLights` (percent). They share the dozen
+    small lights with signals and tail lights, nearest first; no shader was changed.
+    Stills night without/with, dusk, day: `work/report/review/siren-lights.png`.
+    Cost: not measured apart (at most four more of the 64 local lights). Owed: the
+    owner's eye, the Nvidia machine, and a look with several police cars at once.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

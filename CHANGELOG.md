@@ -36,6 +36,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   highest setting and nothing beyond 300 m, which shows as pop-in. `[lod] Scale=300`
   multiplies its four distances (210 m, 390 m, 600 m, 900 m). Measured here: 30 % more
   draws, 0.5 ms more per frame, one point more GPU load. [67]
+- **Police lights light what is around them**: the flashing red and blue lamps of a
+  light bar throw their colour on the road, the walls and the cars near, in step with
+  the game's own flashing; strong at night, faint by day (`[vkr] SirenLights`, percent;
+  part of the night lights' small lights). The lamps are no longer taken for headlights. [68]
 - **Tail lights throw less red on the road** (`[vkr] TailLights=30`, percent; was the
   equivalent of 100: a red wash around every car at dusk). [67]
 - **No second pointer in the menus with a pad.** The arrow we drew where the pad moves

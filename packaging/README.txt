@@ -39,6 +39,11 @@ What you see after installing
   under [display] in mm2fix.ini; F10 switches between our renderer and the game's
   while playing.
 
+Detail from further away
+  The game shows buildings, props and cars in full detail only up to 70 m. Module lod
+  makes that three times as far ([lod] Scale=300 in mm2fix.ini; 100 = the game's own,
+  Enabled=0 switches it off). Tried on one machine only.
+
 Modern look (experimental)
   On as installed, with every part. In a race press F9: a menu with every graphics
   setting and the frame rate. If the frame rate is too low, switch off parts one at a
@@ -47,6 +52,9 @@ Modern look (experimental)
   switches a switch over; the last line saves the settings as your default
   (mm2fix-graphics.ini). F8 switches all effects off for the moment. While the menu
   is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
+  With the night lights, a police car's flashing lamps light the road and walls
+  around it ([vkr] SirenLights, percent), and tail lights throw a little red
+  ([vkr] TailLights).
   If the picture is one flat colour with our renderer on (F10 brings the game's own
   picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
   [display] Width and Height. Seen once on an Nvidia card at 2560x1440 with a settings

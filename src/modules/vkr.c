@@ -21,6 +21,7 @@
 #include "vkr_menu.h"
 #include "vkr_ground.h"
 #include "vkr_texmaps.h"
+#include "sirenglow.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -69,6 +70,7 @@ enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signal
        GLOW_LAMP_WHITE /* fxltglow, s_fxltglow, s_ltglow, glowcircle: lamps with white light */, GLOW_SIG_RED /* s_red_glow */, GLOW_SIG_GRN /* s_grn_glow */ };
 #define MAX_FRAME_GLOWS 1024
 static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
+static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
 static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.7f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 1.0f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
@@ -347,7 +349,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                     float c[3] = { 0, 0, 0 }, col[4] = { 0, 0, 0, 0 }, ext = 0, nrm[3] = { 0, 0, 0 };
                     uint32_t k, n = 0, t;
                     const char *name = NULL;
-                    if (d->kind != VKR_KIND_GLOW || !d->index_count) continue;
+                    if ((d->kind != VKR_KIND_GLOW && !(g_report_additive && (d->flags & VKR_BLEND_ADD) && d->index_count <= 24)) || !d->index_count) continue;
                     total++;
                     if (shown >= 400) continue;
                     for (k = 0; k < d->index_count; k++) {
@@ -384,10 +386,10 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                             if (f_draws[j].object == d->object && d->object && f_draws[j].kind == VKR_KIND_VEHICLE) { body = 1; hx = f_draws[j].world[8]; hz = f_draws[j].world[10]; bx = f_draws[j].world[12]; bz = f_draws[j].world[14]; }
                         if (body) log_printf("vkr:   glow %lu's object has a vehicle body at %.1f %.1f, its z axis %.2f %.2f", (unsigned long)i, (double)bx, (double)bz, (double)hx, (double)hz);
                     }
-                    log_printf("vkr: glow %lu: object %lu, %lu indices, at %.1f %.1f %.1f, reach %.2f, facing %.2f %.2f %.2f, colour %.0f %.0f %.0f alpha %.0f, texture %s, flags %lx, pass %lu",
+                    log_printf("vkr: glow %lu: object %lu, %lu indices, at %.1f %.1f %.1f, reach %.2f, facing %.2f %.2f %.2f, colour %.0f %.0f %.0f alpha %.0f, texture %s, flags %lx, pass %lu, kind %d",
                                (unsigned long)i, (unsigned long)d->object, (unsigned long)d->index_count, (double)c[0], (double)c[1], (double)c[2], (double)ext,
                                (double)nrm[0], (double)nrm[1], (double)nrm[2], (double)(col[0] / n), (double)(col[1] / n), (double)(col[2] / n), (double)(col[3] / n),
-                               name ? name : "(no name)", (unsigned long)d->flags, (unsigned long)d->pass);
+                               name ? name : "(no name)", (unsigned long)d->flags, (unsigned long)d->pass, (int)d->kind);
                     shown++;
                 }
                 {
@@ -399,7 +401,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             }
             { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
             if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
-            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small);
+            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren);
+            st_siren = 0;
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
                        st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
@@ -675,6 +678,7 @@ static void init(void)
     g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 50) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
     g_relief = (float)cfg_int("vkr", "Relief", 5) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
     g_tail_strength = (float)cfg_int("vkr", "TailLights", 30) / 100.0f;
+    g_siren_strength = (float)cfg_int("vkr", "SirenLights", 100) / 100.0f;
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
@@ -682,6 +686,7 @@ static void init(void)
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
+    g_report_additive = cfg_int("vkr", "ReportAdditive", 0);
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
