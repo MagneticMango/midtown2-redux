@@ -49,7 +49,8 @@ Modern look (experimental)
   is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
   If the picture is one flat colour with our renderer on (F10 brings the game's own
   picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
-  [display] Width and Height. Seen on one Nvidia card at 2560x1440; cause not known yet.
+  [display] Width and Height. Seen once on an Nvidia card at 2560x1440 with a settings
+  file from an older kit; gone with this kit's own mm2fix.ini. Cause not known.
   mm2fix-original.ini is the same settings file with the modern look and every part
   switched off (the game looks as it always did, and it costs least): to use it, copy
   it into the game folder under the name mm2fix.ini.

@@ -198,7 +198,7 @@ class ShippedSettings(unittest.TestCase):
         self.assertEqual(ini["vkr"]["Modern"], "1")
         for part in self.PARTS:
             self.assertEqual(ini["vkr"][part], "1", part)
-        self.assertEqual(ini["vkr"]["ReflectionStrength"], "50")
+        self.assertEqual(ini["vkr"]["ReflectionStrength"], "70")
         for strength in ("ShadowStrength", "AoStrength", "ReflectionStrength", "LightStrength", "HeadlightStrength", "GroundDetail", "Joints", "Wind", "Relief"):
             self.assertGreater(int(ini["vkr"][strength]), 0, f"{strength}: a part switched on in the menu must show something")
 

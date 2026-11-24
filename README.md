@@ -112,9 +112,9 @@ Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, 
 Next (after the review of 2026-11-23, research 63, which put stability and tests before
 further graphics work):
 
-1. **What the review left open**: nothing but the key colour with our renderer at
-   2560x1440 on the Nvidia machine (research 64; `[vkr] CopyToWindow=1` or a set
-   resolution is the way round it until the cause is known), the modern look on the
+1. **What the review left open**: why our renderer showed nothing but the key colour
+   at 2560x1440 on the Nvidia machine with an older kit's settings file (research 64
+   to 66; gone with the kit's own file, cause not known), the modern look on the
    Steam Deck and its cost there, the cause behind the broken lane chain (research 56),
    `src/vkr/vkr_vk.c` split into smaller files.
 2. **Step 9 of the graphics mode**: replacement textures next to the originals.

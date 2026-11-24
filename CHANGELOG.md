@@ -16,7 +16,7 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   modern look and each of its parts are off. The player switches on what they like in
   the F9 menu, one part at a time. `mm2fix-modern.ini` still has everything on. Before,
   all of these were off and the player had to copy a file.
-- **As installed, the modern look is on with every part, and reflections are at 50 %**
+- **As installed, the modern look is on with every part, and reflections are at 70 %**
   (were 30 %; the owner's decision, 2026-11-24, replacing the one above from the day
   before). `mm2fix-original.ini` in the kit has the look and its parts off;
   `mm2fix-modern.ini` is gone.
@@ -27,6 +27,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   pushed out of place from about 1080 lines up (reported by the owner at 2560x1440;
   reproduced: its lower edge lies one pixel outside the area the HUD scaling leaves
   alone). [65]
+- **No second pointer in the menus with a pad.** The arrow we drew where the pad moves
+  the pointer is off: it was made for a report that turned out to be the remote
+  desktop's doing, and on a real screen it stood beside the system's pointer
+  (`[pad] DrawPointer=1` brings it back). [66]
 - **The F9 menu shows the frame rate**, has a switch for all ground detail and one for
   wind and plant detail, and Enter switches a switch over (it used to raise values too).
 - **Keys of ours (F8, F9, F10 and the menu's) count only while the game is the window
@@ -45,8 +49,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the hand brake and every other key still work. `[vkr] MenuTakesKeys=0` gives the
   old behaviour. [64]
 - `[vkr] CopyToWindow=1`: the finished picture is copied into the window's image instead
-  of being drawn into it. A way round "nothing but one colour" at 2560x1440 on the
-  owner's Nvidia card (reported; cause open; not yet tried there). [64]
+  of being drawn into it. Made for "nothing but one colour" at 2560x1440 on the
+  owner's Nvidia card; not needed there in the end (the picture came with the kit's
+  own settings file; cause of the fault not known). [64, 66]
 - The HUD's pieces can no longer be placed outside the picture (found by a new test of
   the placement arithmetic for a 4K screen; never seen on a screen). [64]
 - **A steering wheel keeps working with a pad plugged in as well** (the pad used to take

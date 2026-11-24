@@ -338,6 +338,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      clipped to the small viewport the menu leaves set (reported by the owner: visible
      only in part of the screen); it now sets a full-frame viewport for its own draw.
      Checked by screenshot in five places on the main menu, corners included.
+     **Withdrawn by the owner 2026-11-24** (finding 66): the missing pointer was the
+     remote desktop's doing; on the real screen our arrow stood beside the system's.
+     The arrow is off (`[pad] DrawPointer`, default 0).
 
 34. **No sound on the owner's stream** (reported and fixed 2026-11-20). The game played
    into a 5.1 surround sink while the system default, which the stream captures,
@@ -1955,6 +1958,18 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - **Defaults** (the owner's decision): the modern look and every part on as
       installed, reflections at 50 %. The kit's second settings file is now
       `mm2fix-original.ini` (all of it off).
+
+66. **The owner's second session on the Nvidia machine** (2026-11-24, kit 25355c9).
+    - **The key-colour picture of finding 64 is gone there without `CopyToWindow`**,
+      after the old `mm2fix.ini` was deleted (reported). Kit and settings file changed
+      together, so the file is not proven the cause. One run here with the previous
+      kit's file (13ed227, everything switched on) on the current build at 2560x1440:
+      a picture, key colour share 0 (run `big`, `oldini.png`). Cause not established;
+      the old file is gone. `CopyToWindow` stays as a switch, off.
+    - **The pad's drawn pointer** is off (the report behind it was withdrawn, see
+      finding 28's pad entry). Not confirmed by the owner yet that the second pointer
+      was this one: it only shows while the pad was the last to move the pointer.
+    - Reflections 70 % as installed (the owner: 50 % was too subtle).
 
 ### Reported, not yet reproduced
 

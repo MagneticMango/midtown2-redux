@@ -70,7 +70,7 @@ enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signal
 #define MAX_FRAME_GLOWS 1024
 static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
-static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.5f;
+static int g_refl = 1, g_refl_show, g_game_shine; static float g_refl_strength = 0.7f;
 static int g_ao = 1, g_ao_show; static float g_ao_strength = 1.0f, g_ao_radius = 1.2f, g_ao_distance = 150.0f;
 static LONG st_lines;
 static vkr_pass f_passes[VKR_MAX_PASSES]; static uint32_t f_npasses;
@@ -677,7 +677,7 @@ static void init(void)
     g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
     g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
     g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
-    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 50) / 100.0f; /* percent */
+    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 70) / 100.0f; /* percent */
     g_refl_show = cfg_int("vkr", "ReflShow", 0);
     g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);

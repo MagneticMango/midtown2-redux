@@ -487,7 +487,10 @@ static void init(void)
         if (memcmp((void *)GAME_BEGINPHASE_FN, expect, sizeof(expect)) == 0) {
             *(void **)&real_BeginPhase = hook_function((void *)GAME_BEGINPHASE_FN, my_BeginPhase, GAME_BEGINPHASE_PROLOGUE);
             CloseHandle(CreateThread(NULL, 0, menu_thread, NULL, 0, NULL));
-            telemetry_set_overlay(draw_pad_cursor);
+            /* An arrow of our own where the pad moves the pointer: off since research 66. It was
+             * made for a report of "no pointer" that the owner withdrew (the missing pointer
+             * was the remote desktop's doing); on a real screen it stood beside the system's. */
+            if (cfg_int("pad", "DrawPointer", 0)) telemetry_set_overlay(draw_pad_cursor);
         } else {
             log_printf("pad: unexpected code at BeginPhase, menus with the pad are off");
         }
