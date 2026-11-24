@@ -303,6 +303,41 @@ int scene_car_placements(float (*out)[12], int max)
     return n;
 }
 
+int scene_bar_lamps(scene_bar_lamp *out, int max)
+{
+    int i, n = 0;
+    for (i = 0; i < MAX_KNOWN_CARS && n < max; i++) {
+        BYTE *owner = NULL, *bar = NULL, *lamps = NULL, *sim = NULL, on[2] = { 0, 0 };
+        float p[12];
+        int count = 0, k;
+        if (!g_car_models[i]) continue;
+        /* every step through a pointer of the game's is a guarded read: a car can be gone */
+        if (!mem_read(&owner, (BYTE *)g_car_models[i] + GAME_CARMODEL_OWNER, 4) || !owner) continue;
+        if (!mem_read(&bar, owner + GAME_CAR_LIGHTBAR, 4) || !bar) continue;
+        if (!mem_read(on, bar + GAME_LIGHTBAR_HAS, 2) || !on[GAME_LIGHTBAR_HAS] || !on[GAME_LIGHTBAR_ON]) continue;
+        if (!mem_read(&count, bar + GAME_LIGHTBAR_COUNT, 4) || count < 1 || count > GAME_LIGHTBAR_MAX) continue;
+        if (!mem_read(&lamps, bar + GAME_LIGHTBAR_LAMPS, 4) || !lamps) continue;
+        if (!mem_read(&sim, (BYTE *)g_car_models[i] + GAME_CARMODEL_CAR, 4) || !sim || !mem_read(p, sim + GAME_CAR_PLACEMENT, sizeof(p))) continue;
+        for (k = 0; k < count && n < max; k++) {
+            float at[3], dir[3], rgb[3], ex = 0.0f, len;
+            scene_bar_lamp *o = &out[n];
+            if (!mem_read(at, bar + GAME_LIGHTBAR_PLACES + 12 * k, 12) || !mem_read(dir, lamps + GAME_LAMP_SIZE * k + GAME_LAMP_DIRECTION, 12) ||
+                !mem_read(rgb, lamps + GAME_LAMP_SIZE * k + GAME_LAMP_COLOUR, 12) || !mem_read(&ex, lamps + GAME_LAMP_SIZE * k + GAME_LAMP_EXPONENT, 4)) break;
+            len = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+            /* what a lamp looks like: a place within the car, a direction of length one, a colour, a small exponent */
+            if (!(fabsf(at[0]) < 20.0f && fabsf(at[1]) < 20.0f && fabsf(at[2]) < 20.0f) || !(len > 0.9f && len < 1.1f) || !(ex >= 0.0f && ex < 64.0f) ||
+                !(rgb[0] >= 0.0f && rgb[0] <= 4.0f && rgb[1] >= 0.0f && rgb[1] <= 4.0f && rgb[2] >= 0.0f && rgb[2] <= 4.0f) || !(fabsf(p[9]) < 20000.0f && fabsf(p[10]) < 20000.0f && fabsf(p[11]) < 20000.0f)) continue;
+            o->pos[0] = at[0] * p[0] + at[1] * p[3] + at[2] * p[6] + p[9];
+            o->pos[1] = at[0] * p[1] + at[1] * p[4] + at[2] * p[7] + p[10];
+            o->pos[2] = at[0] * p[2] + at[1] * p[5] + at[2] * p[8] + p[11];
+            memcpy(o->dir, dir, 12); memcpy(o->rgb, rgb, 12); o->exponent = ex;
+            o->object = (unsigned int)(ULONG_PTR)g_car_models[i];
+            n++;
+        }
+    }
+    return n;
+}
+
 static void __thiscall my_draw(void **self, int detail)
 {
     int c = class_slot((void **)*self);

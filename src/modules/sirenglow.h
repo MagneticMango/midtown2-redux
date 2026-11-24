@@ -7,6 +7,7 @@
  * to a corner. A headlight's glow is white or nearly so. */
 #ifndef SIRENGLOW_H
 #define SIRENGLOW_H
+#include <math.h>
 
 enum { SIREN_NONE, SIREN_RED, SIREN_BLUE };
 #define SIREN_FULL_SIZE 1.3f
@@ -24,6 +25,21 @@ static inline float siren_pulse(float size)
 {
     float p = size / SIREN_FULL_SIZE;
     return p < 0.0f ? 0.0f : p > 1.0f ? 1.0f : p;
+}
+
+/* How bright a lamp of a light bar is from where the camera stands (0..1), by the game's
+ * own rule for its glow: the lamp is a turning spot, strongest along its direction,
+ * falling off as the cosine of the angle to the power of its exponent, dark behind. */
+static inline float siren_facing(const float *dir, const float *to_camera, float exponent)
+{
+    float d2 = to_camera[0] * to_camera[0] + to_camera[1] * to_camera[1] + to_camera[2] * to_camera[2], c, p = 1.0f;
+    int i, n = exponent < 0.5f ? 0 : exponent > 16.0f ? 16 : (int)(exponent + 0.5f);
+    if (d2 < 1e-6f) return 1.0f;
+    c = (dir[0] * to_camera[0] + dir[1] * to_camera[1] + dir[2] * to_camera[2]) / (float)sqrt((double)d2);
+    if (c <= 0.0f) return 0.0f;
+    if (c > 1.0f) c = 1.0f;
+    for (i = 0; i < n; i++) p *= c;
+    return p;
 }
 
 /* With its siren on the game strobes a police car's two headlights together (their glows

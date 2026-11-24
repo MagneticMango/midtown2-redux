@@ -345,7 +345,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights),
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `SirenBehind` (the bar of a car
+  that is not drawn, read from the game),
   `CarHalves` (a car's two halves lit alike: the evening start with the Beetle),
   `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
   not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's

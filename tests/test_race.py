@@ -627,6 +627,48 @@ class SirenLights(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class SirenBehind(unittest.TestCase):
+    """A light bar that is not drawn still throws its light (research 72): the game draws
+    nothing behind the camera, so a police car there gave no light unless the mirror was
+    up. Here the player's own police car seen from its bumper (the game does not draw it
+    then, nor its bar's glows), siren on, at night: the bar's lamps are read from the game
+    and made lights. Run once more with [vkr] SirenBehind=0, there are none."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+
+        def script(name):
+            ctl = [str(ROOT / "scripts/ctl.sh"), name]
+            subprocess.run(ctl + ["down", "Up"]); time.sleep(4); subprocess.run(ctl + ["up", "Up"])   # away from the start, where a bus arrives
+            subprocess.run(ctl + ["down", "space"]); time.sleep(3); subprocess.run(ctl + ["up", "space"])
+            subprocess.run(ctl + ["key", "c"], capture_output=True); time.sleep(1)                     # the bumper camera
+            subprocess.run(ctl + ["down", "Return"]); time.sleep(0.3); subprocess.run(ctl + ["up", "Return"])   # the siren
+            time.sleep(4)
+            subprocess.run(ctl + ["shot", "bumper"], capture_output=True)
+            time.sleep(28)
+
+        cls.logs = {}
+        for which, text in (("on", ini), ("off", ini.replace("SirenBehind=1", "SirenBehind=0"))):
+            drive("test-sirenbehind", text, 1, script=script, enter_env={"MM2_VEHICLE": "-2", "MM2_TIME": "2"})
+            cls.logs[which] = fixlog("test-sirenbehind")
+
+    @staticmethod
+    def lamps(log):
+        return [int(n) for n in re.findall(r"lamps of light bars of cars not drawn (\d+)", log)]
+
+    def test_the_bar_of_a_car_not_drawn_gives_light(self):
+        n = self.lamps(self.logs["on"])
+        self.assertTrue(n and max(n) > 0, f"no lamp of a bar that is not drawn made a light: {n}")
+        self.assertNotIn("EXCEPTION #", self.logs["on"])
+
+    def test_switched_off_there_is_none(self):
+        n = self.lamps(self.logs["off"])
+        self.assertTrue(n, "no line about the night lights")
+        self.assertEqual(max(n), 0, f"lamps though switched off: {n}")
+
+
 class MenuKeys(unittest.TestCase):
     """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
     the menu is open its keys must not reach the game: until research 64 the car drove off

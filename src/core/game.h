@@ -295,4 +295,29 @@
 #define GAME_LOD_LOWEST_FROM 0x5C6658
 #define GAME_LOD_NOTHING_FROM 0x5C571C
 
+/* A car's light bar (research 72; our own decompiles of 0x4CEB90, the tail of the car
+ * model's draw, of 0x4D6880, which draws the bar's glows, and of 0x59BA50, which gives a
+ * lamp's strength as the camera sees it). The model holds at +0x18 a pointer to the car
+ * (another object than the one at +0x1C with the placement); the car holds at +0xC8 a
+ * pointer to its light bar, or none. The bar: a byte "has lamps", a byte "switched on",
+ * at +4 the number of lamps, at +8 a pointer to the lamps (0x4C bytes each), from +0xC
+ * each lamp's place in the car's own frame (three floats). A lamp: at +4 its place in the
+ * world as of the last time it was drawn, at +0x10 the direction it points in (it turns),
+ * at +0x1C its colour (three floats, 0..1), at +0x30 the exponent of its beam. The glow
+ * the game draws is strength / distance squared times cos(angle to the camera) to that
+ * exponent, less 0.05. The reference project mm2hook has the same layout under its own
+ * names (vehSiren, ltLight). */
+#define GAME_CARMODEL_OWNER 0x18
+#define GAME_CAR_LIGHTBAR 0xC8
+#define GAME_LIGHTBAR_HAS 0x0
+#define GAME_LIGHTBAR_ON 0x1
+#define GAME_LIGHTBAR_COUNT 0x4
+#define GAME_LIGHTBAR_LAMPS 0x8
+#define GAME_LIGHTBAR_PLACES 0xC
+#define GAME_LAMP_SIZE 0x4C
+#define GAME_LAMP_DIRECTION 0x10
+#define GAME_LAMP_COLOUR 0x1C
+#define GAME_LAMP_EXPONENT 0x30
+#define GAME_LIGHTBAR_MAX 8
+
 #endif

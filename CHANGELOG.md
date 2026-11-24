@@ -41,6 +41,11 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **Police cars behind you light the road without the mirror**: the game draws nothing
+  behind the camera, and our lights came from what it draws, so a police car behind
+  was dark unless the rear mirror was up. The lamps of a light bar are now read from
+  the game for police cars that are not drawn (`[vkr] SirenBehind`). Ordinary traffic
+  behind you still gives no light: next. [72]
 - **With the rear mirror up, lamps no longer count twice**: the game draws a lamp's
   glow once per view that shows it, and we made a light of each: a police car's bar and
   headlights at double strength while the mirror showed them. One light per lamp now.

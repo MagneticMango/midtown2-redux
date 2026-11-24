@@ -53,8 +53,9 @@ Modern look (experimental)
   (mm2fix-graphics.ini). F8 switches all effects off for the moment. While the menu
   is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
   With the night lights, a police car's flashing lamps light the road and walls
-  around it ([vkr] SirenLights, percent), and tail lights throw a little red
-  ([vkr] TailLights).
+  around it ([vkr] SirenLights, percent), also from behind you without the mirror
+  ([vkr] SirenBehind), and tail lights throw a little red ([vkr] TailLights).
+  Ordinary traffic behind you gives no light yet.
   If the picture is one flat colour with our renderer on (F10 brings the game's own
   picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
   [display] Width and Height. Seen once on an Nvidia card at 2560x1440 with a settings

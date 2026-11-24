@@ -91,3 +91,6 @@ addr	name	note
 005c665c	lod_low_from	data: float, metres (70, 90, 100, 130)
 005c6658	lod_lowest_from	data: float, metres (150, 175, 200, 200)
 005c571c	lod_nothing_from	data: float, metres: objects further away are not drawn (200, 250, 300, 300); read at five places from 0x445DC8
+004d6880	lightbar_draw_glows	thiscall on a car's light bar, one argument (the car's placement): puts each lamp's place in the world (placement times its place in the car, from +0xC) into the lamp (+4) and draws each lamp's glow with the strength 0x59BA50 gives. Decompiled; name is ours. The reference project mm2hook has this as vehSiren::Draw
+0059ba50	lamp_strength_seen_from	thiscall on a lamp (type at +0, place +4, direction +0x10, strength +0x28, exponent +0x30), arguments a point and a threshold: strength over distance squared, times the cosine of the angle between the lamp's direction and the way to the point to the power of the exponent, less the threshold; 0 behind the lamp. Decompiled; name is ours
+004ceb90	car_model_draw_lights	part of the player's-class car model's drawing: at its end, if the car (model +0x18) has a light bar (+0xC8) that has lamps (byte 0) and is switched on (byte 1), calls 0x4D6880 with the placement at +0x1D4 of the object at model +0x1C. Decompiled; name is ours

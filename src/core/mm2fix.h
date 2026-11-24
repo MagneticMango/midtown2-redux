@@ -73,6 +73,10 @@ unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */
 int scene_car_placements(float (*out)[12], int max); /* where the cars of the player's class drawn so far are now: three axes, then the position */
 void scene_forget_cars(void);
+/* The lamps of the light bars that are switched on, of the cars of the player's class met so
+ * far (police cars are of that class), read from the game: also of cars not drawn now. */
+typedef struct { float pos[3], dir[3], rgb[3], exponent; unsigned int object; /* the number its draws carry */ } scene_bar_lamp;
+int scene_bar_lamps(scene_bar_lamp *out, int max);
 void vkr_forget_frame(void); /* a race or the menus are being set up: the renderer's last frame is no longer the picture */
 void warp_player_car(void *model); /* module warp: called while the player's car is drawn */
 

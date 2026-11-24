@@ -25,6 +25,8 @@ static float g_dusk_beams = 0.35f; /* [vkr] DuskHeadlights: the beams' strength 
 static int g_night; /* a lamp's or a headlight's glow has been drawn since the picture last stopped: it is night */
 static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
+static int g_siren_unseen = 1; /* [vkr] SirenBehind: light bars of cars that are not drawn (behind the camera) are read from the game */
+static uint32_t st_siren_unseen; /* lamps of such bars made lights at once, at most, since the last statistics line */
 static uint32_t st_head_twice; /* headlight glows left out because the lamp was already taken from another view */
 static uint32_t st_strobe_beams; static float st_strobe; /* beams of police cars with strobing headlights since the last statistics line, and the strongest flash */
 static int g_report_siren; /* [vkr] ReportSiren=n: for n frames, every headlight-texture glow within 12 m of the camera and the lights we make there (diagnostic) */
@@ -148,6 +150,9 @@ static void note_small(const float *pos, const float *cam, float r, float g, flo
     if (!small_add(g_small, &g_nsmall, SMALL_LIGHT_REACH, pos, cam, r, g, b, range, siren, g_small_view) && before == g_nsmall)
         for (j = 0; j < g_nsmall; j++) if (g_small[j].view != g_small_view && same_place(g_small[j].pos, pos)) { st_small_twice++; break; }
 }
+
+/* How strong a light bar's lamps are by the hour: against daylight they are faint, at dusk in between (set by eye, research 68, 70). */
+static float siren_by_hour(void) { return g_lamps_lit ? 0.5f : g_night ? 0.12f : 0.025f; }
 
 static void collect_lights(void)
 {
@@ -340,7 +345,7 @@ static void collect_lights(void)
                     reported = 1;
                 }
                 /* against daylight the lamps are faint; at dusk in between (set by eye, research 68) */
-                s = pulse * g_siren_strength * (g_lamps_lit ? 0.5f : g_night ? 0.12f : 0.025f);
+                s = pulse * g_siren_strength * siren_by_hour();
                 if (!which || s <= 0.0f) continue;
                 if (which == SIREN_RED) note_small(c, cam, 14.0f * s, 0.6f * s, 0.5f * s, 30.0f, 1);
                 else note_small(c, cam, 0.8f * s, 2.0f * s, 16.0f * s, 30.0f, 1);
@@ -355,6 +360,24 @@ static void collect_lights(void)
                 else if (cls == GLOW_SIG_GRN) note_small(c, cam, 0.5f, 6.0f, 2.2f, 14.0f, 0);
                 else note_small(c, cam, 6.5f, 3.8f, 0.5f, 14.0f, 0);
             }
+        }
+        /* Light bars of cars that are not drawn now (behind the camera: the game draws
+         * nothing there unless the mirror is up), read from the game (research 72). */
+        if (g_siren_unseen) {
+            scene_bar_lamp bl[4 * GAME_LIGHTBAR_MAX];
+            int nb = scene_bar_lamps(bl, 4 * GAME_LIGHTBAR_MAX), q;
+            uint32_t unseen = 0;
+            g_small_view = 0xFFFFu;
+            for (q = 0; q < nb; q++) {
+                float to[3] = { cam[0] - bl[q].pos[0], cam[1] - bl[q].pos[1], cam[2] - bl[q].pos[2] }, s;
+                int which = siren_colour(bl[q].rgb[0] * 255.0f, bl[q].rgb[1] * 255.0f, bl[q].rgb[2] * 255.0f);
+                if (!which || is_vehicle(bl[q].object)) continue; /* drawn: its glows have made its lights */
+                s = siren_facing(bl[q].dir, to, bl[q].exponent) * g_siren_strength * siren_by_hour();
+                if (s <= 0.0f) continue;
+                if (which == SIREN_RED ? small_add(g_small, &g_nsmall, SMALL_LIGHT_REACH, bl[q].pos, cam, 14.0f * s, 0.6f * s, 0.5f * s, 30.0f, 1, g_small_view)
+                                       : small_add(g_small, &g_nsmall, SMALL_LIGHT_REACH, bl[q].pos, cam, 0.8f * s, 2.0f * s, 16.0f * s, 30.0f, 1, g_small_view)) unseen++;
+            }
+            if (unseen > st_siren_unseen) st_siren_unseen = unseen;
         }
         for (i = 0; i < g_nsmall && g_nlocal < VKR_MAX_LOCAL_LIGHTS; i++) {
             vkr_local_light *l = &g_local[g_nlocal++];

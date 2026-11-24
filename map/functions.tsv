@@ -2897,7 +2897,7 @@ addr	size	name	provenance	note
 004ce880	184			
 004ce940	326			
 004cea90	247			
-004ceb90	435			
+004ceb90	435	car_model_draw_lights	manual	part of the player's-class car model's drawing: at its end, if the car (model +0x18) has a light bar (+0xC8) that has lamps (byte 0) and is switched on (byte 1), calls 0x4D6880 with the placement at +0x1D4 of the object at model +0x1C. Decompiled; name is ours
 004ced50	506			
 004cefa0	30			
 004cefe0	100			
@@ -3070,7 +3070,7 @@ addr	size	name	provenance	note
 004d6740	219			
 004d6820	1			
 004d6830	69			
-004d6880	382			
+004d6880	382	lightbar_draw_glows	manual	thiscall on a car's light bar, one argument (the car's placement): puts each lamp's place in the world (placement times its place in the car, from +0xC) into the lamp (+4) and draws each lamp's glow with the strength 0x59BA50 gives. Decompiled; name is ours. The reference project mm2hook has this as vehSiren::Draw
 004d6a00	82			
 004d6a60	1			
 004d6a70	15			
@@ -6762,7 +6762,7 @@ addr	size	name	provenance	note
 0059b460	327			
 0059b740	587			
 0059b990	188			
-0059ba50	279			
+0059ba50	279	lamp_strength_seen_from	manual	thiscall on a lamp (type at +0, place +4, direction +0x10, strength +0x28, exponent +0x30), arguments a point and a threshold: strength over distance squared, times the cosine of the angle between the lamp's direction and the way to the point to the power of the exponent, less the threshold; 0 behind the lamp. Decompiled; name is ours
 0059bb70	51			
 0059bbb0	238			
 0059bca0	211			

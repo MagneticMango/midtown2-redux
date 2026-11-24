@@ -2117,6 +2117,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       so cars there give no light (confirmed in the code: our lights come from drawn
       glows; only cars of the player's class that are not drawn get a steady beam).
 
+72. **Light bars of cars that are not drawn** (2026-11-24; the owner: without the rear
+    mirror the lights of police and cars behind are missing).
+    - Cause (confirmed in the code and by the test below): every light of ours was
+      made from a glow the game drew, and the game draws nothing behind the camera
+      unless the mirror is up.
+    - What a light bar is in the game (our decompiles of 0x4CEB90, 0x4D6880,
+      0x59BA50; layout in `game.h`, functions in the map): up to eight lamps, each a
+      turning spot with a place in the car, a direction, a colour and an exponent,
+      and two bytes on the bar: has lamps, switched on. The glow the game draws is
+      how much of the lamp points at the camera. This also explains research 71's
+      "sizes a little apart" between the views: each view has its own camera.
+    - Police cars are cars of the player's class, which module scene remembers and
+      whose placement it can read while they are not drawn (seen in the chase logs:
+      seven models remembered). `scene_bar_lamps` reads, through `mem_read` at every
+      step and with checks on what a lamp looks like, the lamps of every remembered
+      car whose bar is switched on; for cars not drawn in the frame the renderer
+      makes the same small lights as from glows, their strength by the game's own
+      rule (`siren_facing`, host test). `[vkr] SirenBehind=0` switches it off.
+    - `race -k SirenBehind`: the player's police car from its bumper (not drawn),
+      siren on: lamps become lights; with the switch off none. A night chase with
+      police on and no mirror (`work/report/review/siren-behind-chase.log`): lamps of
+      cars not drawn were lights in 5 of 18 statistics periods, no exception, 60 fps.
+    - Not done: a police car never drawn since the race began is not remembered and
+      gives nothing (at most eight cars are remembered). A police car not drawn has a
+      steady beam, not a strobing one. Ordinary traffic behind the camera gives no
+      light at all: it is another class and needs its own placement read. The owner's
+      eye and the Nvidia machine are owed.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
