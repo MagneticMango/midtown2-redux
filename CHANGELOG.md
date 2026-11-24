@@ -41,6 +41,11 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **With the rear mirror up, lamps no longer count twice**: the game draws a lamp's
+  glow once per view that shows it, and we made a light of each: a police car's bar and
+  headlights at double strength while the mirror showed them. One light per lamp now.
+  A police car of the game's flashes its headlights in turn; the beam takes half its
+  light from each. [71]
 - **A police car's headlights strobe as lights too**: with the siren on the game
   flashes both headlights about seven times a second; our beam stayed steady. It now
   follows the flashes (at night the dipped beam stays between them, by day only a

@@ -25,6 +25,7 @@ static float g_dusk_beams = 0.35f; /* [vkr] DuskHeadlights: the beams' strength 
 static int g_night; /* a lamp's or a headlight's glow has been drawn since the picture last stopped: it is night */
 static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
+static uint32_t st_head_twice; /* headlight glows left out because the lamp was already taken from another view */
 static uint32_t st_strobe_beams; static float st_strobe; /* beams of police cars with strobing headlights since the last statistics line, and the strongest flash */
 static int g_report_siren; /* [vkr] ReportSiren=n: for n frames, every headlight-texture glow within 12 m of the camera and the lights we make there (diagnostic) */
 static float g_siren_strength = 1.0f; /* [vkr] SirenLights, percent: the light a police car's flashing lamps throw; 0 = none */
@@ -137,19 +138,15 @@ static int siren_of(const vkr_draw *d, float *mid, float *pulse)
     return which;
 }
 
-#define MAX_SMALL_LIGHTS 12
 #define SMALL_LIGHT_REACH 90.0f
-static struct { float d, pos[3], color[3], range; int siren; } g_small[MAX_SMALL_LIGHTS + 1];
-static uint32_t g_nsmall, st_small, st_siren;
+static small_light g_small[MAX_SMALL_LIGHTS + 1];
+static uint32_t g_nsmall, st_small, st_siren, st_small_twice;
+static uint32_t g_small_view; /* the view of the glow in hand */
 static void note_small(const float *pos, const float *cam, float r, float g, float b, float range, int siren)
 {
-    float dist = sqrtf((pos[0] - cam[0]) * (pos[0] - cam[0]) + (pos[1] - cam[1]) * (pos[1] - cam[1]) + (pos[2] - cam[2]) * (pos[2] - cam[2]));
-    uint32_t j;
-    if (dist > SMALL_LIGHT_REACH || (g_nsmall == MAX_SMALL_LIGHTS && dist >= g_small[g_nsmall - 1].d)) return;
-    j = g_nsmall < MAX_SMALL_LIGHTS ? g_nsmall++ : g_nsmall - 1;
-    for (; j > 0 && g_small[j - 1].d > dist; j--) g_small[j] = g_small[j - 1];
-    g_small[j].d = dist; memcpy(g_small[j].pos, pos, 12); g_small[j].color[0] = r; g_small[j].color[1] = g; g_small[j].color[2] = b;
-    g_small[j].range = range; g_small[j].siren = siren;
+    uint32_t before = g_nsmall, j;
+    if (!small_add(g_small, &g_nsmall, SMALL_LIGHT_REACH, pos, cam, r, g, b, range, siren, g_small_view) && before == g_nsmall)
+        for (j = 0; j < g_nsmall; j++) if (g_small[j].view != g_small_view && same_place(g_small[j].pos, pos)) { st_small_twice++; break; }
 }
 
 static void collect_lights(void)
@@ -210,7 +207,7 @@ static void collect_lights(void)
      * number) to the lamps. The nearest cars only. */
     g_nheads = 0;
     if (g_headlights) {
-        struct { uint32_t object; float lamp[2][3]; int n; float body[3]; int nbody; float pulse; /* the larger of its headlight glows, as siren_pulse */ } cars[MAX_HEAD_CARS];
+        struct { uint32_t object; float lamp[2][3]; int n; float body[3]; int nbody; float pulse[2]; /* each lamp's glow, as siren_pulse */ } cars[MAX_HEAD_CARS];
         struct { float d; float pos[3], dir[3]; float strobe; /* a police car with its siren on: how far its headlights' flash is at this moment (0..1); -1 = an ordinary beam */ } best[MAX_HEADLIGHTS];
         uint32_t ncars = 0, nbest = 0, c, sirens[8], nsir = 0;
         for (i = 0; i < f_nglows; i++) {
@@ -234,8 +231,15 @@ static void collect_lights(void)
             }
             for (c = 0; c < ncars && cars[c].object != d->object; c++) ;
             if (c == ncars) { if (ncars == MAX_HEAD_CARS) continue; memset(&cars[c], 0, sizeof(cars[c])); cars[c].object = d->object; ncars++; }
-            if (cars[c].n < 2) { cars[c].lamp[cars[c].n][0] = p[0] / 6.0f; cars[c].lamp[cars[c].n][1] = p[1] / 6.0f; cars[c].lamp[cars[c].n][2] = p[2] / 6.0f; }
-            { float mid[3], rgb[3], size; square_middle(d, 0, 6, mid); square_look(d, 0, mid, rgb, &size); if (siren_pulse(size) > cars[c].pulse) cars[c].pulse = siren_pulse(size); }
+            p[0] /= 6.0f; p[1] /= 6.0f; p[2] /= 6.0f;
+            /* a lamp the mirror's view shows as well comes twice (research 71): the first glow stands */
+            if ((cars[c].n >= 1 && same_place(cars[c].lamp[0], p)) || (cars[c].n >= 2 && same_place(cars[c].lamp[1], p))) { st_head_twice++; continue; }
+            if (cars[c].n < 2) {
+                float rgb[3], size;
+                memcpy(cars[c].lamp[cars[c].n], p, 12);
+                square_look(d, 0, p, rgb, &size);
+                cars[c].pulse[cars[c].n] = siren_pulse(size);
+            }
             cars[c].n++;
         }
         /* where each of those cars is: the mean of where its parts are drawn (body, wheels) */
@@ -264,7 +268,7 @@ static void collect_lights(void)
             j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
             for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
             best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz;
-            { uint32_t q; for (q = 0; q < nsir && sirens[q] != cars[c].object; q++) ; best[j].strobe = q < nsir ? cars[c].pulse : -1.0f; }
+            { uint32_t q; for (q = 0; q < nsir && sirens[q] != cars[c].object; q++) ; best[j].strobe = q < nsir ? 0.5f * (cars[c].pulse[0] + cars[c].pulse[1]) : -1.0f; } /* each lamp gives half the beam: a car of the game's flashes them in turn, the player's together */
         }
         /* Cars of the player's class that are not drawn now (the player's own, seen from its
          * bumper; one behind the camera): their beams from where the game has them, while
@@ -322,16 +326,17 @@ static void collect_lights(void)
             if (f_glows[i].draw >= f_ndraws) continue;
             d = &f_draws[f_glows[i].draw];
             if (d->kind != VKR_KIND_GLOW || d->index_count < 6) continue;
+            g_small_view = d->pass;
             if (cls == GLOW_HEAD) {
                 /* the lamps of a police car's light bar flash by day as well */
                 float pulse, s;
                 int which = siren_of(d, c, &pulse);
                 if (which) siren_seen = 1; /* the report starts with the first lamp of a light bar */
-                if (g_report_siren > 0 && siren_seen && (c[0] - cam[0]) * (c[0] - cam[0]) + (c[2] - cam[2]) * (c[2] - cam[2]) < 144.0f) {
+                if (g_report_siren > 0 && siren_seen && (c[0] - cam[0]) * (c[0] - cam[0]) + (c[2] - cam[2]) * (c[2] - cam[2]) < 2500.0f) {
                     float rgb[3], size;
                     square_look(d, 0, c, rgb, &size);
-                    log_printf("vkr: siren report, frame %lu: %s glow at %.2f %.2f %.2f, size %.2f, colour %.0f %.0f %.0f", (unsigned long)g_frame_no,
-                               which == SIREN_RED ? "red" : which == SIREN_BLUE ? "blue" : "white", (double)c[0], (double)c[1], (double)c[2], (double)size, (double)rgb[0], (double)rgb[1], (double)rgb[2]);
+                    log_printf("vkr: siren report, frame %lu: %s glow at %.2f %.2f %.2f, size %.2f, colour %.0f %.0f %.0f, view %lu of %lu, object %lu", (unsigned long)g_frame_no,
+                               which == SIREN_RED ? "red" : which == SIREN_BLUE ? "blue" : "white", (double)c[0], (double)c[1], (double)c[2], (double)size, (double)rgb[0], (double)rgb[1], (double)rgb[2], (unsigned long)d->pass, (unsigned long)f_npasses, (unsigned long)d->object);
                     reported = 1;
                 }
                 /* against daylight the lamps are faint; at dusk in between (set by eye, research 68) */
@@ -339,7 +344,6 @@ static void collect_lights(void)
                 if (!which || s <= 0.0f) continue;
                 if (which == SIREN_RED) note_small(c, cam, 14.0f * s, 0.6f * s, 0.5f * s, 30.0f, 1);
                 else note_small(c, cam, 0.8f * s, 2.0f * s, 16.0f * s, 30.0f, 1);
-                nsiren++;
                 continue;
             }
             if (!g_night) continue;
@@ -363,6 +367,7 @@ static void collect_lights(void)
             l->dir[0] = 0.0f; l->dir[1] = -1.0f; l->dir[2] = 0.0f; l->cone = -1.0f; /* all round */
         }
     }
+    for (i = 0; i < g_nsmall; i++) if (g_small[i].siren) nsiren++; /* lamps taken, each once */
     st_small = g_nsmall; if (nsiren > st_siren) st_siren = nsiren;
     if (reported) {
         g_report_siren--;

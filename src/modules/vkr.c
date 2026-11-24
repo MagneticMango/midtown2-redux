@@ -22,6 +22,7 @@
 #include "vkr_ground.h"
 #include "vkr_texmaps.h"
 #include "sirenglow.h"
+#include "smalllights.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -437,8 +438,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             }
             { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
             if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
-            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f)", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe);
-            st_strobe_beams = 0; st_strobe = 0.0f;
+            if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f); glows of a lamp already taken from another view, left out: %lu small, %lu headlights", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe, (unsigned long)st_small_twice, (unsigned long)st_head_twice);
+            st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0;
             st_siren = 0;
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",

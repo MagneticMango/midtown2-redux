@@ -30,7 +30,8 @@ static inline float siren_pulse(float size)
  * go from nothing to full size and back within about five frames, some seven times a
  * second). How strong the car's beam is at this moment, as a share of an ordinary beam:
  * at night the dipped beam stays and the strobe goes above it; by day only the flashes
- * show, and faintly. `pulse` is the larger of the two glows' siren_pulse. */
+ * show, and faintly. `pulse` is the mean of the two lamps' siren_pulse: each lamp gives
+ * half the beam (the player's car flashes both together, a car of the game's in turn). */
 static inline float siren_beam(float pulse, int night)
 {
     if (pulse < 0.0f) pulse = 0.0f;

@@ -2091,6 +2091,32 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       steady beam (its glows are not drawn there). Several police cars at once and
       the Nvidia machine are still owed. No shader changed.
 
+71. **Lights with the rear mirror up; lights behind without it** (2026-11-24; the
+    owner: with the mirror on the lights "blink twice", mostly seen on another
+    police car; without the mirror the lights of police and cars behind are missing).
+    - Measured (`ReportSiren`, now with each glow's view and object; a night chase
+      with police on and the mirror up, `work/report/review/siren-chase-mirror.log`):
+      with the player's own police car the mirror changes nothing (one view, same
+      sizes, same period). Another police car's lamps were drawn in the road view and
+      in the mirror's view in 1,406 of 1,500 frames, at the same places, sizes a
+      little apart (1.31 and 1.24). We made a light of every glow: two lights per
+      lamp (reproduced). The flash is not stepped per draw: its rate per frame is the
+      same with one view and with two.
+    - A police car of the game's flashes its two headlights in turn (one peaks every
+      nine frames, the other between), the player's both together. Our beam took the
+      larger of the two: a full flash twice as often (reproduced in the same log).
+    - Fix: `src/modules/smalllights.h` (host test): a glow at the place of a lamp
+      already taken from another view is left out, the road view's stands; the same
+      for a car's two headlight lamps. The beam takes half its light from each lamp.
+      After it (`siren-chase-mirror-after.log`): about 1,900 small glows and 1,200
+      headlight glows left out per statistics line; in none of 594 frames with lamps
+      lit in both views were there more strong coloured lights than lamps lit in the
+      road view. No race class for it (a chase is a matter of chance); the host test
+      and the log line "left out" are what holds it.
+    - Still open, next: without the mirror the game draws nothing behind the camera,
+      so cars there give no light (confirmed in the code: our lights come from drawn
+      glows; only cars of the player's class that are not drawn get a steady beam).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
