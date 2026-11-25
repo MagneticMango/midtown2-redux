@@ -13,7 +13,14 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 ao;           // y = strength of the ambient occlusion, 0 = off, 2 = show it alone
     vec4 rect;
     vec4 misc;         // x = how wet the ground is, y = strength of reflections, 0 = off, 2 = show them alone
-} fr; // (further fields follow that this pass does not use)
+    vec4 viewrot[3];
+    vec4 vp;
+    vec4 local;
+    vec4 relief;
+    vec4 ground;
+    vec4 plants;
+    vec4 test;         // x = 1: show pixels whose colour is not a number or infinite as magenta (a test aid)
+} fr;
 layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
 layout(set = 0, binding = 5) uniform sampler2D reflmap; // the light reflections add
 layout(set = 0, binding = 6) uniform sampler2D envmap; // the probe, for its test view
@@ -24,6 +31,7 @@ void main()
 {
     const float knee = 0.85;
     vec3 c = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb;
+    if (fr.test.x > 0.0 && (any(isnan(c)) || any(isinf(c)))) { outc = vec4(1.0, 0.0, 1.0, 1.0); return; } // test aid
     if (fr.ao.y > 0.0) {
         // Ambient occlusion: the mean over 4x4 pixels (which takes out the pattern it was
         // sampled with), counting only neighbours at about the same distance.

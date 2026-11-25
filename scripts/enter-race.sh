@@ -33,6 +33,11 @@ else
     checkpoint) "$C" "$NAME" click 145 131; sleep 1 ;;
     circuit) "$C" "$NAME" click 120 159; sleep 1 ;;
   esac
+  # MM2_RACENAME: clicks on the arrows of Race Name (positive = down arrow), after MM2_RACE.
+  # MM2_NAMESHOTS=1 takes a picture of the page after each click (racename-N.png).
+  n=${MM2_RACENAME:-0}; y=86; [ "$n" -lt 0 ] && { n=$((-n)); y=68; }
+  i=0; while [ $i -lt "$n" ]; do "$C" "$NAME" click 623 "$y"; sleep 0.7; i=$((i + 1))
+    [ "${MM2_NAMESHOTS:-0}" = 1 ] && "$C" "$NAME" shot "racename-$i" >/dev/null; done
   arrows "${MM2_CITY:-0}" 624 213 229
   arrows "${MM2_TIME:-0}" 542 250 267
   arrows "${MM2_WEATHER:-0}" 542 285 301

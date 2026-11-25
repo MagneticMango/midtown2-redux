@@ -2180,6 +2180,46 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - `scripts/enter-race.sh` takes `MM2_RACE` (cruise, blitz, checkpoint, circuit).
     - Owed: the same race on the Nvidia machine; the whole race level on this build.
 
+74. **White streets and a very low frame rate in Blitz "Amazing Grace"** (2026-11-25;
+    reported by the owner on the Nvidia machine; the white not reproduced on AMD).
+    - `scripts/enter-race.sh` takes `MM2_RACENAME` (clicks on the race name; Amazing
+      Grace is 2 down from Blitz's first, `MM2_NAMESHOTS=1` pictures each step).
+    - Here the race looks right (modern, original look, the game's own), but sees
+      most of the city from the hill: 7,700 to 8,100 draws per frame against about
+      2,700 in free roam. At 2560x1440 without a cap: 55 fps, GPU load 45 %.
+    - Where our renderer's processor time goes (new timing line "renderer time per
+      frame", every 600 frames): waiting for the card 0.01 ms, shadow pass 3.4 ms
+      (10,700 draws), reflection probe 3.1 ms (14,000 draws in its two views of the
+      frame), main pass 2.7 ms (8,000 draws). Recording a draw costs about a third of
+      a microsecond (hypothesis: mostly the crossing from the 32-bit game into
+      64-bit code for each of the four Vulkan calls a draw takes, under Wine's wow64).
+    - The shadow map and the probe recorded every draw of the frame. Each draw now
+      has a bounding sphere from its vertices (`vkr_draw.bound`, `src/vkr/cull.h`,
+      host test); the shadow pass leaves out what lies outside the shadow map's square
+      (the sun's orthographic view, kept casters too), the probe what lies outside each
+      of its 90-degree views, and binds a texture only when it changes. `[vkr] Cull=0`
+      is the old way. After: shadow pass 1.8 ms (2,500 draws), probe 0.7 ms (2,500),
+      55 to 70 fps; the ground of the picture differs from the uncut run in 0.1 % of
+      its pixels (moving people and smoke). Remaining: main pass 2.8 ms, the
+      bookkeeping of kept casters 0.75 ms, the game's own drawing about 6 ms.
+    - The white (hypothesis with strong support): the renderer draws a texture it
+      could not make with slot 0, plain white. `[vkr] TestRefuse=1` refuses every
+      new 64x64 texture on purpose: trees, buildings and parts of the road turn white
+      as in the owner's report, and with the module's old handling ("try again at the
+      next use", every use of every frame, each try converting the pixels and asking
+      the driver again) the frame rate fell from 186 to 31 fps (free roam, 1280x960,
+      uncapped). Both symptoms together point at textures refused on the Nvidia
+      machine. Now a refused texture is tried again after 60 frames (`race -k
+      TexturesRefused`, with `TestRetryEveryUse=1` as the old way), and the log says
+      for each refusal which step failed with which result, how much texture memory
+      is in use, and counts refusals ("TEXTURES REFUSED"). Why the Nvidia machine
+      refuses is not known: the owner's log of that race will say.
+    - Also tried: invalid numbers in the modern shaders (they differ between
+      vendors: Nvidia's min and clamp tend to turn a NaN into the upper bound, white).
+      `[vkr] TestNaN=1` shows such pixels magenta; none in this race on AMD at
+      1280x960 or 2560x1440 (five pictures each). Not excluded for Nvidia: the owner
+      can run it there.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

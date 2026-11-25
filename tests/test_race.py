@@ -706,6 +706,41 @@ class RaceWithOpponents(unittest.TestCase):
         self.assertEqual(max(none or [0]), 0, "pieces enlarged by us although switched off")
 
 
+class TexturesRefused(unittest.TestCase):
+    """A texture the renderer cannot make is drawn white, and is tried again only once a
+    second (research 74). Before, it was tried again at every use, every frame: with the
+    city's 64x64 textures refused on purpose ([vkr] TestRefuse=1) the frame rate fell to
+    half (the owner's report from the Nvidia machine: streets and trees white, the frame
+    rate "SUPER low"). [vkr] TestRetryEveryUse=1 is the old way, to show the difference."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        cls.logs = {}
+        for which, extra in (("paced", "TestRefuse=1\n"), ("every use", "TestRefuse=1\nTestRetryEveryUse=1\n")):
+            drive("test-refused", ini.replace("[vkr]\n", "[vkr]\n" + extra, 1), 0.5, stay=True)
+            cls.logs[which] = fixlog("test-refused")
+
+    @staticmethod
+    def fps(log):
+        v = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps", log.split("Just before GameLoop")[-1])[1:])
+        return v[len(v) // 2] if v else None
+
+    def test_refusals_are_told(self):
+        log = self.logs["paced"]
+        self.assertIn("refused on purpose (TestRefuse)", log)
+        self.assertRegex(log, r"vkr: TEXTURES REFUSED by the renderer since the last line: [1-9]")
+        self.assertLessEqual(log.count("vkr: could not create a texture"), 20, "the log is flooded")
+        self.assertNotIn("EXCEPTION #", log)
+
+    def test_the_frame_rate_holds(self):
+        paced, every = self.fps(self.logs["paced"]), self.fps(self.logs["every use"])
+        self.assertIsNotNone(paced); self.assertIsNotNone(every)
+        self.assertGreater(paced, 50, f"frames per second with textures refused: {paced} (old way {every})")
+        self.assertLess(every, paced - 10, f"the old way is not slower ({every} against {paced}): the test does not show what it is for")
+
+
 class MenuKeys(unittest.TestCase):
     """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
     the menu is open its keys must not reach the game: until research 64 the car drove off

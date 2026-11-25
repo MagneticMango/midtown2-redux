@@ -24,6 +24,7 @@
 #include "sirenglow.h"
 #include "smalllights.h"
 #include "hudpieces.h"
+#include "../vkr/cull.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -72,6 +73,9 @@ enum { GLOW_NONE, GLOW_LAMP /* s_yel_glow: street lamps, and the amber of signal
        GLOW_LAMP_WHITE /* fxltglow, s_fxltglow, s_ltglow, glowcircle: lamps with white light */, GLOW_SIG_RED /* s_red_glow */, GLOW_SIG_GRN /* s_grn_glow */ };
 #define MAX_FRAME_GLOWS 1024
 static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint32_t f_nglows; /* the frame's glow draws of a known class */
+static int g_tex_retry = 60; /* a texture the renderer refused is tried again after this many frames; [vkr] TestRetryEveryUse=1: at its next use, as before research 74 */
+#define TEX_RETRY_FRAMES g_tex_retry
+static LONGLONG st_tex_refused, st_tex_waiting; /* textures refused by the renderer; uses of one while it waits for its next try */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
 static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
@@ -329,6 +333,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (unsigned long)f_pass_fog[v].draws, (double)f_pass_fog[v].first[0], (double)f_pass_fog[v].first[1], (unsigned long)f_pass_fog[v].ranges);
             if (f_npasses) log_printf("vkr: views of the last frame: %s", line);
         }
+        if (st_tex_refused || st_tex_waiting) log_printf("vkr: TEXTURES REFUSED by the renderer since the last line: %lld (drawn white; uses while waiting to try again: %lld)", st_tex_refused, st_tex_waiting);
+        st_tex_refused = st_tex_waiting = 0;
         if (st_frames) log_printf("vkr: pieces of the HUD enlarged in our own picture of the 2D layer: %.1f per frame", (double)st_pieces / (double)st_frames);
         st_pieces = 0;
         if (st_frames)
@@ -747,6 +753,10 @@ static void init(void)
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
+    vkr_cull(cfg_int("vkr", "Cull", 1)); /* research 74 */
+    vkr_test_refuse(cfg_int("vkr", "TestRefuse", 0)); /* test aid, research 74 */
+    if (cfg_int("vkr", "TestRetryEveryUse", 0)) g_tex_retry = 0;
+    vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
     vkr_test_depth16(cfg_int("vkr", "TestDepth16", 0)); /* test aid: a 16-bit depth buffer as the game had (research 64) */
     vkr_test_fail(cfg_int("vkr", "TestFail", 0)); /* test aid: every n-th frame of the renderer fails on purpose */
     g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */

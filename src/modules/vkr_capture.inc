@@ -252,6 +252,8 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     if (s_tss0[D3DTSS_ADDRESSU] == D3DTADDRESS_CLAMP) dr->flags |= VKR_CLAMP_U;
     if (s_tss0[D3DTSS_ADDRESSV] == D3DTADDRESS_CLAMP) dr->flags |= VKR_CLAMP_V;
     memcpy(dr->world, &s_world, 64);
+    cull_sphere(f_verts[base].pos, sizeof(vkr_vertex), nverts, dr->world, dr->bound); /* (the vertices of this draw were appended from `base`) */
+    if ((dr->flags & VKR_PLANT) && dr->bound[3] >= 0.0f) dr->bound[3] += 2.0f; /* palms sway in the modern look */
     memcpy(dr->diffuse, &s_mat.diffuse, 16);
     memcpy(dr->ambient, &s_mat.ambient, 12);
     memcpy(dr->emissive, &s_mat.emissive, 12);

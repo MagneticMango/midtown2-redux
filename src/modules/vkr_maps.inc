@@ -160,7 +160,8 @@ static void upload_pixels(tex_entry *e, const BYTE *pixels, DWORD pitch, DWORD w
             else { vkr_texture_free(e->texture); e->texture = 0; }
         }
         st_tex_uploads++;
-        e->stale = e->texture == 0; /* failed: try again at the next use */
+        e->stale = e->texture == 0; /* failed: try again, but not at every use (research 74: each try costs the driver's work) */
+        if (!e->texture) { e->retry_frame = g_frame_no + TEX_RETRY_FRAMES; st_tex_refused++; }
     } else {
         static int said;
         if (!said++) log_printf("vkr: texture format not handled (%lu bits, flags %lx)", pf->dwRGBBitCount, pf->dwFlags);
@@ -234,6 +235,8 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
         } else if (e->name_tries == 6) { if (!e->name) st_tex_unnamed++; e->material = VKR_MAT_NONE; e->glow = GLOW_NONE; e->name = 0; }
     }
     if (!e->stale) return e->texture;
+    if (e->retry_frame && g_frame_no < e->retry_frame) { st_tex_waiting++; return 0; } /* (refused a moment ago: drawn white until then) */
+    e->retry_frame = 0;
     t_tex = now_us();
     if (e->have_raw) {
         upload_pixels(e, e->raw, e->raw_pitch, e->raw_w, e->raw_h, &e->raw_pf);

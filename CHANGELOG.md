@@ -41,6 +41,17 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **A texture the graphics card refuses no longer drags the frame rate down** (the
+  owner, Nvidia machine, Blitz "Amazing Grace": streets, traffic lights and trees
+  white, frame rate very low). Such a texture is drawn white; it used to be tried
+  again at every use, every frame, which with refusals made here on purpose cut the
+  frame rate from 186 to 31 fps. Now it is tried again once a second, and the log
+  says why it was refused. Why the Nvidia machine refuses textures in that race is
+  not known yet. [74]
+- **The shadow map and the reflection probe leave out what cannot show in them**
+  (`[vkr] Cull`): in Amazing Grace, which sees the whole city, the renderer's own
+  work per frame fell from 10.5 to 6.6 ms and the frame rate at 2560x1440 rose from
+  55 to 70 fps. [74]
 - **Races with opponents no longer collapse at high resolutions** (the owner: down to
   9 fps in races on the Nvidia machine at 2560x1440, 50 to 60 in free roam). Our own
   HUD enlargement was the cause: each piece of the HUD was enlarged by a stretching

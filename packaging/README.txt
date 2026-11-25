@@ -56,6 +56,9 @@ Modern look (experimental)
   around it ([vkr] SirenLights, percent), also from behind you without the mirror
   ([vkr] SirenBehind), and tail lights throw a little red ([vkr] TailLights).
   Ordinary traffic behind you gives no light yet.
+  Speed: the HUD and the shadow and reflection passes were made cheaper for the
+  processor ([vkr] HudPieces, Cull); a texture the graphics card refuses is drawn
+  white and tried again once a second, and mm2fix.log says why it was refused.
   If the picture is one flat colour with our renderer on (F10 brings the game's own
   picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
   [display] Width and Height. Seen once on an Nvidia card at 2560x1440 with a settings

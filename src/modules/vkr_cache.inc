@@ -13,6 +13,7 @@ typedef struct {
     int named, name_tries; unsigned long name_frame; uint32_t material; int glow; /* GLOW_: which light its glow belongs to */ int glow_told; uint32_t name;
     int ground_map; /* its map is made from its own pixels (vkr_ground.c) */
     uint32_t maps_name; /* the picture (its name's number) the map was decided for */
+    int retry_frame; /* a texture that could not be made: not tried again before this frame (research 74) */
     uint32_t maps; int maps_state; /* the surface-detail map: its texture; 0 = not looked for, 1 = none, 2 = loaded, 3 = there, to be loaded */ /* (a number made of the name, only to tell a change by; 0 = none) */
 } tex_entry;
 typedef struct { void *key; BYTE *data; DWORD fvf, count, stride; int stale; } vb_entry;

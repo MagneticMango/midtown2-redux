@@ -63,6 +63,7 @@ typedef struct {
     uint32_t kind;                     /* VKR_KIND_ */
     uint32_t object;                   /* the same number for every draw of one object, 0 = none or not known */
     uint32_t material;                 /* VKR_MAT_: what the surface is made of, where that is known */
+    float bound[4];                    /* a sphere around it in the world: centre, radius; radius < 0 = not known (never left out of a view) */
 } vkr_draw;
 
 enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* tree: trunk and leaves */, VKR_MAT_PALM /* palm: the same, its trunk has rings */ };
@@ -168,6 +169,9 @@ void vkr_stop(void);
 uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
 void vkr_texture_free(uint32_t handle);
 void vkr_test_invalid(int on); /* test aid: one harmless invalid call, for the test that the validation layer listens */
+void vkr_cull(int on); /* 1 (default): the shadow map and the reflection probe leave out draws that cannot show in them */
+void vkr_test_refuse(int on); /* test aid: new 64x64 textures are refused */
+void vkr_test_nan(int on); /* test aid: show pixels whose colour is NaN or infinite as magenta (modern look) */
 void vkr_test_depth16(int on); /* test aid: a depth buffer of 16 bits, as the game asked for; call before the window is made */
 void vkr_test_fail(int every); /* test aid: every n-th frame fails on purpose (0: never) */
 /* The textures' graphics memory: blocks reserved, their size and what of it is in use (kB). */
