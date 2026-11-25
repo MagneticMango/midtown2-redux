@@ -46,8 +46,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   white, frame rate very low). Such a texture is drawn white; it used to be tried
   again at every use, every frame, which with refusals made here on purpose cut the
   frame rate from 186 to 31 fps. Now it is tried again once a second, and the log
-  says why it was refused. Why the Nvidia machine refuses textures in that race is
-  not known yet. [74]
+  says why it was refused. With this the owner reports the race right and at full
+  frame rate on the Nvidia machine; why textures were refused there is not
+  established. [74]
 - **The shadow map and the reflection probe leave out what cannot show in them**
   (`[vkr] Cull`): in Amazing Grace, which sees the whole city, the renderer's own
   work per frame fell from 10.5 to 6.6 ms and the frame rate at 2560x1440 rose from

@@ -2181,7 +2181,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Owed: the same race on the Nvidia machine; the whole race level on this build.
 
 74. **White streets and a very low frame rate in Blitz "Amazing Grace"** (2026-11-25;
-    reported by the owner on the Nvidia machine; the white not reproduced on AMD).
+    reported by the owner on the Nvidia machine; the white not reproduced on AMD;
+    with kit c5cd4b7 the owner reports it gone on the Nvidia machine, "full framerate",
+    2026-11-25).
     - `scripts/enter-race.sh` takes `MM2_RACENAME` (clicks on the race name; Amazing
       Grace is 2 down from Blitz's first, `MM2_NAMESHOTS=1` pictures each step).
     - Here the race looks right (modern, original look, the game's own), but sees
@@ -2212,8 +2214,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       machine. Now a refused texture is tried again after 60 frames (`race -k
       TexturesRefused`, with `TestRetryEveryUse=1` as the old way), and the log says
       for each refusal which step failed with which result, how much texture memory
-      is in use, and counts refusals ("TEXTURES REFUSED"). Why the Nvidia machine
-      refuses is not known: the owner's log of that race will say.
+      is in use, and counts refusals ("TEXTURES REFUSED"). With this kit the owner
+      reports the white and the low frame rate gone (reported, no log seen). Why the
+      Nvidia machine refused textures before is not established. Hypothesis: the
+      retries themselves caused it (each retry of a texture that did not fit asked for
+      a new 16 MB block of texture memory until all 256 were taken, after which every
+      new texture was refused). A log of that race with this kit would show whether
+      any refusal is left ("TEXTURES REFUSED").
     - Also tried: invalid numbers in the modern shaders (they differ between
       vendors: Nvidia's min and clamp tend to turn a NaN into the upper bound, white).
       `[vkr] TestNaN=1` shows such pixels magenta; none in this race on AMD at
