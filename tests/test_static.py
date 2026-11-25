@@ -239,9 +239,17 @@ class Shaders(unittest.TestCase):
     def test_calls_the_validation_test_leaves_out_are_not_ours(self):
         """race -k Validation ignores messages about two Vulkan functions on the ground that our
         renderer never calls them. That must stay true."""
-        text = (ROOT / "src/vkr/vkr_vk.c").read_text()
-        for name in ("MapMemory2", "FlushMappedMemoryRanges"):
-            self.assertNotIn(name, text)
+        files = sorted((ROOT / "src/vkr").glob("*.c")) + sorted((ROOT / "src/vkr").glob("*.inc"))
+        self.assertTrue(any(f.name == "vkr_vk.c" for f in files))
+        for f in files:
+            for name in ("MapMemory2", "FlushMappedMemoryRanges"):
+                self.assertNotIn(name, f.read_text(), f.name)
+
+    def test_renderer_files_stay_readable(self):
+        """How we work, rule 11: files of our renderer stay under about 800 lines."""
+        for f in sorted((ROOT / "src/vkr").glob("*.[ch]")) + sorted((ROOT / "src/vkr").glob("*.inc")):
+            with self.subTest(file=f.name):
+                self.assertLess(f.read_text().count("\n"), 850, f.name)
 
     def test_nothing_hidden_in_the_world_matrix(self):
         """The seam (vkr.h) has a field for what it carries: the module does not write values

@@ -1896,7 +1896,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       own: they share some hundred variables, and the capture of a draw call stays in
       one piece for the compiler. The DLL without its debug information is the same
       byte for byte before and after. Still over the 800 lines: `src/vkr/vkr_vk.c`
-      (1,861), not split.
+      (1,861), not split then (split in research 75).
     - **The whole level on the kit's build (895f196):** static 41, smoke 10, race 52 of
       its tests with one failure, after which the level stops: `TrafficRemoval` found
       no car removed in the faulting state in its drive ("nothing shown"). Run again
@@ -2226,6 +2226,23 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       `[vkr] TestNaN=1` shows such pixels magenta; none in this race on AMD at
       1280x960 or 2560x1440 (five pictures each). Not excluded for Nvidia: the owner
       can run it there.
+
+75. **The renderer's backend split** (2026-11-26). `src/vkr/vkr_vk.c` (1,931 lines) is
+    now `vkr_vk.c` (689: shared state, memory, images, start and stop, uploads) and three
+    parts it includes, one translation unit as module vkr's parts: `vkr_vk_setup.inc`
+    (370: swapchain, pipelines, shadow and probe maps, 2D layer image), `vkr_vk_tex.inc`
+    (165: textures, what the card may still use), `vkr_vk_frame.inc` (721: the frame
+    and its passes). Whole functions moved, in their old order: the DLL without debug
+    information is the same byte for byte as before (reproduced; a first cut that also
+    moved three small functions changed the code's layout by 512 bytes and was
+    redone). The static test for the two Vulkan functions the validation test ignores
+    reads all of the renderer's files now, and a new one keeps them under 850 lines.
+    - The full race level on the build before the split (b382df0), run while the owner
+      had a heavy AI load running on the same machine: `FreeRoam` failed its frame
+      rate check (median 34 fps; 55 to 60 for the first minute, then the game's own
+      drawing went from 9 to 25 to 50 ms per frame as the load started; reported
+      load, the timing fits it); its other checks passed. The other 22 classes: 72
+      tests, all passed. Pushed after that, on the owner's word.
 
 ### Reported, not yet reproduced
 
