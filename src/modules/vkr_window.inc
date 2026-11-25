@@ -77,6 +77,42 @@ static HRESULT WINAPI my_Clear(IDirect3DDevice7 *d, DWORD count, D3DRECT *rects,
     return real_Clear(d, count, rects, flags, color, z, stencil);
 }
 
+/* The HUD's pieces noted in this frame: moved and enlarged in g_ov (hudpieces.h). The
+ * bands of rows a piece comes to lie in are added to the frame's; those the reading left
+ * out hold old pixels and are emptied first. */
+static void enlarge_pieces(int w, int h)
+{
+    static uint8_t *scratch; static size_t scratch_size;
+    static uint8_t has[4096];
+    size_t need = hud_pieces_scratch(g_hudp, g_nhudp);
+    int nb = (h + BAND - 1) / BAND, i, b;
+    if (nb > (int)sizeof(has)) return;
+    if (need > scratch_size) { free(scratch); scratch = malloc(need); scratch_size = scratch ? need : 0; }
+    if (!scratch) return;
+    memset(has, 0, (size_t)nb);
+    for (i = 0; i < f_frame.overlay_nruns; i++)
+        for (b = f_frame.overlay_runs[i].y0 / BAND; b * BAND < f_frame.overlay_runs[i].y1 && b < nb; b++) has[b] = 1;
+    for (i = 0; i < g_nhudp; i++) {
+        int y0 = g_hudp[i].dy < 0 ? 0 : g_hudp[i].dy, y1 = g_hudp[i].dy + g_hudp[i].dh > h ? h : g_hudp[i].dy + g_hudp[i].dh;
+        for (b = y0 / BAND; b * BAND < y1 && b < nb; b++)
+            if (!has[b]) {
+                int r0 = b * BAND, r1 = r0 + BAND < h ? r0 + BAND : h;
+                memset(g_ov + (size_t)r0 * w * 4, 0, (size_t)(r1 - r0) * w * 4);
+                has[b] = 1;
+            }
+    }
+    hud_pieces_apply(g_ov, w, h, g_hudp, g_nhudp, scratch);
+    st_pieces += g_nhudp;
+    f_frame.overlay_nruns = 0;
+    for (b = 0; b < nb; b++) {
+        int y0 = b * BAND, y1 = y0 + BAND < h ? y0 + BAND : h;
+        if (!has[b]) continue;
+        if (f_frame.overlay_nruns && f_frame.overlay_runs[f_frame.overlay_nruns - 1].y1 == y0) f_frame.overlay_runs[f_frame.overlay_nruns - 1].y1 = y1;
+        else if (f_frame.overlay_nruns < 32) { f_frame.overlay_runs[f_frame.overlay_nruns].y0 = y0; f_frame.overlay_runs[f_frame.overlay_nruns].y1 = y1; f_frame.overlay_nruns++; }
+        else f_frame.overlay_runs[31].y1 = y1; /* more than 32 separate ranges: the last one grows over the gap (its rows are emptied or read) */
+    }
+}
+
 /* Read the game's render surface and collect what is not the key colour into g_ov, in
  * bands of rows; bands without content are skipped altogether. */
 static void read_overlay(IDirectDrawSurface7 *rend)
@@ -129,9 +165,11 @@ static void read_overlay(IDirectDrawSurface7 *rend)
                 }
             }
             f_frame.overlay = g_ov; f_frame.overlay_w = w; f_frame.overlay_h = h;
+            if (g_nhudp) enlarge_pieces(w, h);
         }
         IDirectDrawSurface7_Unlock(rend, NULL);
     }
+    g_nhudp = 0;
     g_own_lock = 0;
 }
 

@@ -41,6 +41,14 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **Races with opponents no longer collapse at high resolutions** (the owner: down to
+  9 fps in races on the Nvidia machine at 2560x1440, 50 to 60 in free roam). Our own
+  HUD enlargement was the cause: each piece of the HUD was enlarged by a stretching
+  copy of DirectDraw's on the game's surface, slow under Wine and slower the larger
+  the surface, and a race has about twenty pieces (free roam five). The pieces are
+  now enlarged in our renderer's own copy of the 2D layer. Measured here at 2560x1440
+  without a frame cap: race start among six opponents 40 fps before, 97 after; free
+  roam 72 before, 87 after. [73]
 - **Police cars behind you light the road without the mirror**: the game draws nothing
   behind the camera, and our lights came from what it draws, so a police car behind
   was dark unless the rear mirror was up. The lamps of a light bar are now read from

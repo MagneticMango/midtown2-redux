@@ -2145,6 +2145,41 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       light at all: it is another class and needs its own placement read. The owner's
       eye and the Nvidia machine are owed.
 
+73. **Frame rate in races** (2026-11-25; reported by the owner on the Nvidia machine
+    at 2560x1440: free roam 50 to 60 fps, races with opponents down to 9).
+    - Here (AMD, same build) at 1280x960 a checkpoint race with six opponents showed
+      no collapse: 60 fps capped, 12.5 ms of work per frame. At 2560x1440 with the cap
+      off (`[display] MaxFps=0`, runs `big-*`, logs `work/report/review/perf-big-*.log`),
+      standing at the start among the opponents: 40 fps, GPU load 51 %, and 18 ms per
+      frame between the game's BeginScene and EndScene; once the opponents had driven
+      off, 95 fps and 3.5 ms. Reproduced in kind (not the 9 fps: another card and
+      driver). The limit was the processor, in something per opponent that grows with
+      the picture's size.
+    - Cause (reproduced: one switch): with `[hud] Enabled=0` the same start ran at
+      97 fps, 2.7 ms in the scene. Module hud enlarged every piece of the HUD with
+      `IDirectDrawSurface7::Blt` stretching onto the game's render surface; a race
+      has 21 such copies per frame (place, checkpoints, the numbers over the
+      opponents), free roam 5. Why Wine's stretching copy on that surface is so slow
+      was not looked into (hypothesis: the surface goes to the graphics card and back
+      for each).
+    - Fix: the game's copy is left as the game makes it; module hud hands the piece
+      to module vkr (`vkr_hud_piece`), which moves and enlarges it in its own copy of
+      the 2D layer after reading it (`hudpieces.h`, host test; nearest pixel as
+      before). Without our renderer (F10, or `[vkr] HudPieces=0`) the old way is used.
+      After: race start 97 fps (2.6 ms in the scene, 21 pieces per frame, 2D layer
+      1.5 to 1.8 ms); free roam 72 before, 87 after (scene 8.0 to 3.0 ms).
+      `race -k RaceWithOpponents` holds it (old way 7.0 ms in the scene at 1280x960).
+    - What a frame costs now at 2560x1440 in free roam, on the processor (11.5 ms):
+      the game's drawing 3.0, our capture 1.1, reading the 2D layer 2.2, our renderer
+      5.6; GPU load 72 % at 87 fps. Next candidates, in this order: the renderer's own
+      5.6 ms for about 2,700 draws (every draw is sent again for shadow maps and the
+      reflection probe), and reading the whole surface for the 2D layer each frame.
+    - The owner's "50 to 60 in free roam" is probably the frame limit: `[display]
+      MaxFps=-1` is the display's refresh rate (hypothesis; their `perf:` lines would
+      say: "limiter wait" above 0 means the cap).
+    - `scripts/enter-race.sh` takes `MM2_RACE` (cruise, blitz, checkpoint, circuit).
+    - Owed: the same race on the Nvidia machine; the whole race level on this build.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

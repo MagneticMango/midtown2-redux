@@ -25,6 +25,14 @@ else
     n=$1; y=$4; [ "$n" -lt 0 ] && { n=$((-n)); y=$3; }
     i=0; while [ $i -lt "$n" ]; do "$C" "$NAME" click "$2" "$y"; sleep 0.5; i=$((i + 1)); done
   }
+  # MM2_RACE: the kind of race, a click on its name: checkpoint or circuit (both with
+  # opponents), blitz (against the clock), cruise. Default: as the profile has it.
+  case "${MM2_RACE:-}" in
+    cruise) "$C" "$NAME" click 117 75; sleep 1 ;;
+    blitz) "$C" "$NAME" click 113 103; sleep 1 ;;
+    checkpoint) "$C" "$NAME" click 145 131; sleep 1 ;;
+    circuit) "$C" "$NAME" click 120 159; sleep 1 ;;
+  esac
   arrows "${MM2_CITY:-0}" 624 213 229
   arrows "${MM2_TIME:-0}" 542 250 267
   arrows "${MM2_WEATHER:-0}" 542 285 301

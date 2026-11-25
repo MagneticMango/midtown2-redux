@@ -669,6 +669,43 @@ class SirenBehind(unittest.TestCase):
         self.assertEqual(max(n), 0, f"lamps though switched off: {n}")
 
 
+class RaceWithOpponents(unittest.TestCase):
+    """A race with opponents costs no more than its picture (research 73). The HUD's pieces
+    (a race has about twenty: place, checkpoints, the numbers over the opponents) were each
+    enlarged by a stretching copy of DirectDraw's, which under Wine cost 15 ms per frame at
+    2560x1440 and about 4 ms at the size of this test. Now they are enlarged in our own
+    picture of the 2D layer. Here: a checkpoint race, standing at the start among the
+    opponents; with [vkr] HudPieces=0 (the old way) the game's drawing phase takes clearly longer."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        cls.logs = {}
+        for which, text in (("ours", ini), ("stretched", ini.replace("[vkr]\n", "[vkr]\nHudPieces=0\n", 1))):
+            drive("test-opponents", text, 0.5, stay=True, enter_env={"MM2_RACE": "checkpoint"})
+            cls.logs[which] = fixlog("test-opponents")
+
+    @staticmethod
+    def scene_ms(log):
+        v = sorted(float(x) for x in re.findall(r"perf: \d+ frames in [\d.]+ s = [\d.]+ fps;[^\n]*\(scene avg ([\d.]+) max", log.split("Just before GameLoop")[-1])[1:])
+        return v[len(v) // 2] if v else None
+
+    def test_it_is_a_race_with_opponents(self):
+        self.assertIn("LoadCSV: Waypoint", self.logs["ours"], "no race with checkpoints was loaded")
+        pieces = [float(x) for x in re.findall(r"pieces of the HUD enlarged in our own picture of the 2D layer: ([\d.]+) per frame", self.logs["ours"])]
+        self.assertTrue(pieces and max(pieces) >= 10, f"HUD pieces per frame enlarged by us: {pieces}")
+        self.assertNotIn("EXCEPTION #", self.logs["ours"])
+
+    def test_the_hud_no_longer_costs_milliseconds(self):
+        ours, stretched = self.scene_ms(self.logs["ours"]), self.scene_ms(self.logs["stretched"])
+        self.assertIsNotNone(ours, "no perf line in the race"); self.assertIsNotNone(stretched, "no perf line in the race (old way)")
+        self.assertLess(ours, 5.0, f"the game's drawing phase: {ours} ms per frame (the old way: {stretched})")
+        self.assertGreater(stretched, ours + 1.5, f"the old way is no slower ({stretched} against {ours} ms): the test does not show what it is for")
+        none = [float(x) for x in re.findall(r"pieces of the HUD enlarged in our own picture of the 2D layer: ([\d.]+) per frame", self.logs["stretched"])]
+        self.assertEqual(max(none or [0]), 0, "pieces enlarged by us although switched off")
+
+
 class MenuKeys(unittest.TestCase):
     """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
     the menu is open its keys must not reach the game: until research 64 the car drove off

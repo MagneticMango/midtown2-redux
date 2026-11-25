@@ -154,7 +154,8 @@ Things that will trip you:
   on. The `EXCEPTION` record just above it in `mm2fix.log` says where (research 43).
 - Module `lod` (`[lod] Scale`, percent) multiplies the distances at which the game
   changes an object's version (research 67); on in the kit.
-- `scripts/enter-race.sh` takes `MM2_VEHICLE` (clicks on the vehicle page: -7 the VW New
+- `scripts/enter-race.sh` takes `MM2_RACE` (cruise, blitz, checkpoint, circuit; the last
+  two have opponents), `MM2_VEHICLE` (clicks on the vehicle page: -7 the VW New
   Beetle), `MM2_TIME` (-1 morning, 1 evening, 2 night),
   `MM2_WEATHER` (1 cloudy, 2 foggy, 3 raining) and `MM2_CITY` (1 London): clicks on the
   Races page. `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
@@ -346,7 +347,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
   `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `SirenBehind` (the bar of a car
-  that is not drawn, read from the game),
+  that is not drawn, read from the game), `RaceWithOpponents` (a checkpoint race: the HUD's
+  pieces enlarged by us, not by DirectDraw; research 73),
   `CarHalves` (a car's two halves lit alike: the evening start with the Beetle),
   `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
   not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's

@@ -23,6 +23,7 @@
 #include "vkr_texmaps.h"
 #include "sirenglow.h"
 #include "smalllights.h"
+#include "hudpieces.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
 #include <stdarg.h>
@@ -97,6 +98,18 @@ void vkr_forget_frame(void) { f_nverts = f_nidx = f_ndraws = 0; f_nglows = 0; f_
 #define KEY_ARGB 0xFFFF00FFu /* magenta: the render surface is filled with it where nothing 2D is drawn */
 #define BAND 16              /* rows examined and uploaded together */
 static uint8_t *g_ov; static int g_ov_w, g_ov_h;
+/* The HUD's pieces of this frame, noted by module hud; enlarged in g_ov when it has been read (research 73). */
+static hud_piece g_hudp[HUD_MAX_PIECES]; static int g_nhudp;
+static int g_hud_ours = 1; /* [vkr] HudPieces=0: module hud enlarges with DirectDraw's stretching copy, as before */
+static LONGLONG st_pieces;
+int vkr_hud_piece(int sx, int sy, int w, int h, int dx, int dy, int dw, int dh)
+{
+    hud_piece *p;
+    if (!g_hud_ours || !g_active || g_nhudp >= HUD_MAX_PIECES) return 0;
+    p = &g_hudp[g_nhudp++];
+    p->sx = sx; p->sy = sy; p->w = w; p->h = h; p->dx = dx; p->dy = dy; p->dw = dw; p->dh = dh;
+    return 1;
+}
 static LONGLONG st_overlay;
 
 /* ---- statistics, logged every few seconds ---- */
@@ -316,6 +329,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (unsigned long)f_pass_fog[v].draws, (double)f_pass_fog[v].first[0], (double)f_pass_fog[v].first[1], (unsigned long)f_pass_fog[v].ranges);
             if (f_npasses) log_printf("vkr: views of the last frame: %s", line);
         }
+        if (st_frames) log_printf("vkr: pieces of the HUD enlarged in our own picture of the 2D layer: %.1f per frame", (double)st_pieces / (double)st_frames);
+        st_pieces = 0;
         if (st_frames)
             log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
                        "skipped draws %ld, line draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld, draws in a state not reproduced %ld, light sets in the last frame %lu (over the limit %ld); textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
@@ -726,6 +741,7 @@ static void init(void)
     g_report_glows = cfg_int("vkr", "ReportGlows", 0);
     g_report_additive = cfg_int("vkr", "ReportAdditive", 0);
     g_report_car = cfg_int("vkr", "ReportCar", 0);
+    g_hud_ours = cfg_int("vkr", "HudPieces", 1);
     g_report_siren = cfg_int("vkr", "ReportSiren", 0);
     g_siren_unseen = cfg_int("vkr", "SirenBehind", 1);
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */

@@ -55,6 +55,10 @@ static HRESULT WINAPI my_BltFast(IDirectDrawSurface7 *dst, DWORD x, DWORD y, IDi
             DWORD bf = DDBLT_WAIT;
             hud_place((int)x, w, fw, s, &nx, &nw);
             hud_place((int)y, h, fh, s, &ny, &nh);
+            /* our renderer shows this frame: the game's copy stays as it is and the piece is
+             * enlarged in our picture of the 2D layer (research 73: the stretching copy below cost
+             * 15 ms per frame in a race at 2560x1440) */
+            if (vkr_hud_piece((int)x, (int)y, w, h, nx, ny, nw, nh)) return real_BltFast(dst, x, y, src, sr, flags);
             SetRect(&dr, nx, ny, nx + nw, ny + nh);
             if ((flags & 3) == DDBLTFAST_SRCCOLORKEY) bf |= DDBLT_KEYSRC;
             if ((flags & 3) == DDBLTFAST_DESTCOLORKEY) bf |= DDBLT_KEYDEST;
