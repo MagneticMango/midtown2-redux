@@ -1587,8 +1587,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
         sighting said. Logs in `work/report/crash-aipath/`.
       - Test: `race -k LaneChain` runs with the diagnostic on. It must report the cut,
         with its history, and nothing else.
-      - Next: longer drives with the diagnostic on, to catch an occurrence with its
-        history. That needs the owner's word on the time it takes.
+      - Three 20-minute drives with the diagnostic on (the owner's word, 2026-11-26;
+        runs `lanesoak-1` to `-3`, same conditions, 11.8, 13.4 and 14.3 km driven):
+        30,181, 26,752 and 28,637 changes followed, a sweep of every lane each second,
+        **no finding, no LANE CHAIN SHORT, no exception, no "biffed"**. With the 11
+        minutes before, that is 71 minutes without the damage. The sighting stays the
+        only one. Its cause is still not established: readings (a) and (b) both remain
+        hypotheses. The guard stays on; the diagnostic stays off by default, for drives
+        meant to catch it.
 
 57. **Glass, second pass** (modern mode; pictures taken under Wine 11 in gamescope,
     2026-11-22: `work/report/detail/tower-glass-without-with.png`,
