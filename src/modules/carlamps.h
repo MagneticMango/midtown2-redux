@@ -46,6 +46,19 @@ static inline int in_view(const float *view, const float *proj, const float *p)
     return c[3] > 0.0f && fabsf(c[0]) <= c[3] && fabsf(c[1]) <= c[3];
 }
 
+/* Does a beam from `pos` along `dir` reach the picture: a point 12 m or 30 m along it in
+ * view? A car behind the camera that drives away lights nothing that can be seen. */
+static inline int beam_in_view(const float *view, const float *proj, const float *pos, const float *dir)
+{
+    static const float along[2] = { 12.0f, 30.0f };
+    int k;
+    for (k = 0; k < 2; k++) {
+        float p[3] = { pos[0] + dir[0] * along[k], pos[1] + dir[1] * along[k], pos[2] + dir[2] * along[k] };
+        if (in_view(view, proj, p)) return 1;
+    }
+    return 0;
+}
+
 /* Measured on drawn traffic cars (research 78): the beam's origin found from their glows
  * lay 1.7 to 4 m ahead of the middle (a bus 7.6) and 0.6 to 0.85 m up. */
 #define TRAFFIC_LAMP_AHEAD 2.0f

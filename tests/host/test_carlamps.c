@@ -56,6 +56,15 @@ int main(void)
         CHECK(!in_view(view, proj, high), "above the top edge is not");
         CHECK(in_view(view2, proj, far_ahead), "turned camera: ahead is in view");
         CHECK(!in_view(view2, proj, back2), "turned camera: behind is not");
+        {   /* beams from 10 m behind the first camera */
+            float lamp[3] = { 0, 0.75f, -10 }, same[3] = { 0, -0.1f, 1 }, away[3] = { 0, -0.1f, -1 }, across[3] = { 1, -0.1f, 0 };
+            float side_lamp[3] = { -25, 0.75f, 15 }; /* beside the picture, out of view */
+            CHECK(!in_view(view, proj, side_lamp), "(that car is out of view)");
+            CHECK(beam_in_view(view, proj, lamp, same), "a car behind driving the camera's way lights the picture");
+            CHECK(!beam_in_view(view, proj, lamp, away), "a car behind driving away does not");
+            CHECK(!beam_in_view(view, proj, lamp, across), "nor one behind crossing");
+            CHECK(beam_in_view(view, proj, side_lamp, across), "a car beside the picture whose beam crosses it does");
+        }
     }
 
     if (!fails) printf("ok\n");

@@ -2352,8 +2352,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       the array and the length must match the count, otherwise nothing is taken that
       frame ("looks refused" in the log line).
     - Checked against drawn traffic: the beam we make from a drawn car's glows lies on
-      the car's forward axis (placement -z; agreement 1.00 in 51 of 51 samples), 1.7 to
-      4 m ahead of the middle (a bus 7.6 m) and 0.6 to 0.85 m up. A car not drawn gets
+      the car's forward axis (placement -z; agreement 1.00 in all 33 samples of a car's
+      own beam, `traffic-explore-beams.log`), 1.7 to 4 m ahead of the middle (a bus
+      7.6 m) and 0.6 to 0.85 m up. A car not drawn gets
       its beam 2 m ahead and 0.75 m up, and a tail light 2 m behind
       (`src/modules/carlamps.h`, host test). The cars drawn in the frame are marked by
       module scene and keep their lights from their glows as before.
@@ -2361,21 +2362,37 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       middle is in view stands behind a building (the game leaves out rooms it does not
       see), and its beam would come through the walls (5 to 27 such cars per frame in
       the drives).
+    - The lights share a budget (64 per frame: at most 16 beams, 12 small lights, the
+      street lamps the rest). In the first version the cars out of view, being the
+      nearest, filled the beams to 16 (10 to 14 without them) and took the places of
+      the farthest street lamps, mostly with beams that pointed away and lit nothing in
+      the picture. So now a car out of view is taken only when its beam reaches the
+      picture (a point 12 or 30 m along it in view: `beam_in_view`, host test), its beam
+      never pushes out a drawn car's, and its tail lights take only free places. At
+      the start of free roam that leaves 1 to 3 such beams instead of 10 to 15.
     - `[vkr] TrafficBehind=0` (or `scripts/ctl.sh <run> traffic`) switches it off;
       `race -k TrafficBehind` (night, free roam): beams made for cars not drawn, no look
       refused; switched off, none. `race -k GameMemoryReads` (evening, rain) read up to
       148 cars, 18 of 18 looks accepted, no exception.
     - Picture (paused, the same frame with and without:
-      `work/report/review/traffic-behind/p1.png`, `p2.png`): at the start in free roam
-      the cars and the wall to the right are lit by traffic beside and behind the
-      camera; 1.1 to 1.4 % of the picture's brightness differs. Once nothing is close
-      behind, no difference (`p3`, `p4`). A modest effect.
+      `work/report/review/traffic-behind/p1.png`, `p2.png`, made by a scratch script
+      that pauses, shoots, switches with `ctl.sh traffic` and shoots again): at the
+      start in free roam the cars and the wall to the right are lit by traffic beside
+      and behind the camera. First version (`first-p*.png`): the picture 7 to 9 %
+      brighter on average, 9 to 20 % of its pixels clearly brighter, 0.06 % darker.
+      With the limits above: 0.8 and 0.2 % of the pixels brighter, 0.3 % darker, all
+      of these on a palm's leaves and a few lit windows (hypothesis: the wind's motion
+      and the windows' own changes between the two shots; not checked). Once nothing
+      is close behind, no difference (`p3`, `p4`). A small effect.
     - Cost (night, start of free roam, 1280x960, back to back, `perf-tb-on.log` and
-      `perf-tb-off.log`): the renderer 1.55 against 1.57 ms per frame, the game's work
-      3.2 against 3.2 ms, card load 27 against 28 %: not measurable. The number of beams
+      `perf-tb-off.log`, measured on the first version, which made more lights): the
+      renderer 1.55 against 1.57 ms per frame, the game's work 3.2 against 3.2 ms, card
+      load 27 against 28 %: not measurable. The number of beams
       stays at most 16 (the nearest), so the shaders' work does not grow.
-    - Not done: a long vehicle's lamps are placed 2 m ahead like a car's. The owner's
-      eye and the Nvidia machine are owed (no shader changed).
+    - Not done: a long vehicle's lamps are placed 2 m ahead like a car's. A car out of
+      view behind a building beside or behind the camera still shines through it, as
+      every light of ours does (research 50). The owner's eye and the Nvidia machine are
+      owed (no shader changed).
 
 ### Reported, not yet reproduced
 

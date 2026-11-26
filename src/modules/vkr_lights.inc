@@ -315,11 +315,13 @@ static void collect_lights(void)
                 int have = 0, traffic = q >= np;
                 if (traffic ? g_traffic[q - np].drawn || !car_lamp(g_traffic[q - np].placement, TRAFFIC_LAMP_AHEAD, TRAFFIC_LAMP_UP, mid, dir)
                             : !car_lamp(pl[q], 1.8f, 0.6f, mid, dir)) continue; /* drawn, or standing on its nose */
+                if (traffic && !beam_in_view(f_passes[main_pass < f_npasses ? main_pass : 0].view, f_passes[main_pass < f_npasses ? main_pass : 0].proj, mid, dir)) continue; /* its beam lights nothing in the picture */
                 for (j = 0; j < nbest; j++)
                     if (fabsf(best[j].pos[0] - mid[0]) < 3.5f && fabsf(best[j].pos[1] - mid[1]) < 3.5f && fabsf(best[j].pos[2] - mid[2]) < 3.5f) have = 1;
                 if (have) continue; /* drawn: its beam is there already */
                 dist = sqrtf((mid[0] - cam[0]) * (mid[0] - cam[0]) + (mid[1] - cam[1]) * (mid[1] - cam[1]) + (mid[2] - cam[2]) * (mid[2] - cam[2]));
                 if (dist > HEADLIGHT_REACH || (nbest == MAX_HEADLIGHTS && dist >= best[nbest - 1].d)) continue;
+                if (traffic && nbest == MAX_HEADLIGHTS && best[nbest - 1].strobe != -2.0f) continue; /* it never pushes out the beam of a car drawn (or of the player's class) */
                 j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
                 for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
                 best[j].d = dist; memcpy(best[j].pos, mid, 12); memcpy(best[j].dir, dir, 12); best[j].strobe = traffic ? -2.0f : -1.0f;
@@ -392,6 +394,7 @@ static void collect_lights(void)
             g_small_view = TRAFFIC_TAIL_VIEW;
             for (q = 0; q < g_ntraffic; q++) {
                 float c[3], dir[3];
+                if (g_nsmall >= MAX_SMALL_LIGHTS) break; /* only into free places: they never push out a light of what is drawn */
                 if (g_traffic[q].drawn || !car_lamp(g_traffic[q].placement, -TRAFFIC_LAMP_AHEAD, TRAFFIC_LAMP_UP, c, dir)) continue;
                 small_add(g_small, &g_nsmall, SMALL_LIGHT_REACH, c, cam, 5.0f * g_tail_strength, 0.35f * g_tail_strength, 0.2f * g_tail_strength, 14.0f, 0, g_small_view);
             }
@@ -466,4 +469,25 @@ static void collect_lights(void)
             l->color[0] *= 0.8f; l->color[1] *= 0.8f; l->color[2] *= 0.8f;
         }
     }
+}
+
+/* The statistics lines of the night lights (modern mode), and the counters started anew. */
+static void lights_statistics(void)
+{
+    log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f); glows of a lamp already taken from another view, left out: %lu small, %lu headlights; lamps of light bars of cars not drawn %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe, (unsigned long)st_small_twice, (unsigned long)st_head_twice, (unsigned long)st_siren_unseen);
+    st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
+    st_siren = 0;
+    log_printf("vkr: traffic not drawn %s: cars on the map, at most %lu; not drawn though in view (hidden: no light), at most %lu; beams made for those out of view, at most %lu; tail lights, at most %lu; looks refused (the list of free cars not as known) %ld",
+               g_traffic_unseen ? "on" : "off", (unsigned long)st_traffic_cars, (unsigned long)st_traffic_hidden, (unsigned long)st_traffic_beams, (unsigned long)st_traffic_tails, scene_traffic_refused());
+    st_traffic_cars = st_traffic_hidden = st_traffic_beams = st_traffic_tails = 0;
+}
+
+/* The files that switch parts of the night lights while the game runs (scripts/ctl.sh <run> lights, traffic). */
+static void lights_files(void)
+{
+    char file[MAX_PATH];
+    snprintf(file, sizeof(file), "%smm2fix.lights", game_dir());
+    if (DeleteFileA(file)) { g_lights = !g_lights; log_printf("vkr: night lights %s (modern mode only)", g_lights ? "on" : "off"); }
+    snprintf(file, sizeof(file), "%smm2fix.traffic", game_dir());
+    if (DeleteFileA(file)) { g_traffic_unseen = !g_traffic_unseen; log_printf("vkr: lights of traffic not drawn %s (modern mode only)", g_traffic_unseen ? "on" : "off"); }
 }

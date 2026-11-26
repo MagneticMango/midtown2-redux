@@ -13,8 +13,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 - **Traffic behind you lights the road**: headlight beams and tail lights of traffic
   cars the game does not draw (behind or beside the camera) are made from where the game
-  has the cars. Cars hidden behind buildings in front of you get none, so no light comes
-  through the walls. No measurable cost. `[vkr] TrafficBehind`. [78]
+  has the cars, when their light reaches the picture. Cars hidden behind buildings in
+  front of you get none, and these lights never take the place of a drawn car's. A
+  small effect at no measurable cost. `[vkr] TrafficBehind`. [78]
 
 - **What a fresh install looks like** (the owner's decision, 2026-11-23): the borderless
   window at the desktop's resolution, the enlarged HUD and our own renderer are on; the
