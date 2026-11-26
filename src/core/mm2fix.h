@@ -82,6 +82,9 @@ int vkr_hud_piece(int sx, int sy, int w, int h, int dx, int dy, int dw, int dh);
  * far (police cars are of that class), read from the game: also of cars not drawn now. */
 typedef struct { float pos[3], dir[3], rgb[3], exponent; unsigned int object; /* the number its draws carry */ } scene_bar_lamp;
 int scene_bar_lamps(scene_bar_lamp *out, int max);
+typedef struct { float placement[12]; /* three axes, then the position */ int drawn; /* drawn since the last look */ } scene_traffic_car;
+int scene_traffic_cars(scene_traffic_car *out, int max); /* the traffic cars on the map now, drawn or not (research 78) */
+long scene_traffic_refused(void); /* looks at them that found the list of free cars not as known (no cars given then) */
 void vkr_forget_frame(void); /* a race or the menus are being set up: the renderer's last frame is no longer the picture */
 void warp_player_car(void *model); /* module warp: called while the player's car is drawn */
 

@@ -195,7 +195,10 @@ Things that will trip you:
   `scripts/ctl.sh <run> lights`; `LightStrength` and `HeadlightStrength` in percent, `Headlights=0`, `DuskHeadlights`
   for the beams while the street lamps are not lit): street lamps (found through the game's
   glow draws and kept once seen) and headlight beams (the `c` key switches to the
-  bumper camera, where the player's beam comes from the car's placement). `[vkr] ReportSiren=n` logs for n frames the
+  bumper camera, where the player's beam comes from the car's placement). Traffic the
+  game does not draw (out of view) gets beams and tail lights from where the game has it
+  (research 78; `[vkr] TrafficBehind=0` or `scripts/ctl.sh <run> traffic`; the log line
+  "traffic not drawn"). `[vkr] ReportSiren=n` logs for n frames the
   police car's glows near the camera and the lights made from them (research 70);
   `[vkr] ReportCar=n` lists every piece of
   the car nearest the camera as we draw it and the lights near it (research 69);
@@ -355,7 +358,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
   `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `SirenBehind` (the bar of a car
-  that is not drawn, read from the game), `RaceWithOpponents` (a checkpoint race: the HUD's
+  that is not drawn, read from the game), `TrafficBehind` (beams of traffic not drawn;
+  research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture
   the renderer refuses is drawn white and retried once a second; research 74),
   `CarHalves` (a car's two halves lit alike: the evening start with the Beetle),

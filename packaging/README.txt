@@ -55,7 +55,7 @@ Modern look (experimental)
   With the night lights, a police car's flashing lamps light the road and walls
   around it ([vkr] SirenLights, percent), also from behind you without the mirror
   ([vkr] SirenBehind), and tail lights throw a little red ([vkr] TailLights).
-  Ordinary traffic behind you gives no light yet.
+  Ordinary traffic behind you lights the road as well ([vkr] TrafficBehind).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats); a texture the graphics card refuses is drawn
   white and tried again once a second, and mm2fix.log says why it was refused.

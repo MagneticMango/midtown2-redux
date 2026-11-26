@@ -30,6 +30,7 @@
 #include "../core/mm2fix.h"
 #include "../core/game.h"
 #include "../vkr/vkr.h"
+#include "carlamps.h"
 #include <string.h>
 #include <math.h>
 
@@ -338,10 +339,63 @@ int scene_bar_lamps(scene_bar_lamp *out, int max)
     return n;
 }
 
+/* The traffic cars (the AI map's array), drawn or not: where each is (research 78). The
+ * array holds every car the game may use; those not on the map now are in a list of free
+ * cars and keep the place and the placement they had when they were taken off (seen in a
+ * drive: up to 119 such at once), so the list is walked first and its cars left out.
+ * The cars drawn since the last look are marked, so that module vkr takes their lights
+ * from their glows as before. */
+#define MAX_TRAFFIC 1024
+static unsigned long g_traffic_look = 1; /* this look's number */
+static unsigned long g_traffic_drawn_at[MAX_TRAFFIC], g_traffic_free_at[MAX_TRAFFIC];
+static ULONG_PTR g_traffic_base; static int g_traffic_count; /* as of the last look */
+static long st_traffic_refused;
+long scene_traffic_refused(void) { return st_traffic_refused; }
+int scene_traffic_cars(scene_traffic_car *out, int max)
+{
+    BYTE *cars = NULL, *f = NULL;
+    short count = 0;
+    int i, n = 0, k, walked = 0;
+    unsigned long look = g_traffic_look++;
+    if (!mem_read(&cars, (const void *)(GAME_AIMAP_ADDR + GAME_AIMAP_VEHICLES), 4) || !cars ||
+        !mem_read(&count, (const void *)(GAME_AIMAP_ADDR + GAME_AIMAP_VEHICLE_COUNT), 2) || count <= 0 || count > MAX_TRAFFIC) { g_traffic_base = 0; return 0; }
+    g_traffic_base = (ULONG_PTR)cars; g_traffic_count = count;
+    /* the free cars: a list through car +0x90; every step must land on a car of the array */
+    if (!mem_read(&f, (const void *)(GAME_AIMAP_ADDR + GAME_AIMAP_FREE), 4)) { st_traffic_refused++; return 0; }
+    while (f) {
+        int at = traffic_slot((uintptr_t)cars, (uintptr_t)f, count, GAME_AICAR_SIZE);
+        if (at < 0 || ++walked > count || !mem_read(&f, f + GAME_AICAR_FREE_NEXT, 4)) { st_traffic_refused++; return 0; } /* not a list of these cars as known: nothing this time */
+        g_traffic_free_at[at] = look;
+    }
+    { short nfree = -1; if (!mem_read(&nfree, (const void *)(GAME_AIMAP_ADDR + GAME_AIMAP_FREE_COUNT), 2) || nfree != walked) { st_traffic_refused++; return 0; } } /* the list and its count agree */
+    for (i = 0; i < count && n < max; i++) {
+        BYTE *car = cars + (size_t)i * GAME_AICAR_SIZE, *mtx = NULL;
+        float p[12];
+        short kind = 0;
+        if (g_traffic_free_at[i] == look) continue;
+        if (!mem_read(&kind, car + GAME_AICAR_PLACE_KIND, 2) || (kind != GAME_PLACE_ROAD && kind != GAME_PLACE_INTERSECTION)) continue;
+        if (!mem_read(&mtx, car + GAME_AICAR_MATRIX, 4) || !mtx || !mem_read(p, mtx, sizeof(p))) continue;
+        for (k = 0; k < 3; k++) { /* a placement: three axes of length one, a position within the world */
+            float l = p[k * 3] * p[k * 3] + p[k * 3 + 1] * p[k * 3 + 1] + p[k * 3 + 2] * p[k * 3 + 2];
+            if (!(l > 0.96f && l < 1.04f) || !(fabsf(p[9 + k]) < 20000.0f)) break;
+        }
+        if (k < 3) continue;
+        memcpy(out[n].placement, p, sizeof(p));
+        out[n].drawn = g_traffic_drawn_at[i] == look; /* marked while this look's frame was drawn */
+        n++;
+    }
+    return n;
+}
+
 static void __thiscall my_draw(void **self, int detail)
 {
     int c = class_slot((void **)*self);
     int detailed = g_classes[c].draw == (void *)GAME_DRAW_PLAYER_CAR_FN, prev_detailed = g_detailed_car;
+    if (g_classes[c].draw == (void *)GAME_DRAW_TRAFFIC_CAR_FN && g_traffic_base) { /* a traffic car: marked as drawn for the next look */
+        void *car = NULL;
+        int at = mem_read(&car, (BYTE *)self + GAME_TRAFFIC_INSTANCE_CAR, 4) ? traffic_slot(g_traffic_base, (uintptr_t)car, g_traffic_count, GAME_AICAR_SIZE) : -1;
+        if (at >= 0) g_traffic_drawn_at[at] = g_traffic_look;
+    }
     ENTER(g_classes[c].kind, self);
     if (detailed) {
         int k, free_at = -1;

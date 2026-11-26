@@ -134,6 +134,27 @@
  * passes car +0x10 to the rail set-up 0x539750), so the rail's current road (+0x3C) and
  * next road (+0x38) are car +0x4C and +0x48; a road's number is the short at road +10
  * (compared with road numbers in 0x537F30). */
+/* The traffic cars themselves (research 78): aiMap's look-up 0x5348B0, thiscall(index)
+ * (address first seen in the reference project mm2hook, then decompiled here;
+ * prints "Returning a NULL Vehicle. Idx: %d" when out of range), returns
+ * index * 0x1A0 + the pointer at aiMap +0x38, the count a short at aiMap +0x40. Where a
+ * car is: the traffic car's draw object (class table 0x5B590C, draw 0x552160) returns its
+ * matrix from its third virtual function 0x553020 (disassembled): the object holds the car
+ * at +0x14, the car a pointer to a 3x4 placement at +0xD8 (position at +0x24). */
+#define GAME_AIMAP_VEHICLES 0x38
+#define GAME_AIMAP_VEHICLE_COUNT 0x40
+#define GAME_AICAR_SIZE 0x1A0
+#define GAME_AICAR_MATRIX 0xD8
+/* The cars not on the map now: a list from aiMap +0x44 through car +0x90, its length a
+ * short at aiMap +0x1CA (0x53A600, decompiled: takes a car out of that list and counts it
+ * down, "ERROR: Can't ID Ambient." when it is not there). Seen in a drive (research 78):
+ * the list's length matched the short in 16 of 16 looks, and cars in it keep the place
+ * and placement they had when taken off. */
+#define GAME_AIMAP_FREE 0x44
+#define GAME_AIMAP_FREE_COUNT 0x1CA
+#define GAME_AICAR_FREE_NEXT 0x90
+#define GAME_TRAFFIC_INSTANCE_VT 0x5B590C
+#define GAME_TRAFFIC_INSTANCE_CAR 0x14
 #define GAME_AICAR_ROAD 0x4C
 #define GAME_AICAR_NEXT_ROAD 0x48
 #define GAME_AICAR_NEXT_SIDE 0x52 /* rail +0x42: side of the next road, 1 or -1 */

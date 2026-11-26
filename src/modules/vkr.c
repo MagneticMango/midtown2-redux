@@ -23,6 +23,7 @@
 #include "vkr_texmaps.h"
 #include "sirenglow.h"
 #include "smalllights.h"
+#include "carlamps.h"
 #include "hudpieces.h"
 #include "ovscan.h"
 #include <x86intrin.h> /* __rdtsc */
@@ -484,6 +485,9 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             if (g_modern) log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f); glows of a lamp already taken from another view, left out: %lu small, %lu headlights; lamps of light bars of cars not drawn %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe, (unsigned long)st_small_twice, (unsigned long)st_head_twice, (unsigned long)st_siren_unseen);
             st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
             st_siren = 0;
+            if (g_modern) log_printf("vkr: traffic not drawn %s: cars on the map, at most %lu; not drawn though in view (hidden: no light), at most %lu; beams made for those out of view, at most %lu; tail lights, at most %lu; looks refused (the list of free cars not as known) %ld",
+                                     g_traffic_unseen ? "on" : "off", (unsigned long)st_traffic_cars, (unsigned long)st_traffic_hidden, (unsigned long)st_traffic_beams, (unsigned long)st_traffic_tails, scene_traffic_refused());
+            st_traffic_cars = st_traffic_hidden = st_traffic_beams = st_traffic_tails = 0;
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
                        st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
@@ -679,6 +683,11 @@ static void tick(void)
         }
         {
             char file[MAX_PATH];
+            snprintf(file, sizeof(file), "%smm2fix.traffic", game_dir());
+            if (DeleteFileA(file)) { g_traffic_unseen = !g_traffic_unseen; log_printf("vkr: lights of traffic not drawn %s (modern mode only)", g_traffic_unseen ? "on" : "off"); }
+        }
+        {
+            char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.ao", game_dir());
             if (DeleteFileA(file)) { g_ao = !g_ao; log_printf("vkr: ambient occlusion %s (modern mode only)", g_ao ? "on" : "off"); }
         }
@@ -772,6 +781,7 @@ static void init(void)
     g_hud_ours = cfg_int("vkr", "HudPieces", 1);
     g_report_siren = cfg_int("vkr", "ReportSiren", 0);
     g_siren_unseen = cfg_int("vkr", "SirenBehind", 1);
+    g_traffic_unseen = cfg_int("vkr", "TrafficBehind", 1); /* research 78 */
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */

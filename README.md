@@ -112,6 +112,10 @@ Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, 
 Next (after the review of 2026-11-23, research 63, which put stability and tests before
 further graphics work):
 
+0. **Night lights, what is left** (the owner's choice, 2026-11-26; the items below wait
+   for it): lights of traffic behind the camera are done (research 78); next the beam
+   of a police car that is not drawn strobes like a drawn one's, then the headlight
+   beams' hard edge beside the roof (stills to choose from first).
 1. **What the review left open**: why our renderer showed nothing but the key colour
    at 2560x1440 on the Nvidia machine with an older kit's settings file (research 64
    to 66; gone with the kit's own file, cause not known), the modern look on the
@@ -140,7 +144,7 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 4 | Sun shadows, also from buildings out of sight | done (47, 49) |
 | 5 | Ambient occlusion | done (48) |
 | 6 | Reflections: wet roads, car paint from a probe of the surroundings, water | done (49) |
-| 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights |
+| 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights; police (72) and traffic (78) behind the camera |
 | 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
 | 10 | Ray tracing, VR | later |

@@ -11,6 +11,11 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Changed
 
+- **Traffic behind you lights the road**: headlight beams and tail lights of traffic
+  cars the game does not draw (behind or beside the camera) are made from where the game
+  has the cars. Cars hidden behind buildings in front of you get none, so no light comes
+  through the walls. No measurable cost. `[vkr] TrafficBehind`. [78]
+
 - **What a fresh install looks like** (the owner's decision, 2026-11-23): the borderless
   window at the desktop's resolution, the enlarged HUD and our own renderer are on; the
   modern look and each of its parts are off. The player switches on what they like in
@@ -74,7 +79,7 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   behind the camera, and our lights came from what it draws, so a police car behind
   was dark unless the rear mirror was up. The lamps of a light bar are now read from
   the game for police cars that are not drawn (`[vkr] SirenBehind`). Ordinary traffic
-  behind you still gives no light: next. [72]
+  behind you gave no light then; it does since [78]. [72]
 - **With the rear mirror up, lamps no longer count twice**: the game draws a lamp's
   glow once per view that shows it, and we made a light of each: a police car's bar and
   headlights at double strength while the mirror showed them. One light per lamp now.

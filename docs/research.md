@@ -1280,7 +1280,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       so in the log when full. Checked at night: bumper camera, pause and back, the
       large map (the road view is picked as the renderer picks it).
     - Limits: a traffic car behind the camera has no beam (the game does not draw it
-      and we do not look it up); beams and lamps go through walls within their reach;
+      and we do not look it up; since research 78 we do); beams and lamps go through walls within their reach;
       near a wall that fills the picture the cost rose to 5.0 to 5.2 ms per frame in
       one run (every pixel within reach of many lights).
     - **Signals and tail lights** (same day): each lit signal head (red, green, and
@@ -2141,8 +2141,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       cars not drawn were lights in 5 of 18 statistics periods, no exception, 60 fps.
     - Not done: a police car never drawn since the race began is not remembered and
       gives nothing (at most eight cars are remembered). A police car not drawn has a
-      steady beam, not a strobing one. Ordinary traffic behind the camera gives no
-      light at all: it is another class and needs its own placement read. The owner's
+      steady beam, not a strobing one. Ordinary traffic behind the camera gave no
+      light at all: it is another class and needed its own placement read (done in
+      research 78). The owner's
       eye and the Nvidia machine are owed.
 
 73. **Frame rate in races** (2026-11-25; reported by the owner on the Nvidia machine
@@ -2328,6 +2329,53 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Not built, for now: each draw's values in a buffer the shaders read by draw
       number. What is left to gain is about 3,000 blocks per frame in the main pass,
       roughly half a millisecond, for a change to every shader of the modern look.
+
+78. **Lights of traffic behind the camera** (2026-11-26; asked for by the owner after
+    research 71 and 72: without the mirror, cars behind give no light).
+    - Cause (confirmed in the code, research 72): our beams and tail lights came from
+      glows the game drew, and the game draws nothing behind the camera. Police cars
+      were fixed in research 72; ordinary traffic is another class of car.
+    - Where the game keeps its traffic (our decompiles and disassembly; addresses in
+      `game.h`, functions in the map): the AI map's look-up 0x5348B0 returns car number i
+      as i * 0x1A0 + the array at aiMap +0x38, the count a short at +0x40 (300 in San
+      Francisco). The address of the look-up was first seen in the reference project
+      mm2hook and then decompiled here. The traffic car's draw object (class table
+      0x5B590C) returns its placement from its third virtual function 0x553020: the car
+      at object +0x14, a pointer to the 3x4 placement at car +0xD8.
+    - Not every car of the array is on the map (logs `work/report/review/traffic-explore-*.log`,
+      reproduced): unused ones stand at 0 0 0. Cars taken off the map go back into a
+      list of free cars (aiMap +0x44, through car +0x90; its length the short at
+      aiMap +0x1CA, which 0x53A600 counts down) and keep the place and the placement they
+      had: in a 90-second drive up to 119 cars of the list still had a place on a road.
+      Taken by place alone, each would have thrown a beam where it was taken off. So the
+      list is walked first and its cars are left out; every step must land on a car of
+      the array and the length must match the count, otherwise nothing is taken that
+      frame ("looks refused" in the log line).
+    - Checked against drawn traffic: the beam we make from a drawn car's glows lies on
+      the car's forward axis (placement -z; agreement 1.00 in 51 of 51 samples), 1.7 to
+      4 m ahead of the middle (a bus 7.6 m) and 0.6 to 0.85 m up. A car not drawn gets
+      its beam 2 m ahead and 0.75 m up, and a tail light 2 m behind
+      (`src/modules/carlamps.h`, host test). The cars drawn in the frame are marked by
+      module scene and keep their lights from their glows as before.
+    - Only cars out of the camera's view get these lights. A car not drawn although its
+      middle is in view stands behind a building (the game leaves out rooms it does not
+      see), and its beam would come through the walls (5 to 27 such cars per frame in
+      the drives).
+    - `[vkr] TrafficBehind=0` (or `scripts/ctl.sh <run> traffic`) switches it off;
+      `race -k TrafficBehind` (night, free roam): beams made for cars not drawn, no look
+      refused; switched off, none. `race -k GameMemoryReads` (evening, rain) read up to
+      148 cars, 18 of 18 looks accepted, no exception.
+    - Picture (paused, the same frame with and without:
+      `work/report/review/traffic-behind/p1.png`, `p2.png`): at the start in free roam
+      the cars and the wall to the right are lit by traffic beside and behind the
+      camera; 1.1 to 1.4 % of the picture's brightness differs. Once nothing is close
+      behind, no difference (`p3`, `p4`). A modest effect.
+    - Cost (night, start of free roam, 1280x960, back to back, `perf-tb-on.log` and
+      `perf-tb-off.log`): the renderer 1.55 against 1.57 ms per frame, the game's work
+      3.2 against 3.2 ms, card load 27 against 28 %: not measurable. The number of beams
+      stays at most 16 (the nearest), so the shaders' work does not grow.
+    - Not done: a long vehicle's lamps are placed 2 m ahead like a car's. The owner's
+      eye and the Nvidia machine are owed (no shader changed).
 
 ### Reported, not yet reproduced
 

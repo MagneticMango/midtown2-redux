@@ -669,6 +669,48 @@ class SirenBehind(unittest.TestCase):
         self.assertEqual(max(n), 0, f"lamps though switched off: {n}")
 
 
+class TrafficBehind(unittest.TestCase):
+    """Traffic that is not drawn still throws its light (research 78): the game draws nothing
+    behind the camera, so the cars there had no beams and no tail lights. Now the traffic
+    cars on the map are read from the game (its list of free cars left out) and those not
+    drawn get both. At night in free roam, a short drive and a stop among the traffic: beams
+    are made for cars not drawn, no look at the list is refused; with [vkr] TrafficBehind=0
+    none."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+
+        def script(name):
+            ctl = [str(ROOT / "scripts/ctl.sh"), name]
+            subprocess.run(ctl + ["down", "Up"]); time.sleep(4); subprocess.run(ctl + ["up", "Up"])   # away from the start, where a bus arrives
+            subprocess.run(ctl + ["down", "space"]); time.sleep(3); subprocess.run(ctl + ["up", "space"])
+            time.sleep(30)
+
+        cls.logs = {}
+        for which, text in (("on", ini), ("off", ini.replace("TrafficBehind=1", "TrafficBehind=0"))):
+            drive("test-trafficbehind", text, 1, script=script, enter_env={"MM2_TIME": "2"})
+            cls.logs[which] = fixlog("test-trafficbehind")
+
+    @staticmethod
+    def lines(log):
+        return re.findall(r"traffic not drawn (on|off): cars on the map, at most (\d+); not drawn though in view [^,]*, at most \d+; beams made for those out of view, at most (\d+); tail lights, at most (\d+); looks refused [^)]*\) (\d+)", log)
+
+    def test_traffic_not_drawn_gives_light(self):
+        rows = self.lines(self.logs["on"])
+        self.assertTrue(rows, "no line about traffic not drawn")
+        self.assertTrue(max(int(r[1]) for r in rows) > 0, f"no traffic car read from the game: {rows}")
+        self.assertTrue(max(int(r[2]) for r in rows) > 0, f"no beam made for a traffic car not drawn: {rows}")
+        self.assertEqual(int(rows[-1][4]), 0, f"looks at the list of free cars refused: {rows[-1]}")
+        self.assertNotIn("EXCEPTION #", self.logs["on"])
+
+    def test_switched_off_there_is_none(self):
+        rows = self.lines(self.logs["off"])
+        self.assertTrue(rows, "no line about traffic not drawn")
+        self.assertTrue(all(r[0] == "off" and r[1] == r[2] == r[3] == "0" for r in rows), f"traffic read or lit though switched off: {rows}")
+
+
 class RaceWithOpponents(unittest.TestCase):
     """A race with opponents costs no more than its picture (research 73). The HUD's pieces
     (a race has about twenty: place, checkpoints, the numbers over the opponents) were each

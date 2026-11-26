@@ -27,6 +27,12 @@ static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
 static int g_siren_unseen = 1; /* [vkr] SirenBehind: light bars of cars that are not drawn (behind the camera) are read from the game */
 static uint32_t st_siren_unseen; /* lamps of such bars made lights at once, at most, since the last statistics line */
+static int g_traffic_unseen = 1; /* [vkr] TrafficBehind: headlights and tail lights of traffic cars that are not drawn (behind the camera) are read from the game */
+#define MAX_TRAFFIC_READ 512
+#define TRAFFIC_TAIL_VIEW 0xFFFEu /* the "view" of tail lights made for traffic not drawn (small_add tells views apart) */
+static scene_traffic_car g_traffic[MAX_TRAFFIC_READ];
+static int g_ntraffic; /* traffic cars in this frame that are not drawn and out of view (read at night only) */
+static uint32_t st_traffic_cars, st_traffic_hidden, st_traffic_beams, st_traffic_tails; /* at most in one frame since the last statistics line: cars on the map, those not drawn though in view (hidden), beams and tail lights made for those not drawn and out of view */
 static uint32_t st_head_twice; /* headlight glows left out because the lamp was already taken from another view */
 static uint32_t st_strobe_beams; static float st_strobe; /* beams of police cars with strobing headlights since the last statistics line, and the strongest flash */
 static int g_report_siren; /* [vkr] ReportSiren=n: for n frames, every headlight-texture glow within 12 m of the camera and the lights we make there (diagnostic) */
@@ -206,6 +212,22 @@ static void collect_lights(void)
         const float *m = f_passes[main_pass < f_npasses ? main_pass : 0].view;
         for (k = 0; k < 3; k++) cam[k] = -(m[12] * m[k * 4] + m[13] * m[k * 4 + 1] + m[14] * m[k * 4 + 2]);
     }
+    /* the traffic cars on the map, drawn or not (research 78): at night, when their lamps are lit */
+    g_ntraffic = g_night && g_traffic_unseen && (g_headlights || g_small_lights) ? scene_traffic_cars(g_traffic, MAX_TRAFFIC_READ) : 0;
+    if ((uint32_t)g_ntraffic > st_traffic_cars) st_traffic_cars = (uint32_t)g_ntraffic;
+    {   /* kept: those not drawn because they are out of the camera's view (behind it, beside
+         * it). One not drawn although in view is hidden behind a building: no light through the walls. */
+        const vkr_pass *mp = &f_passes[main_pass < f_npasses ? main_pass : 0];
+        int q, kept = 0;
+        uint32_t hidden = 0;
+        for (q = 0; q < g_ntraffic; q++) {
+            if (g_traffic[q].drawn) continue;
+            if (in_view(mp->view, mp->proj, &g_traffic[q].placement[9])) { hidden++; continue; }
+            g_traffic[kept++] = g_traffic[q];
+        }
+        g_ntraffic = kept;
+        if (hidden > st_traffic_hidden) st_traffic_hidden = hidden;
+    }
     /* Headlights: the game draws a glow at each of a car's two lamps (a square that shrinks
      * to nothing seen from behind, but is drawn). One beam per car, from between them,
      * along the line from the middle of the car's body (drawn under the same object
@@ -285,13 +307,14 @@ static void collect_lights(void)
         if (g_night) {
             float pl[8][12];
             int np = scene_car_placements(pl, 8), q;
-            for (q = 0; q < np; q++) {
-                float fx = -pl[q][6], fz = -pl[q][8], len = sqrtf(fx * fx + fz * fz), mid[3], dist;
+            /* then the traffic cars not drawn (research 78): drawn ones have their beams from their glows */
+            uint32_t from_traffic = 0;
+            for (q = 0; q < np + g_ntraffic; q++) {
+                float mid[3], dir[3], dist;
                 uint32_t j;
-                int have = 0;
-                if (len < 0.3f) continue; /* standing on its nose */
-                fx /= len; fz /= len;
-                mid[0] = pl[q][9] + fx * 1.8f; mid[1] = pl[q][10] + 0.6f; mid[2] = pl[q][11] + fz * 1.8f;
+                int have = 0, traffic = q >= np;
+                if (traffic ? g_traffic[q - np].drawn || !car_lamp(g_traffic[q - np].placement, TRAFFIC_LAMP_AHEAD, TRAFFIC_LAMP_UP, mid, dir)
+                            : !car_lamp(pl[q], 1.8f, 0.6f, mid, dir)) continue; /* drawn, or standing on its nose */
                 for (j = 0; j < nbest; j++)
                     if (fabsf(best[j].pos[0] - mid[0]) < 3.5f && fabsf(best[j].pos[1] - mid[1]) < 3.5f && fabsf(best[j].pos[2] - mid[2]) < 3.5f) have = 1;
                 if (have) continue; /* drawn: its beam is there already */
@@ -299,9 +322,11 @@ static void collect_lights(void)
                 if (dist > HEADLIGHT_REACH || (nbest == MAX_HEADLIGHTS && dist >= best[nbest - 1].d)) continue;
                 j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
                 for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
-                best[j].d = dist; memcpy(best[j].pos, mid, 12); best[j].dir[0] = fx; best[j].dir[1] = -0.10f; best[j].dir[2] = fz; best[j].strobe = -1.0f;
+                best[j].d = dist; memcpy(best[j].pos, mid, 12); memcpy(best[j].dir, dir, 12); best[j].strobe = traffic ? -2.0f : -1.0f;
                 st_head_unseen++;
             }
+            for (c = 0; c < nbest; c++) if (best[c].strobe == -2.0f) { best[c].strobe = -1.0f; from_traffic++; } /* (marked to be counted: a later car may have pushed one out) */
+            if (from_traffic > st_traffic_beams) st_traffic_beams = from_traffic;
         }
         for (i = 0; i < nbest; i++) {
             vkr_local_light *l = &g_local[g_nlocal++];
@@ -361,6 +386,16 @@ static void collect_lights(void)
                 else note_small(c, cam, 6.5f, 3.8f, 0.5f, 14.0f, 0);
             }
         }
+        /* Tail lights of traffic cars that are not drawn now (research 78), as from their glows */
+        if (g_night && g_ntraffic) {
+            int q;
+            g_small_view = TRAFFIC_TAIL_VIEW;
+            for (q = 0; q < g_ntraffic; q++) {
+                float c[3], dir[3];
+                if (g_traffic[q].drawn || !car_lamp(g_traffic[q].placement, -TRAFFIC_LAMP_AHEAD, TRAFFIC_LAMP_UP, c, dir)) continue;
+                small_add(g_small, &g_nsmall, SMALL_LIGHT_REACH, c, cam, 5.0f * g_tail_strength, 0.35f * g_tail_strength, 0.2f * g_tail_strength, 14.0f, 0, g_small_view);
+            }
+        }
         /* Light bars of cars that are not drawn now (behind the camera: the game draws
          * nothing there unless the mirror is up), read from the game (research 72). */
         if (g_siren_unseen) {
@@ -390,7 +425,9 @@ static void collect_lights(void)
             l->dir[0] = 0.0f; l->dir[1] = -1.0f; l->dir[2] = 0.0f; l->cone = -1.0f; /* all round */
         }
     }
-    for (i = 0; i < g_nsmall; i++) if (g_small[i].siren) nsiren++; /* lamps taken, each once */
+    { uint32_t tails = 0;
+      for (i = 0; i < g_nsmall; i++) { if (g_small[i].siren) nsiren++; /* lamps taken, each once */ if (g_small[i].view == TRAFFIC_TAIL_VIEW) tails++; }
+      if (tails > st_traffic_tails) st_traffic_tails = tails; }
     st_small = g_nsmall; if (nsiren > st_siren) st_siren = nsiren;
     if (reported) {
         g_report_siren--;
