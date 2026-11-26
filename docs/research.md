@@ -2484,24 +2484,35 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       regardless. The "ScanDirectory" errors are harmless and are not the cause.
     - The cause, read from Wine's source and confirmed by its trace
       (`work/report/music/trace-band-clone.wine.log`): Wine's collection loader keeps an
-      `IStream::Clone` of the file at every sample's `data` chunk (`dlls/dmusic/wave.c`). The
-      game's stream answers Clone with E_NOTIMPL (0x518E40). So the collection fails, and with
-      it every band that names it ("Failed to load the band, hr 0x88781150"). The game's error
+      `IStream::Clone` of the file at every sample's `data` chunk (`dlls/dmusic/wave.c`), and
+      its segment loads every track from a Clone (`dlls/dmime/segment.c`). The game's stream
+      answers Clone with E_NOTIMPL (0x518E40). So under Wine no collection and no segment
+      track loads, and no band that names a collection ("Failed to load the band, hr
+      0x88781150"). The game's error
       printer (0x5170F0) has no case for that code, so nothing is logged. The band of the Big
       Air motif stays 0, and the race's music set-up plays it: the fault. Windows' DirectMusic
       reads samples without Clone (hypothesis: the game shipped like this).
-    - Shown by experiment (`[music] TestClone=1`, `clone-experiment.log` and `.wine.log`):
-      - Fix: with a Clone of our own (one buffer per file, a cursor per clone;
-        `musicstream.h`, host test `test_musicstream.c`) every band and collection loads. The
-        race comes up with no fault and no skipped band.
-      - Audibility: Wine 11 still plays no note. Its trace shows the performance playing the
-        segments' command, tempo and band tracks (54 calls each in 30 s), but never
-        initialising or playing a style track. Every one of the 61 segments carries its
-        music in a style track (`sttr`), and only `bigair.sgt` has a sequence track besides.
-        Wine's style track `Play` is a stub (`dlls/dmstyle/styletrack.c`), and so are its
-        motif track and the composer's transitions.
-      - Not tried: listening (the owner's earlier listening test found no music, 38), and
-        Proton, whose Wine may differ.
+    - Shown by experiment (`[music] TestClone=1`, `clone-experiment.log` and `.wine.log`,
+      free roam, Wine 11.0):
+      - The clone: one buffer per file and a cursor per clone (`musicstream.h`, host test
+        `test_musicstream.c`). Like the game's stream it also answers as
+        `IDirectMusicGetLoader`, giving the game's loader.
+      - Everything loads: the segments with all their tracks, the free-roam music's own
+        instrument collections (`LeTigre.dls`, `TacoLoco.dls`, `DLS Collection2` and `3`),
+        and the bands. The race comes up with no fault and no skipped band.
+      - It still plays no note. Wine's trace shows the style track initialised and played:
+        `style_track_Play` 55 times in about 30 s, each time its stub (`dlls/dmstyle/
+        styletrack.c`: it prints "stub" and returns). Every one of the 61 segments carries
+        its music in a style track (`sttr`), and only `bigair.sgt` has a sequence track
+        besides. Wine's motif track and the composer's transitions are stubs as well.
+        Reproduced for Wine 11.0 by its trace. Not tried: listening (the owner's listening
+        test of 38 found no music), and Proton, whose Wine may differ.
+      - The one collection still missing is the default General MIDI one, which Windows
+        ships (`gm.dls`) and Wine does not have ("Failed to load default collection").
+      - A first clone without `IDirectMusicGetLoader` (`clone-no-getloader.*`) let no
+        track reach the loader for its style ("Failed to load default collection from
+        loader, hr 0x80004002"). So the style tracks never loaded there; that run says
+        nothing about Wine's playing.
       - The first version of the clone kept a reference to the game's stream between
         phases. The game empties its own memory at every BeginPhase, whatever an object's
         count says, so it faulted in our code (`clone-first-try-own-fault.log`). It now keeps
@@ -2521,9 +2532,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       not rest on Wine. Then `TestNoPerformance=1`. Both reach the race with no exception
       and the skip logged. Before the guard the first start crashed as above. And the
       first reproduction run again, unchanged, with the guard: Wine's band failure
-      skipped, race reached, no exception (`crash-repro-after.log`).
-    - Left as it is: `[wine] NoMusic=1` stays shipped. Under Wine the music cannot sound,
-      and Ambience (`SFAmbience.sgt`) is style-based too. On Windows nothing is switched
+      skipped, race reached, no exception (`crash-repro-after.log`). "No performance"
+      was run as far as the menu, the race load and 18 s standing in the race.
+    - Left as it is: `[wine] NoMusic=1` stays shipped. Under Wine 11.0 the music cannot
+      sound, and Ambience (`SFAmbience.sgt`) is style-based too. On Windows nothing is switched
       off. Whether the music plays there is still untried, as research 38 said.
     - Audible music under Wine would need a player of our own for DirectMusic styles and
       DLS instruments, or a Wine with style tracks implemented. Not started: it is the

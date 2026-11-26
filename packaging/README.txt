@@ -75,8 +75,8 @@ Modern look (experimental)
 
 Music
   Under Wine and Proton the game starts without its music ([wine] NoMusic=1 in
-  mm2fix.ini; sound effects stay): Wine does not play the game's kind of music
-  (DirectMusic styles). With Music ticked and that switch off, the game used to crash
+  mm2fix.ini; sound effects stay): Wine 11 does not play the game's kind of music
+  (DirectMusic styles); Proton has not been tried. With Music ticked and that switch off, the game used to crash
   when a race loaded; module music now skips a piece of music that did not load
   ([music]). On Windows the music is not switched off; whether it plays there has not
   been tried.

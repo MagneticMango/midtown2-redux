@@ -15,12 +15,14 @@
  * state on any system), TestNoPerformance=1 makes the set-up of the performance fail.
  * TestClone=1 gives the game's music file stream a Clone (research 81: Wine's DirectMusic
  * needs one for every sample of an instrument collection and so loads no collection and no
- * band from the game). An experiment: with it everything loads, but Wine 11 plays no style
- * track, and all the game's music is in style tracks. */
+ * band, nor any segment's tracks, from the game). An experiment: with it everything loads,
+ * but Wine 11.0's style track only prints "stub", and all the game's music is in style
+ * tracks. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
 #include "musicstream.h"
 #include <objbase.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -156,7 +158,11 @@ static void *divert(DWORD fn, const BYTE *expect, size_t len, void *mine, const 
 
 /* ---- TestClone: a Clone for the game's music file stream ---- */
 typedef struct { LONG refs; uint32_t size; unsigned char data[]; } shared_file;
-typedef struct { IStream face; LONG refs; shared_file *file; uint64_t pos; } clone_stream;
+/* A clone answers as a stream and, like the game's own stream, as IDirectMusicGetLoader:
+ * Wine loads every track of a segment from a clone and gets the loader for the track's
+ * style and bands through it (dlls/dmime/segment.c, dlls/dmusic/dmobject.c). */
+typedef struct { void *const *vtbl; } getter_face;
+typedef struct { IStream face; getter_face getter; LONG refs; shared_file *file; uint64_t pos; } clone_stream;
 
 static CRITICAL_SECTION g_clone_lock;
 /* The file last read whole. No reference to the game's stream is kept: the game empties its
@@ -176,12 +182,15 @@ static const IStreamVtbl clone_vtbl;
 static const GUID iid_unknown = { 0x00000000, 0x0000, 0x0000, { 0xC0, 0, 0, 0, 0, 0, 0, 0x46 } };
 static const GUID iid_stream = { 0x0000000C, 0x0000, 0x0000, { 0xC0, 0, 0, 0, 0, 0, 0, 0x46 } };
 static const GUID iid_sequential = { 0x0C733A30, 0x2A1C, 0x11CE, { 0xAD, 0xE5, 0x00, 0xAA, 0x00, 0x44, 0x77, 0x3D } };
+static const GUID iid_get_loader = { 0x68A04844, 0xD13D, 0x11D1, { 0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6 } }; /* IDirectMusicGetLoader */
+static void *const getter_vtbl[4];
 
 static IStream *clone_new(shared_file *f, uint64_t pos)
 {
     clone_stream *c = calloc(1, sizeof(*c));
     if (!c) return NULL;
     c->face.lpVtbl = (IStreamVtbl *)&clone_vtbl;
+    c->getter.vtbl = getter_vtbl;
     c->refs = 1;
     InterlockedIncrement(&f->refs);
     c->file = f;
@@ -195,6 +204,11 @@ static HRESULT STDMETHODCALLTYPE c_query(IStream *s, REFIID iid, void **out)
     if (!out) return E_POINTER;
     if (IsEqualIID(iid, &iid_unknown) || IsEqualIID(iid, &iid_stream) || IsEqualIID(iid, &iid_sequential)) {
         *out = s;
+        s->lpVtbl->AddRef(s);
+        return S_OK;
+    }
+    if (IsEqualIID(iid, &iid_get_loader)) {
+        *out = &((clone_stream *)s)->getter;
         s->lpVtbl->AddRef(s);
         return S_OK;
     }
@@ -254,6 +268,27 @@ static HRESULT STDMETHODCALLTYPE c_clone(IStream *s, IStream **out)
     *out = clone_new(c->file, c->pos);
     return *out ? S_OK : E_OUTOFMEMORY;
 }
+
+/* IDirectMusicGetLoader on a clone. The loader is the game's, read at each call and not
+ * kept: the game's memory is emptied at every phase, a clone may live longer. */
+static clone_stream *from_getter(void *g) { return (clone_stream *)((BYTE *)g - offsetof(clone_stream, getter)); }
+static HRESULT STDMETHODCALLTYPE g_query(void *g, REFIID iid, void **out) { return c_query(&from_getter(g)->face, iid, out); }
+static ULONG STDMETHODCALLTYPE g_addref(void *g) { return c_addref(&from_getter(g)->face); }
+static ULONG STDMETHODCALLTYPE g_release(void *g) { return c_release(&from_getter(g)->face); }
+static HRESULT STDMETHODCALLTYPE g_get_loader(void *g, void **out)
+{
+    void *loader = global(GAME_DM_LOADER);
+    void **vt = com_vtable(loader);
+    ULONG (STDMETHODCALLTYPE *addref)(void *) = NULL;
+    (void)g;
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!vt || !mem_read(&addref, &vt[1], sizeof(addref)) || !addref) return E_FAIL;
+    addref(loader);
+    *out = loader;
+    return S_OK;
+}
+static void *const getter_vtbl[4] = { (void *)g_query, (void *)g_addref, (void *)g_release, (void *)g_get_loader };
 
 static const IStreamVtbl clone_vtbl = {
     c_query, c_addref, c_release, c_read, c_write, c_seek, c_setsize, c_copyto,

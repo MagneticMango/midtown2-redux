@@ -145,9 +145,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **Music ticked no longer crashes a race at load.** Under Wine a band of the music could
   not be loaded (the game's file stream has no `Clone`, which Wine's DirectMusic needs),
   and the game played it anyway. Module `music` skips every piece of music that did not
-  load, and copes with no DirectMusic at all. Under Wine the launcher still starts
-  without music (`[wine] NoMusic=1`): Wine plays none of the game's music, which is all
-  DirectMusic styles. [81]
+  load, and also gets through the menu and a race load when DirectMusic cannot be set up
+  at all. Under Wine the launcher still starts without music (`[wine] NoMusic=1`):
+  Wine 11.0 plays none of the game's music, which is all DirectMusic styles. [81]
 
 - **After the review (63): guards and ground maps.** Not seen as faults in play; found by
   reading the code, each now with a test.

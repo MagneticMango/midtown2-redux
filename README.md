@@ -81,8 +81,8 @@ remote control, the unattended test driver and the virtual game pad.
   Sidestepped.
 - With Music ticked the race crashed at load: Wine could not load a band of the music (the
   game's file stream has no `Clone`), and the game played it anyway. Guarded: a piece of
-  music that did not load is skipped. Wine plays none of this music (DirectMusic styles),
-  so it stays off there.
+  music that did not load is skipped. Wine 11.0 plays none of this music (DirectMusic
+  styles), so it stays off there.
 - Losing focus could freeze the game for good. Fixed.
 - The game picks its own sound device, which can be one nobody listens to. Fixed.
 - The game's analog throttle only works for its Joystick and Steering Wheel controller
@@ -129,9 +129,9 @@ further graphics work):
 2. **Step 9 of the graphics mode**: replacement textures next to the originals.
 3. **Verify elsewhere**: Windows 10/11 (not tested for now, by the owner's decision),
    Steam Input.
-4. **Music**: the crash with Music ticked is guarded (research 81). Under Wine the music
-   cannot sound: Wine 11 does not play DirectMusic style tracks, and all the game's music
-   is in them. Making it audible needs a player of our own for styles and DLS
+4. **Music**: the crash with Music ticked is guarded (research 81). Under Wine 11.0 the
+   music cannot sound: its DirectMusic style track only prints "stub", and all the game's
+   music is in style tracks. Making it audible needs a player of our own for styles and DLS
    instruments. That is a large piece of work and not started: the owner's decision.
    Then the remaining HUD items, 1440p and 4K.
 5. **Keep mapping the executable** (functions, classes, data) so each fix rests on

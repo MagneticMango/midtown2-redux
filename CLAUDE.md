@@ -152,7 +152,7 @@ Things that will trip you:
   differs from what players get. The audio switches are the word at offset 0x14 of
   `players/player0.cfg`: bit 4 Music, 0x800 Ambience. Test aids in `[music]`:
   `TestBandFails`, `TestNoPerformance`, `TestClone` (a Clone for the game's music
-  stream, so Wine loads every band; still silent).
+  stream, so Wine 11.0 loads everything; its style track then plays only a stub).
 - Pads need no profile any more: the `pad` module selects the Joystick controller type
   itself (`[pad] AutoSetup`). `MM2_PROFILE=cruise-max` is fine for the owner's sessions.
 - "Vehicle N biffed." (also Opp, Cop, Ped) in the game's output is the game's own
