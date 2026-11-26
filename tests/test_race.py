@@ -1008,5 +1008,62 @@ class GameMemoryReads(unittest.TestCase):
         self.assertTrue(result(self.line)["survived"], self.line)
 
 
+def music_profile():
+    """work/profiles/music-on: cruise-max with Options > Audio > Music ticked. The game keeps
+    its audio switches in one word at offset 0x14 of players/player0.cfg (research 81):
+    bit 4 Music, bit 0x800 Ambience."""
+    src, dst = ROOT / "work/profiles/cruise-max", ROOT / "work/profiles/music-on"
+    shutil.rmtree(dst, ignore_errors=True)
+    shutil.copytree(src, dst)
+    cfg = dst / "players/player0.cfg"
+    data = bytearray(cfg.read_bytes())
+    flags = int.from_bytes(data[0x14:0x18], "little")
+    if flags & 0xFFFFF000 or not flags & 0x800:
+        raise AssertionError(f"offset 0x14 of player0.cfg does not hold the audio switches: {flags:#x}")
+    data[0x14:0x18] = (flags | 4).to_bytes(4, "little")
+    cfg.write_bytes(data)
+    return "music-on"
+
+
+class MusicOn(unittest.TestCase):
+    """Music ticked in Options > Audio and the launcher's -nomusic off ([wine] NoMusic=0):
+    the race crashed at load (0x5179B1), playing a band of the music that had not loaded
+    (research 81). [music] TestBandFails=1 makes that band fail on any system, so the test
+    does not rest on what Wine does; module music's guard skips it. Then a start with the
+    DirectMusic performance made to fail ([music] TestNoPerformance=1, research 35's
+    experiment, which also crashed)."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        profile = music_profile()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("NoMusic=1", "NoMusic=0")
+        cls.logs = {}
+        for which, switch in (("band", "TestBandFails=1"), ("performance", "TestNoPerformance=1")):
+            name = f"test-music-{which}"
+            try:
+                drive(name, ini.replace("[music]\n", f"[music]\n{switch}\n"), 0.3, stay=True, profile=profile)
+                cls.logs[which] = fixlog(name)
+            except AssertionError as e:   # the race was not reached: keep the log for the test to show
+                cls.logs[which] = fixlog(name) + f"\nRACE NOT REACHED: {e}"
+
+    def check_loaded(self, log):
+        self.assertIn("module music: on", log)
+        self.assertNotIn("RACE NOT REACHED", log)
+        self.assertNotIn("EXCEPTION #", log)
+
+    def test_a_band_that_did_not_load_is_not_played(self):
+        log = self.logs["band"]
+        self.assertIn("music: test: band loads made to fail", log)
+        self.assertIn("music: a band that did not load was not played", log)
+        self.check_loaded(log)
+
+    def test_without_a_performance_nothing_is_played(self):
+        log = self.logs["performance"]
+        self.assertIn("music: test: the DirectMusic performance made to fail", log)
+        self.assertIn("music: no DirectMusic performance: ", log)
+        self.check_loaded(log)
+
+
 if __name__ == "__main__":
     unittest.main()

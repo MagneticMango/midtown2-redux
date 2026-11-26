@@ -145,8 +145,14 @@ Things that will trip you:
   session open for play-testing, do not end it or send it input: ask.
 - A second instance also invalidates a running soak (focus, process matching). Use
   `MM2_PREFIX` for a second prefix only when nothing else is running.
-- Sound works; music does not (research 36-38). Never leave `[wine] NoMusic=0` in
-  `work/mm2fix.ini` after a test: with Play Music ticked the game then crashes at race load.
+- Sound works; music does not (research 36-38, 81: Wine 11 plays no DirectMusic style
+  track, and all the game's music is style tracks). Never leave `[wine] NoMusic=0` in
+  `work/mm2fix.ini` after a test: with Play Music ticked the game crashed at race load
+  before module `music` (`[music] Guard`, research 81), and a run that leaves it on
+  differs from what players get. The audio switches are the word at offset 0x14 of
+  `players/player0.cfg`: bit 4 Music, 0x800 Ambience. Test aids in `[music]`:
+  `TestBandFails`, `TestNoPerformance`, `TestClone` (a Clone for the game's music
+  stream, so Wine loads every band; still silent).
 - Pads need no profile any more: the `pad` module selects the Joystick controller type
   itself (`[pad] AutoSetup`). `MM2_PROFILE=cruise-max` is fine for the owner's sessions.
 - "Vehicle N biffed." (also Opp, Cop, Ped) in the game's output is the game's own
@@ -369,7 +375,9 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
   driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
   `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the
-  shipped settings), `RendererFailures` (frames failing on purpose), `GameMemoryReads`.
+  shipped settings), `RendererFailures` (frames failing on purpose), `GameMemoryReads`, `MusicOn` (Music
+  ticked, `NoMusic=0`: a band that did not load and no DirectMusic performance at all,
+  each skipped; research 81).
   The cost limits in them mean something only while nothing else uses the graphics card.
 - `race -k GameMemoryReads` is the test for faults in our reads of the game's memory:
   run it after touching anything that walks the game's lists or tables.

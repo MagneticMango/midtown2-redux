@@ -353,7 +353,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    `0x5160F1`). `-nomusic` only covers the start. Forcing `DMusicObject::InitPerformance`
    (`0x516050`) to fail is no fix: the game logs "InitPerformance() error", then faults
    at `0x517A0C`, and the owner saw a "FindHeap failed" error box in that run (link to
-   the experiment likely, that run's log was overwritten). Fixed by finding 36.
+   the experiment likely, that run's log was overwritten). Fixed by finding 36. (The
+   fault at `0x517A0C` and two more after it are guarded since finding 81: with the
+   performance made to fail the race now loads.)
 
 36. **The music hang is a Wine bug in unloading its MIDI driver, and can be sidestepped**
    (reproduced and fixed 2026-11-20, Wine 11.0, winepulse, a machine where Wine finds no
@@ -371,11 +373,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    the game logs "DMusicObject::ScanDirectory no files found". Its DirectMusic set-up
    (`0x515F60`) points the DirectMusic loader at the hardcoded directory
    `\mm2\shop\aud\dmusic` (a path on the drive's root, apparently from the developers'
-   machines), while the music (`aud/dmusic/*.sgt`, `*.dls`) is inside `mm2aud.ar`, where
-   DirectMusic's loader cannot look. No loose music files exist in any of the downloads.
-   Whether the retail game ever played this music on a normal install is unknown.
-   Hypothesis for a fix: unpack `aud/dmusic` from the player's own archive next to the
-   game and redirect that directory; whether Wine's DirectMusic then plays it is untested.
+   machines). **Corrected by finding 81**: the loader is the game's own, it reads the
+   music from `mm2aud.ar`, and its scan is a stub that fails on every system without
+   harm. The reading below (that DirectMusic's loader cannot look into the archive) was
+   wrong. No loose music files exist in any of the downloads.
+   Hypothesis for a fix (tried in 38, no effect; moot after 81): unpack `aud/dmusic` from
+   the player's own archive next to the game and redirect that directory.
    The launcher's `-nomusic` under Wine stays for now.
 
 38. **Music: state after the owner's listening test (2026-11-20). Not working; safe with
@@ -383,13 +386,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
    - The disc image has a second, audio track of 103 seconds (NRG footer: track 2, 2352
      byte sectors, 18,218,592 bytes). The exe imports `mciSendCommandA` and contains
      "cdaudio". What that track is used for is not established.
-   - The directory scan is not harmless (correction to finding 37's first reading). With
-     the launcher's `-nomusic` off and Play Music ticked, `DMusicObject::Init` fails at
-     the scan (it asks for `*.sgp`, `*.bnp`, `*.dlp`, extensions no file in any download
-     has; the archive holds `.sgt`, `.bnd`, `.dls`, `.sty`), and at race load the game
+   - With the launcher's `-nomusic` off and Play Music ticked, at race load the game
      reads through a null pointer at `0x5179B1` (stack through `aud_music_setup`
      `0x433F7F`), then shows "memMemoryAllocator::FindHeap failed on ptr ...". Reproduced
      twice by the owner; the first time I wrongly put it down to my own experiment.
+     **Corrected by finding 81**: this was written down as the scan's fault (it asks for
+     `*.sgp`, `*.bnp`, `*.dlp`). The scan is a stub that fails harmlessly on every
+     system. The null pointer is a band that Wine could not load, because the game's file
+     stream has no Clone. Guarded since then (module `music`).
    - Unpacking `aud/dmusic` next to the game and redirecting the hardcoded directory
      changed nothing (wrong extensions) and was removed.
    - Wine's synthesizer refused the game's sound buffer ("Failed to query
@@ -400,7 +404,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      the scan error is logged, the race loads and runs, no exception (run 2026-11-20).
    - Open: how the retail game gets from `.sgt` in the archive to what the scan wants,
      what the two music paths in `aud_music_setup` (flag bits 4 and 0x800 of `0x6B1670`)
-     are, and whether music works on Windows at all with this RIP.
+     are, and whether music works on Windows at all with this RIP. (The first two are
+     answered in finding 81: the scan is never needed, bit 4 is Music and 0x800
+     Ambience. Windows is still untried.)
 
 39. **Pads work without any set-up** (reproduced 2026-11-20, Wine, virtual pad; fresh
    game copy with the RIP's stock player settings).
@@ -2457,6 +2463,71 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       default shows B, `ctl.sh beam` A (`beam-shapes/default-soft-then-hard.png`).
     - The owner's Nvidia machine (kit 7af8485, same log): seen and confirmed by the
       owner; the shader change ran there without an exception.
+81. **The crash at race load with Music ticked: a band that did not load, played anyway;
+    guarded** (2026-11-26, Wine 11.0; corrects 37 and 38).
+    - Reproduced (`work/report/music/crash-repro.log`): Options > Audio > Music ticked, the
+      launcher's `-nomusic` off (`[wine] NoMusic=0`), free roam: read through 0 at
+      0x5179B1, stack 0x516DC1 <- 0x438C9A <- 0x433F7F. The audio switches are one word at
+      0x6B1670, saved at offset 0x14 of `players/player0.cfg` (stock 0xCF3): bit 4 Music,
+      0x800 Ambience, 0x400 Commentary (from the Audio page's code at 0x4F7F40 and the
+      setters 0x4F8CB0, 0x4F8CD0, 0x4F8D20); the race class makes its profile from that.
+    - The music is DirectMusic (61 segments, their styles, bands and six instrument
+      collections in `mm2aud.ar`, `aud/dmusic`; which segments a race or the menu uses is in
+      `aud/dmusic/csv_files`). The game reads it through its own loader, a copy of the DirectX
+      SDK's sample loader (made at 0x516220, vtable 0x5B4D30), whose file stream opens
+      `aud\dmusic\<name>.<ext>` from the archive (0x518AB0). Reproduced in Wine's trace: the
+      styles, bands and the 1.5 MB `DLS Collection1.dls` are read from the archive with no
+      loose file anywhere.
+    - So 37 and 38 had it wrong: the hard-coded directory and the `.sgp`, `.bnp` and `.dlp`
+      scans are that loader's ScanDirectory, a stub that returns E_NOTIMPL (0x518530). The
+      set-up's last step therefore fails on every system, and its caller (0x517420) goes on
+      regardless. The "ScanDirectory" errors are harmless and are not the cause.
+    - The cause, read from Wine's source and confirmed by its trace
+      (`work/report/music/trace-band-clone.wine.log`): Wine's collection loader keeps an
+      `IStream::Clone` of the file at every sample's `data` chunk (`dlls/dmusic/wave.c`). The
+      game's stream answers Clone with E_NOTIMPL (0x518E40). So the collection fails, and with
+      it every band that names it ("Failed to load the band, hr 0x88781150"). The game's error
+      printer (0x5170F0) has no case for that code, so nothing is logged. The band of the Big
+      Air motif stays 0, and the race's music set-up plays it: the fault. Windows' DirectMusic
+      reads samples without Clone (hypothesis: the game shipped like this).
+    - Shown by experiment (`[music] TestClone=1`, `clone-experiment.log` and `.wine.log`):
+      - Fix: with a Clone of our own (one buffer per file, a cursor per clone;
+        `musicstream.h`, host test `test_musicstream.c`) every band and collection loads. The
+        race comes up with no fault and no skipped band.
+      - Audibility: Wine 11 still plays no note. Its trace shows the performance playing the
+        segments' command, tempo and band tracks (54 calls each in 30 s), but never
+        initialising or playing a style track. Every one of the 61 segments carries its
+        music in a style track (`sttr`), and only `bigair.sgt` has a sequence track besides.
+        Wine's style track `Play` is a stub (`dlls/dmstyle/styletrack.c`), and so are its
+        motif track and the composer's transitions.
+      - Not tried: listening (the owner's earlier listening test found no music, 38), and
+        Proton, whose Wine may differ.
+      - The first version of the clone kept a reference to the game's stream between
+        phases. The game empties its own memory at every BeginPhase, whatever an object's
+        count says, so it faulted in our code (`clone-first-try-own-fault.log`). It now keeps
+        no game object and knows a file again by its size and its first and last bytes.
+    - The fix, module `music` (`[music] Guard`, on): every method of the music that uses
+      a band, the performance, the loader or the composer without checking now checks
+      first and skips the step. There are eight wrappers: 0x5179A0 play band, 0x517A00
+      playing?, 0x517A40 play, 0x5178C0 load band, 0x516E90 change of piece, 0x516970 load
+      motif, 0x516FB0 and 0x517020 volume and tempo. The ninth is the unchecked Stop in the
+      teardown at 0x515E0F, now a call to our check.
+    - Found one after another with `[music] TestNoPerformance=1` (research 35's experiment:
+      the performance's set-up fails): IsPlaying at 0x517A0C, the teardown when leaving the
+      menu at 0x515E15, the motif at 0x516AEA. With all of them guarded, the race loads
+      (`guard-no-performance.log`).
+    - Test: race class `MusicOn`, two starts with Music ticked and `NoMusic=0`.
+      `[music] TestBandFails=1` makes every band load fail on any system, so the test does
+      not rest on Wine. Then `TestNoPerformance=1`. Both reach the race with no exception
+      and the skip logged. Before the guard the first start crashed as above. And the
+      first reproduction run again, unchanged, with the guard: Wine's band failure
+      skipped, race reached, no exception (`crash-repro-after.log`).
+    - Left as it is: `[wine] NoMusic=1` stays shipped. Under Wine the music cannot sound,
+      and Ambience (`SFAmbience.sgt`) is style-based too. On Windows nothing is switched
+      off. Whether the music plays there is still untried, as research 38 said.
+    - Audible music under Wine would need a player of our own for DirectMusic styles and
+      DLS instruments, or a Wine with style tracks implemented. Not started: it is the
+      owner's decision.
 
 ### Reported, not yet reproduced
 

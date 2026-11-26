@@ -73,6 +73,14 @@ Modern look (experimental)
   and, through Proton, on the Steam Deck (there with the game's own renderer only);
   this kit's settings have not been tried there yet. Nothing has run on Windows.
 
+Music
+  Under Wine and Proton the game starts without its music ([wine] NoMusic=1 in
+  mm2fix.ini; sound effects stay): Wine does not play the game's kind of music
+  (DirectMusic styles). With Music ticked and that switch off, the game used to crash
+  when a race loaded; module music now skips a piece of music that did not load
+  ([music]). On Windows the music is not switched off; whether it plays there has not
+  been tried.
+
 Remove
   Delete mm2fix.dll, mm2launch.exe, mm2fix.ini, mm2fix-graphics.ini, mm2fix-masks.bin, mm2fix.log,
   mm2fix.status and the folder mm2fix-cache from the game folder.

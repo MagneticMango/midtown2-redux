@@ -82,6 +82,71 @@
  * argument). The Wine hang at race load and when music is switched on sits inside that
  * Init call (return address 0x5160F1). Starts with 55 8B EC 8B 41 08. */
 #define GAME_DMUSIC_INITPERF_FN 0x516050
+#define GAME_DMUSIC_INITPERF_PROLOGUE 6
+
+/* ---- music (module music, research 81) ----
+ * The game's DirectMusic objects, kept in two globals: the performance (vtable slot 0x10
+ * PlaySegment, 0x38 IsPlaying, called through it at 0x5179A0 and 0x517A00) and the game's
+ * own loader (a C++ copy of the DirectX SDK's sample loader, vtable 0x5B4D30, made at
+ * 0x516220; set by 0x517580). Either is 0 when DirectMusic could not be set up. */
+#define GAME_DM_PERFORMANCE 0x6B1594
+#define GAME_DM_LOADER 0x6B1598
+/* A piece of music (our name "music piece", 0x18 bytes, an array of them per kind in the
+ * music object at +0x30 and +0x34): +0 its band (IDirectMusicBand), +4 its segment, +0x10
+ * the segment's state. Its methods are thiscall:
+ * - play_band (0x5179A0, no argument, returns a bool): band->CreateSegment, then the
+ *   performance plays it. Uses the band unchecked: a band that did not load faults at
+ *   0x5179B1, the crash at race load with Music ticked. Starts 55 8B EC 51 8B 01.
+ * - piece_playing (0x517A00, no argument): performance->IsPlaying, unchecked: research 35's
+ *   fault at 0x517A0C. Starts A1 94 15 6B 00 (mov eax, [0x6B1594]).
+ * - piece_play (0x517A40, two arguments): checks the segment, not the performance. Starts
+ *   55 8B EC 57 8B F9.
+ * - load_band (0x5178C0, one argument: the file name): loader->GetObject, then
+ *   band->Download into the performance; both unchecked. Starts 55 8B EC 81 EC 50 03 00 00.
+ * Found from the error strings each prints ("SegmentWrapper::PlayBand()" and so on) and
+ * the stack of the crash (0x5179B1 <- 0x516DC1 <- 0x438C9A <- 0x433F7F). */
+#define GAME_MUSIC_PLAY_BAND_FN 0x5179A0
+#define GAME_MUSIC_PLAY_BAND_PROLOGUE 6
+#define GAME_MUSIC_PLAYING_FN 0x517A00
+#define GAME_MUSIC_PLAYING_PROLOGUE 5
+#define GAME_MUSIC_PLAY_FN 0x517A40
+#define GAME_MUSIC_PLAY_PROLOGUE 6
+#define GAME_MUSIC_LOAD_BAND_FN 0x5178C0
+#define GAME_MUSIC_LOAD_BAND_PROLOGUE 9
+/* The music object's change of piece through the composer (thiscall, three arguments;
+ * its error string "IDirectMusicComposer::AutoTransition"): uses the composer at +0x14
+ * and the array of pieces at +0x30 unchecked. Starts 55 8B EC 51 53. */
+#define GAME_MUSIC_SWITCH_FN 0x516E90
+#define GAME_MUSIC_SWITCH_PROLOGUE 5
+#define GAME_MUSIC_COMPOSER 0x14
+#define GAME_MUSIC_PIECES 0x30
+/* The music object's teardown (0x515DF0, thiscall; called through 0x517400 when a phase
+ * ends, as on leaving the menu for a race) stops the performance it keeps at +8 without
+ * looking, at 0x515E0F: mov eax,[esi+8]; push ebx x3; mov ecx,[eax]; push ebx; push eax;
+ * call [ecx+0x14] (13 bytes, ebx is 0 there). Everything after checks. With no
+ * performance it faulted at 0x515E15 (reproduced with [music] TestNoPerformance=1). */
+/* More methods of the music object (thiscall) that use its performance (+8) or its loader
+ * (+0x10) without looking; with no performance the loader is never made either, so each
+ * faulted in turn (reproduced with [music] TestNoPerformance=1; names from their strings):
+ * - load_motif (0x516970, three arguments): loader->GetObject, faulted at 0x516AEA.
+ *   Starts 55 8B EC 81 EC BC 05 00 00.
+ * - scale_volume and scale_tempo ("ScaleMasterVolume", "ScaleMasterTempo"; 0x516FB0 and
+ *   0x517020, one argument): performance->SetGlobalParam. Both start 55 8B EC 8B 41 08. */
+#define GAME_MUSIC_LOAD_MOTIF_FN 0x516970
+#define GAME_MUSIC_LOAD_MOTIF_PROLOGUE 9
+#define GAME_MUSIC_SCALE_VOLUME_FN 0x516FB0
+#define GAME_MUSIC_SCALE_TEMPO_FN 0x517020
+#define GAME_MUSIC_SCALE_PROLOGUE 6
+#define GAME_MUSIC_LOADER 0x10
+#define GAME_MUSIC_TEARDOWN_STOP_ADDR 0x515E0F
+#define GAME_MUSIC_TEARDOWN_STOP_LEN 13
+#define GAME_MUSIC_PERFORMANCE 0x08
+/* The IStream vtable of the game's music file stream (the SDK sample's file stream, made at
+ * 0x518A40, opened at 0x518AB0 from the archive's aud\dmusic): slot 13 is Clone, which
+ * answers E_NOTIMPL (0x518E40). Wine's DirectMusic needs Clone for every sample of an
+ * instrument collection (research 81). */
+#define GAME_MUSIC_STREAM_VT 0x5B4D7C
+#define GAME_MUSIC_STREAM_CLONE_FN 0x518E40
 
 /* The selected controller type: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering
  * wheel (order of the list in Options > Control; the input code at 0x52D610 and 0x52CD50

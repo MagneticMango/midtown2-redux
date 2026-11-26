@@ -19,7 +19,7 @@ addr	name	note
 006830d0	gfx_in_window	data: char, renderer runs windowed
 006830b8	hwndMain	data: game window handle, passed to MoveWindow
 006830b0	lpdsFront	data: front surface, target of the present Blt/Flip
-00433f40	aud_music_setup	checks the "nomusic" and "noaudio" switches; on the stack of the DirectMusic hang at race load. Name is ours
+00433f40	aud_music_setup	checks the "nomusic" and "noaudio" switches, then the audio switches at 0x6B1670 (saved at offset 0x14 of players/player0.cfg): bit 4 Music (Options > Audio) sets up the music of the phase, bit 0x800 Ambience the city's ambience; on the stack of the DirectMusic hang at race load. Name is ours
 005160f1	dmusic_init_call	game return address inside its DirectMusic set-up, calling into dmime.dll (hangwatch stack dump)
 005767a0	memMemoryAllocator::Allocate	prints "Heap overrun"; thiscall (size, align). Class name from the neighbouring message "memMemoryAllocator::FindHeap failed"
 004015d7	heap_size_push	push 0x2000000: size of the game heap at start-up
@@ -36,7 +36,7 @@ addr	name	note
 00530860	mmJoystick::Poll	reads the DirectInput state (DIJOYSTATE, 80 bytes) and normalises each axis to -1..1
 005305c0	mmJoystick::SetRanges	sets axis ranges to -2000..2000; an axis is enabled only if SetProperty succeeds ("SetProperty(RANGE, Z-RotAxis) failed.")
 00516050	DMusicObject::InitPerformance	name from its error strings "DMusicObject::InitPerformance() ..."; CoCreateInstance of the performance, then Init, where Wine hangs
-00515f60	DMusicObject::Init	name from its error strings; InitPerformance, InitNotification, InitPort, InitLoader, then the loader directory "\\mm2\\shop\\aud\\dmusic" and ScanDirectory
+00515f60	DMusicObject::Init	name from its error strings; InitPerformance, InitNotification, InitPort, InitLoader, then the loader directory "\\mm2\\shop\\aud\\dmusic" and ScanDirectory; that scan is the game's own loader's stub (0x518530, E_NOTIMPL), so Init returns 0 on every system and its caller 0x517420 goes on regardless (research 81)
 0052c380	mmInput::SetControllerType	our name; thiscall (type): writes 0x6B1D14, sets the input mode per type, prints "Default config invalid: No such device" when a joystick type has no device
 006b1d14	g_controller_type	data: 0 mouse, 1 keyboard, 2 joystick, 3 game pad, 4 steering wheel
 0052d610	mmInput::ProcessContinuous	our name; per control: reads the bound axis and stores throttle/brake/steering values; throttle (io 0x100) only for types 2 and 4
@@ -99,3 +99,17 @@ addr	name	note
 004ced50	car_headlamps_draw	thiscall on a car model, one argument "siren on": with it off points both headlamps (two lamps of 0x4c bytes at the pointer model +0xb0, places in the car's frame from model +0xb4) along the car's -z, with it on turns them through 0x4c03d0 by [0x5ce820] times +42.41 and -42.41; then draws each lamp's glow (0x59ad90). Called from 0x4ceb90 (decompiled; research 79). Name is ours
 004c03d0	turn_about_upright	thiscall on a direction (three floats), one argument (radians): x' = cos x + sin z, z' = cos z - sin x (decompiled; research 79). Name is ours
 0059ad90	lamp_draw_glow	thiscall on a lamp, one argument (the camera's place): unless the lamp's type is 2, draws its glow sized by its strength as seen from there (0x59ba50) and the distance (decompiled; research 79). Name is ours
+005179a0	music_piece_play_band	the band of a piece of music (0x18 bytes: band, segment, state) made a segment and played; uses the band unchecked: the crash at race load with Music ticked (0x5179B1) when the band did not load. The game's string calls it SegmentWrapper::PlayBand. Guarded by module music (research 81)
+00517a00	music_piece_playing	performance->IsPlaying for a piece, performance unchecked (research 35's fault at 0x517A0C). Guarded by module music
+00517a40	music_piece_play	plays a piece's segment (SetRepeats, then the performance's PlaySegment); checks the segment, not the performance. Guarded by module music
+005178c0	music_piece_load_band	loader->GetObject of a band by file name, then Download into the performance; both unchecked. Guarded by module music; [music] TestBandFails makes it fail
+00516e90	music_switch_piece	change of piece through the composer's AutoTransition; composer (+0x14) and pieces (+0x30) unchecked. mm2hook has this address as DMusicObject::SegmentSwitch
+00516970	music_load_motif	loads a motif of a style through the music object's loader (+0x10), unchecked: faulted at 0x516AEA with no performance. Guarded by module music
+00516fb0	music_scale_volume	performance->SetGlobalParam(master volume), performance (+8) unchecked; string "ScaleMasterVolume"
+00517020	music_scale_tempo	performance->SetGlobalParam(master tempo), performance (+8) unchecked; string "ScaleMasterTempo"
+00515df0	music_teardown	the music object's end at the end of a phase: stops the performance at 0x515E0F without looking (faulted at 0x515E15 with no performance; module music checks first), then releases pieces, loader, performance
+00516220	DMusicObject::InitLoader	name from its error string; makes the game's own loader (0x234 bytes, vtable 0x5B4D30, a copy of the DirectX SDK's sample loader) and keeps it in 0x6B1598
+00518530	music_loader_scan	the game's loader's ScanDirectory: returns E_NOTIMPL. So DMusicObject::Init's last step fails on every system and its caller (0x517420) ignores it: the "ScanDirectory" errors in the log are harmless (research 81)
+00517f40	music_loader_get_object	the game's loader's GetObject: cache by GUID or name, else by file name through the game's file stream, or from memory; nothing else (DMUS_E_LOADER_NOFILENAME)
+00518ab0	music_stream_open	opens a music file of the game's stream from the archive: aud\dmusic\<name>.<ext> through the game's file system
+00518e40	music_stream_clone	the game's music file stream's Clone: E_NOTIMPL. Wine's DirectMusic needs it for every sample of an instrument collection (research 81); [music] TestClone gives one

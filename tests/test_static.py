@@ -139,13 +139,15 @@ class Modules(unittest.TestCase):
         self.assertEqual(set(ini.sections()) - known, set(), "sections for modules that do not exist")
         for name in ("hitch", "warp"):   # test aids have no place in a player's settings file
             self.assertNotIn(name, ini.sections())
-        self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: with it on the game crashes at race load")
+        self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: Wine plays none of the game's music (research 81)")
         for key in ("Guard", "TestOnRoad", "LogAll", "LaneGuard", "TestBreakLane"):
             self.assertFalse(ini.has_option("traffic", key), f"[traffic] {key} is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestRename"), "[vkr] TestRename is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestKeyAlways"), "[vkr] TestKeyAlways is a test switch")
         self.assertFalse(ini.has_option("vkr", "DumpTextures"), "[vkr] DumpTextures is a diagnostic")
         self.assertFalse(ini.has_option("scene", "TestGuard"), "[scene] TestGuard is a test switch")
+        for key in ("Guard", "TestBandFails", "TestNoPerformance", "TestClone"):
+            self.assertFalse(ini.has_option("music", key), f"[music] {key} is a test switch")
 
 
 class Map(unittest.TestCase):

@@ -140,16 +140,17 @@ def start_game(name, seconds, display="xvfb", profile=None, shots="", game_env=N
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None, script=None):
+def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None, script=None, profile="cruise-max"):
     """Free roam in San Francisco (profile cruise-max, no police) on the real GPU in a
     frame-capped gamescope window: enter the race, then drive along the lanes (or stay
     parked) for `minutes`. Returns the last line of the driver's output. `enter_env`: options
     of scripts/enter-race.sh, such as MM2_TIME and MM2_WEATHER. `script`: a function called
-    with the run's name once the race is on, in place of the driver; what it returns is returned."""
+    with the run's name once the race is on, in place of the driver; what it returns is returned.
+    `profile`: the saved game settings under work/profiles to start with."""
     secs = int(minutes * 60)
     (run_dir(name) / "soak.log").unlink(missing_ok=True)   # the driver appends: an earlier run's lines must not be read as this one's
     with TestIni(ini):
-        proc = start_game(name, secs + 90, display="gamescope", profile="cruise-max", game_env=game_env)
+        proc = start_game(name, secs + 90, display="gamescope", profile=profile, game_env=game_env)
         try:
             time.sleep(5)
             for stale in ("hitch", "modern", "kinds", "vkr", "shadows", "ao", "reflections", "warp"):   # switch files a broken-off run may have left
