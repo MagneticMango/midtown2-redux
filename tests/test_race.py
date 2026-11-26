@@ -671,7 +671,7 @@ class SirenBehind(unittest.TestCase):
 
     @staticmethod
     def strobes(log):
-        return [(int(n), float(t)) for n, t in re.findall(r"police cars not drawn: beams strobing with the siren (\d+) \(research 78\); the game's frame time as last read ([0-9.]+) s", log)]
+        return [(int(n), float(t)) for n, t in re.findall(r"police cars not drawn: beams strobing with the siren (\d+) \(research 79\); the game's frame time as last read ([0-9.]+) s", log)]
 
     def test_the_headlights_of_a_car_not_drawn_strobe(self):
         """Research 78: its two headlamps turned by the game's rule (one turn in nine frames),

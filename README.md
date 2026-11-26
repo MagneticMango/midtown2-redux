@@ -115,8 +115,8 @@ further graphics work):
 0. **Night lights, what was left** (the owner's choice, 2026-11-26; the items below
    waited for it): done. Lights of traffic behind the camera (research 78), the
    strobing beam of a police car that is not drawn (research 79), the headlight beams'
-   soft sides (research 80, the owner's choice of three shapes). The owner's eye and
-   the Nvidia machine are owed.
+   soft sides (research 80, the owner's choice of three shapes). Confirmed by the
+   owner on the Nvidia machine (kit 7af8485).
 1. **What the review left open**: why our renderer showed nothing but the key colour
    at 2560x1440 on the Nvidia machine with an older kit's settings file (research 64
    to 66; gone with the kit's own file, cause not known), the modern look on the

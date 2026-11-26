@@ -2390,10 +2390,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       renderer 1.55 against 1.57 ms per frame, the game's work 3.2 against 3.2 ms, card
       load 27 against 28 %: not measurable. The number of beams
       stays at most 16 (the nearest), so the shaders' work does not grow.
+    - The owner's Nvidia machine (kit 7af8485, 2026-11-26, `work/report/review/nvidia-7af8485.log`):
+      "works amazingly well" (the owner); 31 statistics periods, no exception, no look at
+      the list refused, 84 to 92 cars on the map, 3 to 5 beams and up to 7 tail lights for
+      cars out of view.
     - Not done: a long vehicle's lamps are placed 2 m ahead like a car's. A car out of
       view behind a building beside or behind the camera still shines through it, as
-      every light of ours does (research 50). The owner's eye and the Nvidia machine are
-      owed (no shader changed).
+      every light of ours does (research 50).
 
 79. **Headlights of a police car that is not drawn strobe** (2026-11-26; open since
     research 70 and 72: a police car seen from its bumper or behind the camera had a
@@ -2422,7 +2425,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       game's glows do.
     - `race -k SirenBehind` also asserts the strobing beam and the frame time read; with
       the switch off the beam is steady.
-    - Not done: the owner's eye and the Nvidia machine are owed (no shader changed).
+    - The owner's Nvidia machine (kit 7af8485, same log as research 78): seen and
+      confirmed by the owner; 112 to 311 strobing beams per statistics period, and the
+      frame time read 0.011 to 0.013 s while the log's own count gave 80 to 90 frames a
+      second: the frame's seconds at another rate as well. That machine was under heavy
+      other load at the time (the owner): its frame rates are no measure of our cost. (The log line names research 78 there; corrected to 79
+      after this kit.)
 
 80. **The headlight beams' hard edge beside the roof** (2026-11-26; seen in research 67's
     evening pictures of the VW New Beetle, not changed then).
@@ -2447,7 +2455,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       degrees; soft: by less than two fifths per 10 degrees out to 60). Cost: the same
       number of lights; each beam covers a little more ground. Checked in play: the
       default shows B, `ctl.sh beam` A (`beam-shapes/default-soft-then-hard.png`).
-    - Owed: the Nvidia machine for the shader change.
+    - The owner's Nvidia machine (kit 7af8485, same log): seen and confirmed by the
+      owner; the shader change ran there without an exception.
 
 ### Reported, not yet reproduced
 
