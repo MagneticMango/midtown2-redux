@@ -278,11 +278,11 @@ static int class_slot(void **vt)
 #define MAX_KNOWN_CARS 8
 static void *g_car_models[MAX_KNOWN_CARS];
 void scene_forget_cars(void) { memset(g_car_models, 0, sizeof(g_car_models)); }
-int scene_car_placements(float (*out)[12], int max)
+int scene_car_states(scene_car *out, int max)
 {
     int i, n = 0;
     for (i = 0; i < MAX_KNOWN_CARS && n < max; i++) {
-        BYTE *car = NULL;
+        BYTE *car = NULL, *owner = NULL, *bar = NULL, *lamps = NULL, on[2] = { 0, 0 };
         float p[12];
         int k, ok = 1;
         if (!g_car_models[i]) continue;
@@ -299,7 +299,18 @@ int scene_car_placements(float (*out)[12], int max)
                        (double)p[0], (double)p[1], (double)p[2], (double)p[3], (double)p[4], (double)p[5], (double)p[6], (double)p[7], (double)p[8], (double)p[9], (double)p[10], (double)p[11]);
             g_car_models[i] = NULL; continue;
         }
-        memcpy(out[n++], p, sizeof(p));
+        memcpy(out[n].placement, p, sizeof(p));
+        out[n].object = (unsigned int)(ULONG_PTR)g_car_models[i];
+        /* the siren: its light bar switched on (as scene_bar_lamps reads it); the headlamps' exponents */
+        out[n].siren = mem_read(&owner, (BYTE *)g_car_models[i] + GAME_CARMODEL_OWNER, 4) && owner && mem_read(&bar, owner + GAME_CAR_LIGHTBAR, 4) && bar &&
+                       mem_read(on, bar + GAME_LIGHTBAR_HAS, 2) && on[GAME_LIGHTBAR_HAS] && on[GAME_LIGHTBAR_ON];
+        out[n].head_exponent[0] = out[n].head_exponent[1] = 0.0f;
+        if (mem_read(&lamps, (BYTE *)g_car_models[i] + GAME_CARMODEL_HEADLAMPS, 4) && lamps)
+            for (k = 0; k < 2; k++) {
+                float ex = 0.0f;
+                if (mem_read(&ex, lamps + GAME_LAMP_SIZE * k + GAME_LAMP_EXPONENT, 4) && ex >= 0.0f && ex < 64.0f) out[n].head_exponent[k] = ex;
+            }
+        n++;
     }
     return n;
 }

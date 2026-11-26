@@ -34,7 +34,7 @@ static scene_traffic_car g_traffic[MAX_TRAFFIC_READ];
 static int g_ntraffic; /* traffic cars in this frame that are not drawn and out of view (read at night only) */
 static uint32_t st_traffic_cars, st_traffic_hidden, st_traffic_beams, st_traffic_tails; /* at most in one frame since the last statistics line: cars on the map, those not drawn though in view (hidden), beams and tail lights made for those not drawn and out of view */
 static uint32_t st_head_twice; /* headlight glows left out because the lamp was already taken from another view */
-static uint32_t st_strobe_beams; static float st_strobe; /* beams of police cars with strobing headlights since the last statistics line, and the strongest flash */
+static uint32_t st_strobe_beams, st_strobe_unseen; static float st_strobe; /* beams of police cars with strobing headlights since the last statistics line, and the strongest flash */
 static int g_report_siren; /* [vkr] ReportSiren=n: for n frames, every headlight-texture glow within 12 m of the camera and the lights we make there (diagnostic) */
 static float g_siren_strength = 1.0f; /* [vkr] SirenLights, percent: the light a police car's flashing lamps throw; 0 = none */
 static float g_tail_strength = 0.3f; /* [vkr] TailLights, percent: how much red the cars' tail lights throw on what is near */
@@ -159,6 +159,34 @@ static void note_small(const float *pos, const float *cam, float r, float g, flo
 
 /* How strong a light bar's lamps are by the hour: against daylight they are faint, at dusk in between (set by eye, research 68, 70). */
 static float siren_by_hour(void) { return g_lamps_lit ? 0.5f : g_night ? 0.12f : 0.025f; }
+
+/* The headlamps of police cars of the player's class, turned with the siren by the game's
+ * own rule while the game does not turn them (it does so only while it draws the car):
+ * each car's two angles, kept by its number (research 78). */
+static struct { unsigned int object; float a[2]; } g_turn[8];
+static float g_frame_seconds; /* the game's, as last read */
+static void turn_headlamps(const scene_car *sc, int n)
+{
+    float rate[2] = { *(const float *)GAME_SIREN_TURN_A, *(const float *)GAME_SIREN_TURN_B }, dt = 0.0f; /* (the exe's own constants) */
+    int q, k;
+    if (!(fabsf(rate[0]) > 1.0f && fabsf(rate[0]) < 1000.0f) || !(fabsf(rate[1]) > 1.0f && fabsf(rate[1]) < 1000.0f)) { rate[0] = SIREN_TURN; rate[1] = -SIREN_TURN; }
+    if (!mem_read(&dt, (const void *)GAME_FRAME_SECONDS, 4) || !(dt >= 0.0f && dt <= 0.25f)) dt = 0.0f;
+    g_frame_seconds = dt;
+    for (q = 0; q < n; q++) {
+        for (k = 0; k < 8 && g_turn[k].object != sc[q].object; k++) ;
+        if (k == 8) { for (k = 0; k < 8 && g_turn[k].object; k++) ; if (k == 8) k = q & 7; g_turn[k].object = sc[q].object; g_turn[k].a[0] = g_turn[k].a[1] = 0.0f; }
+        if (!sc[q].siren) { g_turn[k].a[0] = g_turn[k].a[1] = 0.0f; continue; } /* off: both ahead */
+        g_turn[k].a[0] = fmodf(g_turn[k].a[0] + rate[0] * dt, 6.2831853f);
+        g_turn[k].a[1] = fmodf(g_turn[k].a[1] + rate[1] * dt, 6.2831853f);
+    }
+}
+static const float *headlamp_angles(unsigned int object)
+{
+    static const float none[2] = { 0.0f, 0.0f };
+    int k;
+    for (k = 0; k < 8; k++) if (g_turn[k].object == object) return g_turn[k].a;
+    return none;
+}
 
 static void collect_lights(void)
 {
@@ -304,17 +332,23 @@ static void collect_lights(void)
         { uint32_t q, plain = 0; for (c = 0; c < ncars; c++) { for (q = 0; q < nsir && sirens[q] != cars[c].object; q++) ; if (q == nsir) plain++; }
           if (plain) g_night = 1; }
         st_head_unseen = 0;
-        if (g_night) {
-            float pl[8][12];
-            int np = scene_car_placements(pl, 8), q;
-            /* then the traffic cars not drawn (research 78): drawn ones have their beams from their glows */
+        {
+            scene_car sc[8];
+            int np = scene_car_states(sc, 8), q;
             uint32_t from_traffic = 0;
+            turn_headlamps(sc, np);
+            /* then the traffic cars not drawn (research 78): drawn ones have their beams from their glows */
             for (q = 0; q < np + g_ntraffic; q++) {
-                float mid[3], dir[3], dist;
+                float mid[3], dir[3], dist, strobe = -1.0f;
                 uint32_t j;
                 int have = 0, traffic = q >= np;
+                if (!traffic && !g_night && !(sc[q].siren && g_siren_unseen)) continue; /* by day only a police car's flashing headlights */
                 if (traffic ? g_traffic[q - np].drawn || !car_lamp(g_traffic[q - np].placement, TRAFFIC_LAMP_AHEAD, TRAFFIC_LAMP_UP, mid, dir)
-                            : !car_lamp(pl[q], 1.8f, 0.6f, mid, dir)) continue; /* drawn, or standing on its nose */
+                            : !car_lamp(sc[q].placement, 1.8f, 0.6f, mid, dir)) continue; /* drawn, or standing on its nose */
+                if (!traffic && sc[q].siren && g_siren_unseen) { /* its headlights turn with the siren as a drawn one's (research 78) */
+                    float to[3] = { cam[0] - mid[0], cam[1] - mid[1], cam[2] - mid[2] };
+                    strobe = siren_headlamps(dir[0], dir[2], headlamp_angles(sc[q].object), sc[q].head_exponent, to);
+                }
                 if (traffic && !beam_in_view(f_passes[main_pass < f_npasses ? main_pass : 0].view, f_passes[main_pass < f_npasses ? main_pass : 0].proj, mid, dir)) continue; /* its beam lights nothing in the picture */
                 for (j = 0; j < nbest; j++)
                     if (fabsf(best[j].pos[0] - mid[0]) < 3.5f && fabsf(best[j].pos[1] - mid[1]) < 3.5f && fabsf(best[j].pos[2] - mid[2]) < 3.5f) have = 1;
@@ -324,8 +358,9 @@ static void collect_lights(void)
                 if (traffic && nbest == MAX_HEADLIGHTS && best[nbest - 1].strobe != -2.0f) continue; /* it never pushes out the beam of a car drawn (or of the player's class) */
                 j = nbest < MAX_HEADLIGHTS ? nbest++ : nbest - 1;
                 for (; j > 0 && best[j - 1].d > dist; j--) best[j] = best[j - 1];
-                best[j].d = dist; memcpy(best[j].pos, mid, 12); memcpy(best[j].dir, dir, 12); best[j].strobe = traffic ? -2.0f : -1.0f;
+                best[j].d = dist; memcpy(best[j].pos, mid, 12); memcpy(best[j].dir, dir, 12); best[j].strobe = traffic ? -2.0f : strobe;
                 st_head_unseen++;
+                if (strobe >= 0.0f) { st_strobe_unseen++; if (g_report_siren > 0) reported = 1; } /* (ReportSiren: the lights near the camera of this frame are listed) */
             }
             for (c = 0; c < nbest; c++) if (best[c].strobe == -2.0f) { best[c].strobe = -1.0f; from_traffic++; } /* (marked to be counted: a later car may have pushed one out) */
             if (from_traffic > st_traffic_beams) st_traffic_beams = from_traffic;
@@ -476,6 +511,8 @@ static void lights_statistics(void)
 {
     log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f); glows of a lamp already taken from another view, left out: %lu small, %lu headlights; lamps of light bars of cars not drawn %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe, (unsigned long)st_small_twice, (unsigned long)st_head_twice, (unsigned long)st_siren_unseen);
     st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
+    log_printf("vkr: police cars not drawn: beams strobing with the siren %lu (research 78); the game's frame time as last read %.4f s", (unsigned long)st_strobe_unseen, (double)g_frame_seconds);
+    st_strobe_unseen = 0;
     st_siren = 0;
     log_printf("vkr: traffic not drawn %s: cars on the map, at most %lu; not drawn though in view (hidden: no light), at most %lu; beams made for those out of view, at most %lu; tail lights, at most %lu; looks refused (the list of free cars not as known) %ld",
                g_traffic_unseen ? "on" : "off", (unsigned long)st_traffic_cars, (unsigned long)st_traffic_hidden, (unsigned long)st_traffic_beams, (unsigned long)st_traffic_tails, scene_traffic_refused());

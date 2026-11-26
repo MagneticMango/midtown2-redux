@@ -71,7 +71,8 @@ void scene_want_survey(int wanted);   /* the renderer casts sun shadows now: blo
 int scene_survey_count(void);          /* blocks out of sight that module scene had drawn once */
 unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */
-int scene_car_placements(float (*out)[12], int max); /* where the cars of the player's class drawn so far are now: three axes, then the position */
+typedef struct { float placement[12]; /* three axes, then the position */ unsigned int object; /* the number its draws carry */ int siren; /* its light bar is switched on */ float head_exponent[2]; /* its headlamps' (0: not read) */ } scene_car;
+int scene_car_states(scene_car *out, int max); /* the cars of the player's class drawn so far, as they are now */
 void scene_forget_cars(void);
 /* Module hud to module vkr: this piece of the HUD, which the game is about to copy to
  * sx,sy (w x h), shall be shown at dx,dy as dw x dh. Returns 1 if our renderer will show

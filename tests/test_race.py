@@ -632,7 +632,8 @@ class SirenBehind(unittest.TestCase):
     nothing behind the camera, so a police car there gave no light unless the mirror was
     up. Here the player's own police car seen from its bumper (the game does not draw it
     then, nor its bar's glows), siren on, at night: the bar's lamps are read from the game
-    and made lights. Run once more with [vkr] SirenBehind=0, there are none."""
+    and made lights, and its headlights strobe (research 78). Run once more with
+    [vkr] SirenBehind=0: no lamps, and a steady beam."""
 
     @classmethod
     def setUpClass(cls):
@@ -667,6 +668,23 @@ class SirenBehind(unittest.TestCase):
         n = self.lamps(self.logs["off"])
         self.assertTrue(n, "no line about the night lights")
         self.assertEqual(max(n), 0, f"lamps though switched off: {n}")
+
+    @staticmethod
+    def strobes(log):
+        return [(int(n), float(t)) for n, t in re.findall(r"police cars not drawn: beams strobing with the siren (\d+) \(research 78\); the game's frame time as last read ([0-9.]+) s", log)]
+
+    def test_the_headlights_of_a_car_not_drawn_strobe(self):
+        """Research 78: its two headlamps turned by the game's rule (one turn in nine frames),
+        not a steady beam; the frame time read from the game is about a sixtieth of a second."""
+        rows = self.strobes(self.logs["on"])
+        self.assertTrue(rows, "no line about police cars not drawn")
+        self.assertTrue(max(n for n, _ in rows) > 0, f"no strobing beam for the police car not drawn: {rows}")
+        self.assertTrue(any(0.008 < t < 0.034 for _, t in rows), f"the frame time read is not a frame's: {rows}")
+
+    def test_switched_off_its_beam_is_steady(self):
+        rows = self.strobes(self.logs["off"])
+        self.assertTrue(rows, "no line about police cars not drawn")
+        self.assertEqual(max(n for n, _ in rows), 0, f"strobing though switched off: {rows}")
 
 
 class TrafficBehind(unittest.TestCase):

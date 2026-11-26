@@ -39,6 +39,27 @@ int main(void)
     CHECK(siren_beam(0.0f, 0) == 0.0f, "by day nothing between flashes");
     CHECK(siren_beam(1.0f, 0) > 0.0f && siren_beam(1.0f, 0) < 0.3f, "by day a flash is faint");
     CHECK(siren_beam(5.0f, 1) == siren_beam(1.0f, 1) && siren_beam(-1.0f, 0) == 0.0f, "kept within bounds");
+    {   /* headlamps turning with the siren (research 78): a car at the origin facing -z, two
+         * lamps turned by opposite angles; the camera 10 m ahead of it or to its right */
+        float ahead[3] = { 0, 0, -10 }, right[3] = { 10, 0, 0 }, ex[2] = { 4, 4 };
+        float zero[2] = { 0, 0 }, half[2] = { 3.14159265f, -3.14159265f }, quarter[2] = { 1.5707963f, -1.5707963f };
+        float t, most = 0.0f, least = 1.0f, first_peak = -1.0f;
+        CHECK(fabsf(siren_headlamps(0, -1, zero, ex, ahead) - 1.0f) < 1e-4f, "both lamps forward, camera ahead: full flash");
+        CHECK(siren_headlamps(0, -1, half, ex, ahead) < 1e-4f, "both lamps turned back: dark");
+        /* turned a quarter each way: one faces the camera on the right, the other away */
+        { float p = siren_headlamps(0, -1, quarter, ex, right); CHECK(fabsf(p - 0.5f) < 1e-3f, "one lamp of two towards the camera on the right: half (%g)", p); }
+        /* turning at the game's rate, sampled at 60 frames a second: it flashes, with the period of the turn */
+        for (t = 0.0f; t < 0.5f; t += 1.0f / 60.0f) {
+            float a[2] = { SIREN_TURN * t, -SIREN_TURN * t }, p = siren_headlamps(0, -1, a, ex, right);
+            if (p > most) most = p;
+            if (p < least) least = p;
+            if (p > 0.45f && first_peak < 0.0f) first_peak = t;
+        }
+        CHECK(most > 0.45f && least < 0.05f, "a camera to the side sees flashes: %g to %g", least, most);
+        CHECK(fabsf(6.2831853f / SIREN_TURN - 0.148f) < 0.002f, "one turn in about nine frames at 60 a second (%g s)", 6.2831853f / SIREN_TURN);
+        CHECK(first_peak >= 0.0f && first_peak < 0.1f, "the first flash within the first turn (%g s)", first_peak);
+    }
+
     if (!fails) printf("ok\n");
     return fails != 0;
 }

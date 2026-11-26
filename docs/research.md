@@ -2088,8 +2088,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       New stills by day and at night: `work/report/review/strobe-day.png`,
       `strobe-night.png`.
     - Not done: the player's own police car seen from the bumper camera keeps a
-      steady beam (its glows are not drawn there). Several police cars at once and
-      the Nvidia machine are still owed. No shader changed.
+      steady beam (its glows are not drawn there; it strobes since research 79).
+      Several police cars at once and the Nvidia machine are still owed. No shader
+      changed.
 
 71. **Lights with the rear mirror up; lights behind without it** (2026-11-24; the
     owner: with the mirror on the lights "blink twice", mostly seen on another
@@ -2141,7 +2142,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       cars not drawn were lights in 5 of 18 statistics periods, no exception, 60 fps.
     - Not done: a police car never drawn since the race began is not remembered and
       gives nothing (at most eight cars are remembered). A police car not drawn has a
-      steady beam, not a strobing one. Ordinary traffic behind the camera gave no
+      steady beam, not a strobing one (strobing since research 79). Ordinary traffic behind the camera gave no
       light at all: it is another class and needed its own placement read (done in
       research 78). The owner's
       eye and the Nvidia machine are owed.
@@ -2393,6 +2394,35 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       view behind a building beside or behind the camera still shines through it, as
       every light of ours does (research 50). The owner's eye and the Nvidia machine are
       owed (no shader changed).
+
+79. **Headlights of a police car that is not drawn strobe** (2026-11-26; open since
+    research 70 and 72: a police car seen from its bumper or behind the camera had a
+    steady beam while a drawn one flashes).
+    - How the game flashes them (our decompiles of 0x4CEB90, 0x4CED50, 0x4C03D0; map
+      and `game.h`): the headlights are two turning lamps of the same kind as a light
+      bar's (0x4C bytes each, pointer at model +0xB0). With the siren off both point
+      along the car's -z. With it on, each frame the first is turned about the upright
+      by [0x5CE820] times 42.41 (the constant at 0x5B2D24), the second by as much the
+      other way (0x5B2D20); each lamp's glow is drawn by the rule of research 72 (how
+      much it points at the camera). One turn takes 0.148 s, nine frames at 60 a
+      second: the period measured in research 70. The game does all this only while it
+      draws the car, so a car not drawn has no flash anywhere in the game's state.
+    - 0x5CE820 read in play: 0.0164 to 0.0169 s at 60 frames a second, the frame's
+      seconds (was a hypothesis from its use; reproduced by the reading).
+    - For a car of the player's class not drawn with its bar switched on, we turn its
+      two lamps by the same rule (the game's constants and frame time, read at run
+      time) and give the beam half from each lamp as seen from the camera
+      (`siren_headlamps` in `sirenglow.h`, host test; the lamps' exponents read from
+      the game). This also holds by day, as for a drawn one. `[vkr] SirenBehind=0` gives
+      the steady beam of before.
+    - Per frame (`[vkr] ReportSiren`, the player's police car from its bumper at night,
+      `work/report/review/siren-unseen-strobe.log`): the beam 7.2 between flashes and
+      up to 17.0 at a flash, every nine frames (frames 715, 724, 733, ...). A drawn
+      one: 7.2 to 20.8 (research 70); the peak depends on where the camera stands, as the
+      game's glows do.
+    - `race -k SirenBehind` also asserts the strobing beam and the frame time read; with
+      the switch off the beam is steady.
+    - Not done: the owner's eye and the Nvidia machine are owed (no shader changed).
 
 ### Reported, not yet reproduced
 

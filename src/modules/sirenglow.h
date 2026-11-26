@@ -55,4 +55,25 @@ static inline float siren_beam(float pulse, int night)
     return night ? 0.45f + 0.85f * pulse : 0.15f * pulse;
 }
 
+/* A police car's two headlights with the siren on are turning lamps (research 78; our
+ * decompile of 0x4CED50): each frame the game turns the first by +SIREN_TURN times the
+ * frame's seconds about the upright, the second by as much the other way (constants at
+ * 0x5B2D24 and 0x5B2D20), and draws their glows by the rule of siren_facing; with the
+ * siren off both point ahead. The glows are drawn, and the lamps turned, only while the
+ * car is drawn. Here, for a car that is not drawn: forward (fx, fz), each lamp's angle
+ * turned so far, each lamp's exponent; how bright the pair looks from the camera (0..1),
+ * each lamp giving half, as siren_pulse's mean does for a drawn car. The turn is the
+ * game's own: x' = cos a x + sin a z, z' = cos a z - sin a x (0x4C03D0). */
+#define SIREN_TURN 42.41f /* radians a second: one turn in 0.148 s, about nine frames at 60 a second */
+static inline float siren_headlamps(float fx, float fz, const float *angle, const float *exponent, const float *to_camera)
+{
+    float p = 0.0f;
+    int k;
+    for (k = 0; k < 2; k++) {
+        float c = cosf(angle[k]), s = sinf(angle[k]), dir[3] = { c * fx + s * fz, 0.0f, c * fz - s * fx };
+        p += 0.5f * siren_facing(dir, to_camera, exponent[k]);
+    }
+    return p;
+}
+
 #endif

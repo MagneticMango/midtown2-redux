@@ -2568,7 +2568,7 @@ addr	size	name	provenance	note
 004c0160	272			
 004c0270	252			
 004c0390	51			
-004c03d0	46			
+004c03d0	46	turn_about_upright	manual	thiscall on a direction (three floats), one argument (radians): x' = cos x + sin z, z' = cos z - sin x (decompiled; research 79). Name is ours
 004c0400	48			
 004c0430	201			
 004c0500	35			
@@ -2898,7 +2898,7 @@ addr	size	name	provenance	note
 004ce940	326			
 004cea90	247			
 004ceb90	435	car_model_draw_lights	manual	part of the player's-class car model's drawing: at its end, if the car (model +0x18) has a light bar (+0xC8) that has lamps (byte 0) and is switched on (byte 1), calls 0x4D6880 with the placement at +0x1D4 of the object at model +0x1C. Decompiled; name is ours
-004ced50	506			
+004ced50	506	car_headlamps_draw	manual	thiscall on a car model, one argument \"siren on\": with it off points both headlamps (two lamps of 0x4c bytes at the pointer model +0xb0, places in the car's frame from model +0xb4) along the car's -z, with it on turns them through 0x4c03d0 by [0x5ce820] times +42.41 and -42.41; then draws each lamp's glow (0x59ad90). Called from 0x4ceb90 (decompiled; research 79). Name is ours
 004cefa0	30			
 004cefe0	100			
 004cf050	28			
@@ -6754,7 +6754,7 @@ addr	size	name	provenance	note
 0059abf0	74			
 0059ac40	103			
 0059acb0	219			
-0059ad90	154			
+0059ad90	154	lamp_draw_glow	manual	thiscall on a lamp, one argument (the camera's place): unless the lamp's type is 2, draws its glow sized by its strength as seen from there (0x59ba50) and the distance (decompiled; research 79). Name is ours
 0059ae30	190			
 0059aef0	191			
 0059afb0	951			

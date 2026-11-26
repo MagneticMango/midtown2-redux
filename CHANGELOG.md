@@ -11,6 +11,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Changed
 
+- **A police car behind you flashes its headlights** as a drawn one does: their beam
+  was steady while the game did not draw the car. Its two headlamps are turned by the
+  game's own rule. `[vkr] SirenBehind`. [79]
+
 - **Traffic behind you lights the road**: headlight beams and tail lights of traffic
   cars the game does not draw (behind or beside the camera) are made from where the game
   has the cars, when their light reaches the picture. Cars hidden behind buildings in

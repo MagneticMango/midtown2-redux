@@ -358,7 +358,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
   `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `SirenBehind` (the bar of a car
-  that is not drawn, read from the game), `TrafficBehind` (beams of traffic not drawn;
+  that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture
   the renderer refuses is drawn white and retried once a second; research 74),

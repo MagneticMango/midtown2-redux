@@ -339,6 +339,17 @@
 #define GAME_LAMP_DIRECTION 0x10
 #define GAME_LAMP_COLOUR 0x1C
 #define GAME_LAMP_EXPONENT 0x30
+/* The car's two headlights are lamps of the same kind (research 78; our decompile of
+ * 0x4CED50, which the model's draw 0x4CEB90 calls with "siren on"): a pointer at model
+ * +0xB0 to two lamps, their places in the car's frame from model +0xB4. With the siren
+ * on, each frame the first is turned by [0x5CE820] * [0x5B2D24] (42.41) about the
+ * upright and the second by [0x5CE820] * [0x5B2D20] (-42.41), through 0x4C03D0; with it
+ * off both point along the car's -z. 0x5CE820 is taken to be the frame's seconds
+ * (hypothesis from this use; the value read in play is in the night lights' log line). */
+#define GAME_CARMODEL_HEADLAMPS 0xB0
+#define GAME_SIREN_TURN_A 0x5B2D24
+#define GAME_SIREN_TURN_B 0x5B2D20
+#define GAME_FRAME_SECONDS 0x5CE820
 #define GAME_LIGHTBAR_MAX 8
 
 #endif

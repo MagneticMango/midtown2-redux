@@ -53,8 +53,9 @@ Modern look (experimental)
   (mm2fix-graphics.ini). F8 switches all effects off for the moment. While the menu
   is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
   With the night lights, a police car's flashing lamps light the road and walls
-  around it ([vkr] SirenLights, percent), also from behind you without the mirror
-  ([vkr] SirenBehind), and tail lights throw a little red ([vkr] TailLights).
+  around it ([vkr] SirenLights, percent), also from behind you without the mirror,
+  its headlights flashing as well ([vkr] SirenBehind), and tail lights throw a little
+  red ([vkr] TailLights).
   Ordinary traffic behind you lights the road as well ([vkr] TrafficBehind).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats); a texture the graphics card refuses is drawn
