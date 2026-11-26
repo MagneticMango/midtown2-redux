@@ -153,7 +153,8 @@ static const float g_env_up[6][3] = { { 0, 1, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 0
 static const float g_env_fwd[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
 static int g_cull = 1; /* [vkr] Cull=0: the shadow map and the probe get every draw, as before research 74 */
 void vkr_cull(int on) { g_cull = on; }
-static unsigned long g_tculled[2]; /* draws left out of the shadow map and of the probe */
+static unsigned long g_tculled[2];
+static unsigned long g_tbinds[4]; /* main pass: changes of lights, depth layer, pipeline, texture */ /* draws left out of the shadow map and of the probe */
 
 enum { T_WAIT, T_PREP, T_SHADOW, T_KEEP, T_ENV, T_MAIN, T_AFTER, T_SUBMIT, T_PRESENT, T_N };
 static double g_tpart[T_N], g_tfreq; static unsigned g_tframes; static LARGE_INTEGER g_tlast;
@@ -168,11 +169,11 @@ static void tmark(int part)
 static void tlog(void)
 {
     if (++g_tframes < 600) return;
-    LOG("vkr: renderer time per frame, ms: waiting for the card %.2f, preparing %.2f, shadow pass %.2f (%lu draws; of the time %.2f for keeping casters), probe %.2f (%lu draws), main pass %.2f (%lu draws), passes after %.2f, submit %.2f, present %.2f; left out of the shadow map %lu, of the probe %lu",
+    LOG("vkr: renderer time per frame, ms: waiting for the card %.2f, preparing %.2f, shadow pass %.2f (%lu draws; of the time %.2f for keeping casters), probe %.2f (%lu draws), main pass %.2f (%lu draws), passes after %.2f, submit %.2f, present %.2f; left out of the shadow map %lu, of the probe %lu; main pass changes of lights %lu, depth layer %lu, pipeline %lu, texture %lu",
         g_tpart[T_WAIT] / 1000.0 / g_tframes, g_tpart[T_PREP] / 1000.0 / g_tframes, (g_tpart[T_SHADOW] + g_tpart[T_KEEP]) / 1000.0 / g_tframes, g_tcalls[0] / g_tframes, g_tpart[T_KEEP] / 1000.0 / g_tframes,
         g_tpart[T_ENV] / 1000.0 / g_tframes, g_tcalls[1] / g_tframes, g_tpart[T_MAIN] / 1000.0 / g_tframes, g_tcalls[2] / g_tframes,
-        g_tpart[T_AFTER] / 1000.0 / g_tframes, g_tpart[T_SUBMIT] / 1000.0 / g_tframes, g_tpart[T_PRESENT] / 1000.0 / g_tframes, g_tculled[0] / g_tframes, g_tculled[1] / g_tframes);
-    memset(g_tpart, 0, sizeof(g_tpart)); memset(g_tcalls, 0, sizeof(g_tcalls)); memset(g_tculled, 0, sizeof(g_tculled)); g_tframes = 0;
+        g_tpart[T_AFTER] / 1000.0 / g_tframes, g_tpart[T_SUBMIT] / 1000.0 / g_tframes, g_tpart[T_PRESENT] / 1000.0 / g_tframes, g_tculled[0] / g_tframes, g_tculled[1] / g_tframes, g_tbinds[0] / g_tframes, g_tbinds[1] / g_tframes, g_tbinds[2] / g_tframes, g_tbinds[3] / g_tframes);
+    memset(g_tpart, 0, sizeof(g_tpart)); memset(g_tcalls, 0, sizeof(g_tcalls)); memset(g_tculled, 0, sizeof(g_tculled)); memset(g_tbinds, 0, sizeof(g_tbinds)); g_tframes = 0;
 }
 
 int vkr_render(const vkr_frame *f, int width, int height)
@@ -599,21 +600,22 @@ int vkr_render(const vkr_frame *f, int width, int height)
             cur_set = (d->flags & VKR_LIT) ? d->lights : 0;
             offs[1] = (VKR_MAX_PASSES + cur_set) * UBO_STRIDE;
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
+            g_tbinds[0]++;
         }
         if (d->layer != last_layer) {
             /* towards the viewer: a few steps of the depth buffer plus the depth change across one pixel,
              * which is what separates two triangles of one plane at flat angles */
             vkCmdSetDepthBias(cmd, -24.0f * (float)d->layer, 0.0f, -1.0f * (float)d->layer);
-            last_layer = d->layer;
+            last_layer = d->layer; g_tbinds[1]++;
         }
         if (key != last_pipe) {
             if (!pipes[key] && !make_pipeline(key, &pipes[key], modern)) continue;
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[key]);
-            last_pipe = key;
+            last_pipe = key; g_tbinds[2]++;
         }
         if (set != last_set) {
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL);
-            last_set = set;
+            last_set = set; g_tbinds[3]++;
         }
         push_world(&push, d, modern);
         memcpy(push.diffuse, d->diffuse, 16);
