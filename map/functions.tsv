@@ -5563,7 +5563,7 @@ addr	size	name	provenance	note
 00547ab0	69			
 00547b10	65			
 00547b70	69			
-00547c00	436	aiPath::RemoveAllVehicles	manual	a road dropped from the live set: pops every car off its lanes, takes it out of its intersection when the car's place kind is 3, hands it back to the pool. Name is ours
+00547c00	436	aiPath::RemoveAllVehicles	manual	a road dropped from the live set: pops every car off its lanes, takes it out of its intersection when the car's place kind is 3, hands it back to the pool. The pool push comes at the lane the car's virtual +0x44 names, so a car in two lanes (changing lanes) is freed at the first and taken off the second later in the same loop (research 56). Name is ours
 00547dc0	479			
 00547fa0	343			
 00548100	81			
@@ -5588,9 +5588,9 @@ addr	size	name	provenance	note
 00548cc0	138			
 00548d50	136			
 00548de0	142			
-00548e70	491	aiPath::PopVehicleFromLane	manual	takes the first car off a lane's chain (message \"I'm trying to pop a vehicle off a ...\"); any other car goes to 0x549540. Decompiled. Name ours
+00548e70	491	aiPath::PopVehicleFromLane	manual	takes the first car off a lane's chain (message \"I'm trying to pop a vehicle off a ...\"); any other car goes to 0x549540; does nothing (no error, count kept) when the car is first but has no next while the count is above 1. Decompiled. Name ours
 00549060	304	aiPath::AddVehicleToLane	manual	appends a car to a lane's chain (side, lane): sets the last-car entry, the two chain pointers and raises the count. Decompiled. Name ours
-005491c0	647			
+005491c0	647	aiPath::InsertVehicleInLane	manual	puts a car into a lane's chain at its place by distance (car +0x24), thiscall(car, lane, distance, side); the fifth writer of the chains, used by the car placement 0x539DD0 and the lane change in 0x56B750 (research 56). Decompiled. Name ours
 00549540	559	aiPath::RemoveVehicleFromLane	manual	takes a car out of the middle of a lane's chain; relinks the car before it only if both report the same road number (research 56). Decompiled. Name ours
 00549770	338			
 005498d0	54			

@@ -140,7 +140,7 @@ class Modules(unittest.TestCase):
         for name in ("hitch", "warp"):   # test aids have no place in a player's settings file
             self.assertNotIn(name, ini.sections())
         self.assertEqual(ini.get("wine", "NoMusic", fallback="1"), "1", "music off under Wine: Wine plays none of the game's music (research 81)")
-        for key in ("Guard", "TestOnRoad", "LogAll", "LaneGuard", "TestBreakLane"):
+        for key in ("Guard", "TestOnRoad", "LogAll", "LaneGuard", "TestBreakLane", "CheckLanes"):
             self.assertFalse(ini.has_option("traffic", key), f"[traffic] {key} is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestRename"), "[vkr] TestRename is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestKeyAlways"), "[vkr] TestKeyAlways is a test switch")

@@ -128,6 +128,8 @@ static void __thiscall despawn_leave_map(void *aimap, int index, BYTE *car)
  * goes on with the next lane. [traffic] LaneGuard=0 leaves the fault to happen.
  * [traffic] TestBreakLane=1 (test aid) cuts one chain short 20 s into a race. */
 int traffic_lane_flags; /* 1 = guard, 2 = test aid */
+void traffic_check_init(void);                                   /* traffic_check.c: [traffic] CheckLanes */
+void traffic_check_repair(const BYTE *road, int lane, int side01);
 static LONG g_lanes_fixed;
 
 static int rd_ptr(BYTE **out, const BYTE *at) { *out = NULL; return mem_read(out, at, 4); }
@@ -138,6 +140,7 @@ __attribute__((used)) void __cdecl traffic_lane_broken(BYTE *road, int lane, int
     short count = -1, lanes = -1;
     int i, n_back = 0, joins = 0;
     LONG n = InterlockedIncrement(&g_lanes_fixed);
+    traffic_check_repair(road, lane, side);
     if (!rd_ptr(&counts, road + (side ? GAME_ROAD_LANE_COUNTS_B : GAME_ROAD_LANE_COUNTS_A)) || !rd_ptr(&firsts, road + (side ? GAME_ROAD_LANE_FIRST_B : GAME_ROAD_LANE_FIRST_A)) ||
         !rd_ptr(&lasts, road + (side ? GAME_ROAD_LANE_LAST_B : GAME_ROAD_LANE_LAST_A)) || !mem_read(&lanes, road + (side ? GAME_ROAD_LANES_B : GAME_ROAD_LANES_A), 2) ||
         lane < 0 || lane >= lanes || lane > 15 || !mem_read(&count, counts + lane * 2, 2)) {
@@ -306,6 +309,7 @@ static void init(void)
                    g_guard ? "checks what the car's map number means" : "only logged, game behaviour unchanged",
                    g_leave_road);
     init_lane_guard();
+    if (cfg_int("traffic", "CheckLanes", 0)) traffic_check_init();
 }
 
 const mm2_module mod_traffic = { "traffic", 1, init, NULL };

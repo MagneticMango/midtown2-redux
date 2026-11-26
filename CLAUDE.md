@@ -291,6 +291,10 @@ Things that will trip you:
 - "LANE CHAIN SHORT" in `mm2fix.log` (module traffic, research 56) is a broken list of
   cars in a lane, caught and put right: keep that log, it is evidence for the cause.
   `[traffic] TestBreakLane=1` breaks one on purpose, `LaneGuard=0` lets the fault happen.
+  `[traffic] CheckLanes=1` (diagnostic, off): every change of the lanes' chains is
+  followed and checked, all lanes are swept once a second, and the first damage per lane
+  is logged as "LANE CHECK" with the ring of changes before it (`traffic_check.c`,
+  `lanecheck.h`); run it in drives meant to catch the cause.
 - Rare in-race faults: `[hitch] Enabled=1` makes the game stutter on purpose once
   `mm2fix.hitch` exists in the game folder; `scripts/traffic-test.sh` drives with extra
   ini lines and prints the traffic module's lines.

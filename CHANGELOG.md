@@ -281,6 +281,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Tooling
 
+- `[traffic] CheckLanes=1` (diagnostic, off): follows every change of the traffic lanes'
+  chains of cars and logs the first damage with what led to it, to find the cause of
+  the broken chain that `LaneGuard` puts right. [56]
 - **Test suite in levels** (`scripts/test.sh`): static checks in seconds after every
   change (build, every code patch against the supported exe, module table, settings
   file, map, no game files in the repository), a headless start to the menu (1.5

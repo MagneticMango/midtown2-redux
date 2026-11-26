@@ -1516,8 +1516,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       (a) `0x549540` takes a car out of the middle of a lane and gives the car
       before it the new next pointer only if both cars report the same road number;
       otherwise the cars behind drop out of the chain. One such removal from three
-      cars leaves two reachable and a count of two, which does not fault: on its
-      own this does **not** explain what was seen.
+      cars leaves two reachable and a count of two, which does not fault at once.
+      **Corrected (2026-11-26):** the car before still points at the removed car,
+      whose next pointer is cleared, and the lane's last car is still the old one.
+      The next car appended raises the count to three while the chain from the first
+      holds two, so the walk then faults. So (a) can explain what was seen after
+      all; still read from the code, not seen in a run.
       (b) The chain pointers sit in the car and are indexed by lane number only, so
       a car can be in one lane of a given number at a time. A car put into a lane
       of the same number on another road while still chained on the first has its
@@ -1550,6 +1554,41 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       the game's state really is. Only a null pointer is caught, not a pointer to a
       car that was reused. Other code that walks a lane by its count is not guarded.
       Not run on Windows.
+    - **Looking for the cause, 2026-11-26** (diagnostic `[traffic] CheckLanes=1`,
+      `src/modules/traffic_check.c`, with the chain checker in `lanecheck.h` and its
+      host test `test_lanecheck.c`).
+      - What it does: it follows every call of the functions that change a lane's
+        chain and of the push onto the pool of free cars, in a ring of the last 512.
+        After each call it checks the lane touched. Before an append or insert it asks
+        whether the car still links on in that lane number. Once a second it checks
+        every lane of every road. The first damage per lane is logged ("LANE CHECK")
+        with the ring's entries for that road and car.
+      - Found in the code on the way (decompiled, not seen in a run):
+        - A fifth writer of the chains: 0x5491C0 puts a car in at its place by
+          distance. It is called by the car placement 0x539DD0 and the lane change in
+          0x56B750. Like the append, it does not look at whether the car still links on
+          in that lane number.
+        - 0x548E70 ("take the first car") silently does nothing when the car is first
+          but has no next while the count is above 1.
+        - The pool's link at car +0x90 is the same field as lane 0's previous pointer.
+          A car changing lanes is in two lanes' chains at once: its listed lane (rail
+          +0x2C) and its current one (rail +0x30, car +0x40).
+      - Seen, and a false alarm of my first version: 0x547C00 (a road dropped from the
+        live set) empties a road lane by lane. It frees a car that is in two lanes at
+        the first of them and takes it off the second a moment later in the same loop.
+        16 + 2 of the first findings were that (runs `lanecheck-1`, `lanecheck-2`). The
+        check after a push onto the pool now waits for the next second's sweep.
+      - Positive control (`lanecheck-control`, `TestBreakLane=1`): the cut was reported
+        with the lane's history before the guard put it right.
+      - Ordinary drives at the sighting's conditions (rainy night, maximum densities,
+        the kit's settings): 5 minutes in `lanecheck-3`, with 9,921 changes followed and
+        301 sweeps of every lane, found nothing. (`lanecheck-1` and `-2`, 6 minutes more,
+        found nothing besides the false alarm.) The damage is rare, as the single
+        sighting said. Logs in `work/report/crash-aipath/`.
+      - Test: `race -k LaneChain` runs with the diagnostic on. It must report the cut,
+        with its history, and nothing else.
+      - Next: longer drives with the diagnostic on, to catch an occurrence with its
+        history. That needs the owner's word on the time it takes.
 
 57. **Glass, second pass** (modern mode; pictures taken under Wine 11 in gamescope,
     2026-11-22: `work/report/detail/tower-glass-without-with.png`,

@@ -77,17 +77,28 @@ class LaneChain(unittest.TestCase):
     """Research finding 56. The test switch cuts one lane's chain of cars short 20 s into
     the race: the state in which the game's vehicle update reads through a null pointer
     outside its own safety net and the game is gone. With the guard the lane is put right
-    and the game goes on."""
+    and the game goes on. The diagnostic [traffic] CheckLanes runs along: it must report
+    the cut with the lane's history, and nothing else (no false finding in a drive)."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        cls.line = drive("test-lane", OWNER_INI + "[traffic]\nTestBreakLane=1\n", 1.5)
+        cls.line = drive("test-lane", OWNER_INI + "[traffic]\nTestBreakLane=1\nCheckLanes=1\n", 1.5)
         cls.log = fixlog("test-lane")
 
     def test_a_chain_was_cut_and_put_right(self):
         self.assertIn("TEST AID: road", self.log)
         self.assertIn("LANE CHAIN SHORT", self.log)
+
+    def test_the_lane_check_saw_the_cut_and_nothing_else(self):
+        """Research 56: the diagnostic follows every change of the lanes."""
+        self.assertIn("lane check on", self.log)
+        found = [l for l in self.log.splitlines() if "LANE CHECK " in l and "history" not in l]
+        self.assertTrue(found and "the lane guard found the walk running off the chain" in found[0], f"the cut was not reported: {found[:2]}")
+        self.assertEqual(len(found), 1, f"findings besides the cut: {found[1:3]}")
+        self.assertIn("LANE CHECK history:", self.log)
+        changes = [int(n) for n in re.findall(r"lane check: (\d+) changes followed", self.log)]
+        self.assertTrue(changes and max(changes) > 500, f"few changes followed: {changes}")
 
     def test_no_fault(self):
         self.assertNotIn("EXCEPTION #", self.log)

@@ -173,6 +173,7 @@
 #define GAME_AIMAP_ROAD_FN 0x534850
 #define GAME_AIMAP_INTERSECTION_COUNT 0x28
 #define GAME_AIMAP_ROAD_COUNT 0x30
+#define GAME_AIMAP_ROADS 0x2C
 /* Intersection: take a car out of its list of cars (list head +0x24, linked through car
  * +4), thiscall(car). The read at 0x54A0D3 is where finding 43 faulted. Decompiled. */
 #define GAME_INTERSECTION_REMOVE_CAR_FN 0x54A0D0
@@ -246,6 +247,35 @@
 #define GAME_ROAD_LANE_LAST_B 0xF0
 #define GAME_AICAR_LANE_NEXT 0xA0
 #define GAME_AICAR_LANE_PREV 0x90
+/* The three lane-list functions above, thiscall(road, car, lane, side), ret 0xC, side 1 the
+ * second set of arrays (decompiled): append 0x549060 (starts 55 8B EC 8B 45 10), take the
+ * first 0x548E70 (55 8B EC 8B 55 10; hands any other car to 0x549540, and does nothing
+ * when the car is first but has no next while the count is above 1), take one from the
+ * middle 0x549540 (55 8B EC 8B 45 10; returns in edx:eax; relinks the car before it only
+ * when both cars name the same road at +0x4C). And the push onto the list of cars off the
+ * map, thiscall(aiMap, car), 0x53A5B0 (55 8B EC 56 8B 75 08): it writes car +0x90 (the
+ * free list's link, which is also lane 0's previous pointer) and +4, not the lane chains.
+ * Callers from calls.tsv: 0x56DDB0 (a car moving along its rail), 0x56C1B0, 0x547C00,
+ * 0x536A30, 0x56B750. Used by [traffic] CheckLanes (research 56). */
+#define GAME_LANE_APPEND_FN 0x549060
+#define GAME_LANE_TAKE_FIRST_FN 0x548E70
+#define GAME_LANE_TAKE_FN 0x549540
+#define GAME_LANE_FN_PROLOGUE 6
+/* The fifth: put a car into a lane at its place, thiscall(road, car, lane, float distance,
+ * side), ret 0x10 (decompiled): walks the count's number of cars to the first one behind
+ * the distance (car +0x24) and links the car in before it, or at the end. Like the append,
+ * it does not look at whether the car still links on in that lane number. Called by the
+ * car placement 0x539DD0, the lane change in 0x56B750, 0x551520 and 0x56EE60. Starts
+ * 55 8B EC 8B 45 14. */
+#define GAME_LANE_INSERT_FN 0x5491C0
+#define GAME_AIMAP_FREE_PUSH_FN 0x53A5B0
+#define GAME_AIMAP_FREE_PUSH_PROLOGUE 7
+/* A traffic car's rail (at car +0x10) as the lane code uses it: rail +0x2C the lane the
+ * car is listed in, +0x2E the lane it goes to, +0x30 its lane now (= car +0x40, which the
+ * walk compares), +0x40 the side (car +0x50). Read off 0x56C1B0 and 0x56DDB0. */
+#define GAME_AICAR_LANE_LISTED 0x3C
+#define GAME_AICAR_LANE_TO 0x3E
+#define GAME_AICAR_SIDE 0x50
 #define GAME_AICAR_LANE 0x40 /* short: the lane the car is in; aiPath::UpdateVehicles updates a car only where this equals the lane being walked */
 /* In aiPath::UpdateVehicles: the two instructions that read a car's next-in-lane pointer
  * (mov edx,[ecx+esi*4+0xA0]; ecx = the car, esi = the lane, edi = the road, the number of
