@@ -115,7 +115,7 @@ further graphics work):
 0. **Night lights, what is left** (the owner's choice, 2026-11-26; the items below wait
    for it): lights of traffic behind the camera (research 78) and the strobing beam of
    a police car that is not drawn (research 79) are done; next the headlight beams'
-   hard edge beside the roof (stills to choose from first).
+   hard edge beside the roof (research 80: three shapes shown, the owner's choice awaited).
 1. **What the review left open**: why our renderer showed nothing but the key colour
    at 2560x1440 on the Nvidia machine with an older kit's settings file (research 64
    to 66; gone with the kit's own file, cause not known), the modern look on the

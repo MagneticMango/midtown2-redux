@@ -36,7 +36,7 @@ layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, 
     vec4 pos[64];      // w = how far it reaches
     vec4 col[64];      // linear light; w = the distance at which it is down to half
     vec4 dir[64];      // the way it shines; w = cosine of half the opening angle, -1 = all round
-    vec4 ext[64];      // x = how much a surface met at a flat angle still takes (headlights on the road)
+    vec4 ext[64];      // x = how much a surface met at a flat angle still takes (headlights on the road); y = how much of the cone its side fades over (0: 0.4)
 } lc;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
@@ -672,7 +672,7 @@ void main()
             facing = mix(facing, sqrt(facing), lc.ext[i].x * clamp(n.y, 0.0, 1.0)); // rough ground throws a low lamp's light back (the ground only: a wall grazed by a beam stays dim)
             float edge = 1.0 - d2 / r2; // fades to nothing at its reach
             float fall = edge * edge / (1.0 + d2 / (lc.col[i].w * lc.col[i].w));
-            float cone = lc.dir[i].w > -1.0 ? smoothstep(lc.dir[i].w, mix(lc.dir[i].w, 1.0, 0.4), dot(-l, lc.dir[i].xyz)) : 1.0;
+            float cone = lc.dir[i].w > -1.0 ? smoothstep(lc.dir[i].w, mix(lc.dir[i].w, 1.0, lc.ext[i].y > 0.0 ? lc.ext[i].y : 0.4), dot(-l, lc.dir[i].xyz)) : 1.0;
             sum += lc.col[i].rgb * (facing * fall * cone);
         }
         // Several lights on one spot, or one very near, must not add up to white (seen: a

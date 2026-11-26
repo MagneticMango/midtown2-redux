@@ -27,6 +27,7 @@ static uint32_t st_night_asked;
 static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headlights, HeadlightStrength */
 static int g_siren_unseen = 1; /* [vkr] SirenBehind: light bars of cars that are not drawn (behind the camera) are read from the game */
 static uint32_t st_siren_unseen; /* lamps of such bars made lights at once, at most, since the last statistics line */
+static int g_test_beam; /* [vkr] TestBeam (test aid), the file mm2fix.beam steps it: 0 the beam as it is, 1 soft sides, 2 soft sides from behind the lamps */
 static int g_traffic_unseen = 1; /* [vkr] TrafficBehind: headlights and tail lights of traffic cars that are not drawn (behind the camera) are read from the game */
 #define MAX_TRAFFIC_READ 512
 #define TRAFFIC_TAIL_VIEW 0xFFFEu /* the "view" of tail lights made for traffic not drawn (small_add tells views apart) */
@@ -366,12 +367,14 @@ static void collect_lights(void)
             if (from_traffic > st_traffic_beams) st_traffic_beams = from_traffic;
         }
         for (i = 0; i < nbest; i++) {
-            vkr_local_light *l = &g_local[g_nlocal++];
+            vkr_local_light *l = &g_local[g_nlocal++]; memset(l, 0, sizeof(*l));
             float fade = (HEADLIGHT_REACH - best[i].d) / (0.25f * HEADLIGHT_REACH), n = sqrtf(1.0f + 0.10f * 0.10f);
             if (fade > 1.0f) fade = 1.0f;
             l->dir[0] = best[i].dir[0] / n; l->dir[1] = best[i].dir[1] / n; l->dir[2] = best[i].dir[2] / n; l->cone = 0.72f;
             l->pos[0] = best[i].pos[0] + l->dir[0] * 0.3f; l->pos[1] = best[i].pos[1]; l->pos[2] = best[i].pos[2] + l->dir[2] * 0.3f;
             l->range = 80.0f; l->size = 20.0f; l->soft = 1.0f;
+            if (g_test_beam == 1 || g_test_beam == 2) { l->cone = 0.5f; l->edge = 1.0f; } /* test aid (stills to choose from): soft sides */
+            if (g_test_beam == 2) { l->pos[0] -= l->dir[0] * 1.5f; l->pos[1] -= l->dir[1] * 1.5f; l->pos[2] -= l->dir[2] * 1.5f; } /* and its apex behind the lamps: as wide as the car where it leaves it */
             if (best[i].strobe >= 0.0f) { /* a police car's strobing headlights (research 70) */
                 fade *= g_head_strength * siren_beam(best[i].strobe, g_night) * (g_lamps_lit || !g_night ? 1.0f : g_dusk_beams);
                 if (best[i].strobe > st_strobe) st_strobe = best[i].strobe;
@@ -453,7 +456,7 @@ static void collect_lights(void)
             if (unseen > st_siren_unseen) st_siren_unseen = unseen;
         }
         for (i = 0; i < g_nsmall && g_nlocal < VKR_MAX_LOCAL_LIGHTS; i++) {
-            vkr_local_light *l = &g_local[g_nlocal++];
+            vkr_local_light *l = &g_local[g_nlocal++]; memset(l, 0, sizeof(*l));
             float fade = (SMALL_LIGHT_REACH - g_small[i].d) / (0.25f * SMALL_LIGHT_REACH);
             if (fade > 1.0f) fade = 1.0f;
             if (!g_small[i].siren && !g_lamps_lit) fade *= g_dusk_beams;
@@ -489,7 +492,7 @@ static void collect_lights(void)
         if (!g_lamps_lit) ncand = 0;
     }
     for (i = 0; i < ncand; i++) {
-        vkr_local_light *l = &g_local[g_nlocal++];
+        vkr_local_light *l = &g_local[g_nlocal++]; memset(l, 0, sizeof(*l));
         float fade = cut < 1e29f ? (cut - near_[i].d) / (0.2f * cut) : 1.0f;
         if (fade > 1.0f) fade = 1.0f;
         if (fade < 0.0f) fade = 0.0f;
@@ -525,6 +528,8 @@ static void lights_files(void)
     char file[MAX_PATH];
     snprintf(file, sizeof(file), "%smm2fix.lights", game_dir());
     if (DeleteFileA(file)) { g_lights = !g_lights; log_printf("vkr: night lights %s (modern mode only)", g_lights ? "on" : "off"); }
+    snprintf(file, sizeof(file), "%smm2fix.beam", game_dir());
+    if (DeleteFileA(file)) { g_test_beam = (g_test_beam + 1) % 3; log_printf("vkr: TEST AID: headlight beam shape %d", g_test_beam); }
     snprintf(file, sizeof(file), "%smm2fix.traffic", game_dir());
     if (DeleteFileA(file)) { g_traffic_unseen = !g_traffic_unseen; log_printf("vkr: lights of traffic not drawn %s (modern mode only)", g_traffic_unseen ? "on" : "off"); }
 }

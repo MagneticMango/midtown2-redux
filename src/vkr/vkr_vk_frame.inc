@@ -311,7 +311,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             memcpy(lo->pos[i], l->pos, 12); lo->pos[i][3] = l->range > 0.01f ? l->range : 0.01f;
             memcpy(lo->col[i], l->color, 12); lo->col[i][3] = l->size > 0.01f ? l->size : 0.01f;
             memcpy(lo->dir[i], l->dir, 12); lo->dir[i][3] = l->cone;
-            lo->ext[i][0] = l->soft; lo->ext[i][1] = lo->ext[i][2] = lo->ext[i][3] = 0.0f;
+            lo->ext[i][0] = l->soft; lo->ext[i][1] = l->edge; lo->ext[i][2] = lo->ext[i][3] = 0.0f;
         }
     }
     g_local_drawn = (int)nlocal;

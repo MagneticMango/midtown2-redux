@@ -2424,6 +2424,24 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       the switch off the beam is steady.
     - Not done: the owner's eye and the Nvidia machine are owed (no shader changed).
 
+80. **The headlight beams' hard edge beside the roof** (2026-11-26; seen in research 67's
+    evening pictures of the VW New Beetle, not changed then).
+    - Cause (reproduced, `work/report/review/beam-shapes/evening-0.png`): each car's beam
+      is one cone from the point between its two lamps, about 44 degrees to each side,
+      fading over only the outer 40 % of that (cosine 0.72 to 0.83). Seen from the chase
+      camera that point sits just in front of the roof, and the cone's sides run from
+      there across the road as two straight edges.
+    - Three shapes to choose from (rule 4), the same moment with each, evening and
+      night (`work/report/review/beam-shapes.png`: left to right A, B, C; single
+      pictures in `beam-shapes/`): A as now; B soft sides (fading from 60 degrees all the
+      way to straight ahead); C as B, the cone's point 1.5 m behind the lamps, so the
+      beam is as wide as the car where it leaves it. Made with the test aid
+      `[vkr] TestBeam` (the file `mm2fix.beam`, `scripts/ctl.sh <run> beam`, steps it)
+      and a new field of a light, `edge` (how much of the cone its side fades over; 0
+      keeps 0.4). The shader reads it; with 0 the picture is as before. The Vulkan
+      validation run is clean (`race -k Validation`).
+    - Waiting for the owner's choice. The Nvidia machine is owed for the shader change.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

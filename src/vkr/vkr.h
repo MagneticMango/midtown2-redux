@@ -77,6 +77,7 @@ typedef struct {
     float color[3], size;  /* linear light, 1 = shows a white surface as white; size: the distance at which it is down to half */
     float dir[3], cone;    /* the way it shines; cone = cosine of half its opening angle, -1 = all round */
     float soft;            /* 0..1: how much a surface it meets at a flat angle still takes (a low lamp over rough ground: 1) */
+    float edge;            /* 0..1: how much of the cone its side fades over, from the cone's angle towards straight ahead (0: 0.4, as at first) */
 } vkr_local_light;
 
 /* The lights one draw is lit by. The game changes them within a frame: sunlight for most
