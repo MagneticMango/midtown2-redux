@@ -11,6 +11,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Changed
 
+- **Headlight beams fade at their sides** instead of showing two hard straight edges
+  from beside the car's roof (the owner chose this of three shapes). `[vkr] SoftBeams`. [80]
+
 - **A police car behind you flashes its headlights** as a drawn one does: their beam
   was steady while the game did not draw the car. Its two headlamps are turned by the
   game's own rule. `[vkr] SirenBehind`. [79]

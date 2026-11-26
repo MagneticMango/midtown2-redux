@@ -2440,7 +2440,14 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       and a new field of a light, `edge` (how much of the cone its side fades over; 0
       keeps 0.4). The shader reads it; with 0 the picture is as before. The Vulkan
       validation run is clean (`race -k Validation`).
-    - Waiting for the owner's choice. The Nvidia machine is owed for the shader change.
+    - The owner chose B (2026-11-26). It is the default: `[vkr] SoftBeams` (0 = A;
+      `scripts/ctl.sh <run> beam` switches it while the game runs; the test aid
+      `TestBeam` and shape C are gone). `headlight_cone` in `carlamps.h`, with a host
+      test of how fast each shape's side changes (hard: from dark to full within 10
+      degrees; soft: by less than two fifths per 10 degrees out to 60). Cost: the same
+      number of lights; each beam covers a little more ground. Checked in play: the
+      default shows B, `ctl.sh beam` A (`beam-shapes/default-soft-then-hard.png`).
+    - Owed: the Nvidia machine for the shader change.
 
 ### Reported, not yet reproduced
 

@@ -67,6 +67,23 @@ int main(void)
         }
     }
 
+    {   /* the beam's cone (research 80): how bright a direction is, as the shader's smoothstep gives it */
+        float cone, edge, a;
+        #define SIDE(c, e, d) ((d) <= (c) ? 0.0f : (d) >= (c) + ((1.0f - (c)) * (e)) ? 1.0f : \
+            (((d) - (c)) / ((1.0f - (c)) * (e))) * (((d) - (c)) / ((1.0f - (c)) * (e))) * (3.0f - 2.0f * (((d) - (c)) / ((1.0f - (c)) * (e)))))
+        headlight_cone(0, &cone, &edge);
+        CHECK(NEAR(cone, 0.72f) && NEAR(edge, 0.4f), "hard sides: the first shape");
+        /* hard: from dark to full within about 10 degrees */
+        CHECK(SIDE(cone, edge, cosf(0.78f)) < 0.05f && SIDE(cone, edge, cosf(0.58f)) > 0.95f, "hard sides change fast");
+        headlight_cone(1, &cone, &edge);
+        CHECK(NEAR(cone, 0.5f) && NEAR(edge, 1.0f), "soft sides: B");
+        CHECK(SIDE(cone, edge, 1.0f) > 0.999f, "soft sides: full straight ahead");
+        /* soft: every 10 degrees between 10 and 60 changes it by less than two fifths (hard sides: by all of it) */
+        for (a = 0.17f; a < 0.87f; a += 0.17f)
+            CHECK(fabsf(SIDE(cone, edge, cosf(a)) - SIDE(cone, edge, cosf(a + 0.17f))) < 0.4f, "soft sides fade gradually at %g rad", a);
+        CHECK(SIDE(cone, edge, cosf(1.06f)) < 0.01f, "soft sides: nothing beyond 60 degrees");
+    }
+
     if (!fails) printf("ok\n");
     return fails != 0;
 }

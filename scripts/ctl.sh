@@ -52,7 +52,7 @@ case "$CMD" in
   detail) : > "$RUN/game/mm2fix.detail" ;;   # module vkr, modern mode: surface detail (the textures' maps) on or off
   lights) : > "$RUN/game/mm2fix.lights" ;;   # module vkr, modern mode: night lights on or off
   reflections) : > "$RUN/game/mm2fix.reflections" ;;   # module vkr, modern mode: reflections on or off
-  beam) : > "$RUN/game/mm2fix.beam" ;;   # module vkr (test aid): the next headlight beam shape
+  beam) : > "$RUN/game/mm2fix.beam" ;;   # module vkr, modern mode: headlight beams with soft or hard sides (research 80)
   traffic) : > "$RUN/game/mm2fix.traffic" ;;   # module vkr, modern mode: lights of traffic not drawn on or off (research 78)
   ao) : > "$RUN/game/mm2fix.ao" ;;             # module vkr, modern mode: ambient occlusion on or off
   shadows) : > "$RUN/game/mm2fix.shadows" ;;   # module vkr, modern mode: sun shadows on or off

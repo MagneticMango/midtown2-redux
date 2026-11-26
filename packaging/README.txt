@@ -57,6 +57,7 @@ Modern look (experimental)
   its headlights flashing as well ([vkr] SirenBehind), and tail lights throw a little
   red ([vkr] TailLights).
   Ordinary traffic behind you lights the road as well ([vkr] TrafficBehind).
+  Headlight beams fade softly at their sides ([vkr] SoftBeams).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats); a texture the graphics card refuses is drawn
   white and tried again once a second, and mm2fix.log says why it was refused.

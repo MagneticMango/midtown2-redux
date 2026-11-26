@@ -768,7 +768,7 @@ static void init(void)
     g_report_siren = cfg_int("vkr", "ReportSiren", 0);
     g_siren_unseen = cfg_int("vkr", "SirenBehind", 1);
     g_traffic_unseen = cfg_int("vkr", "TrafficBehind", 1); /* research 78 */
-    g_test_beam = cfg_int("vkr", "TestBeam", 0); /* test aid: headlight beam shapes to choose from (the file mm2fix.beam steps it) */
+    g_soft_beams = cfg_int("vkr", "SoftBeams", 1); /* research 80 */
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */

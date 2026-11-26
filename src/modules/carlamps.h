@@ -59,6 +59,17 @@ static inline int beam_in_view(const float *view, const float *proj, const float
     return 0;
 }
 
+/* A headlight beam's cone (research 80, the owner's choice B): with soft sides it fades
+ * from 60 degrees all the way to straight ahead (cosine 0.5, the whole cone a fade);
+ * without, the first shape: 44 degrees, fading over its outer 40 % only, which showed as
+ * two straight edges from beside the roof. `cone` is the cosine of half the opening
+ * angle, `edge` how much of the cone the side fades over (vkr_local_light). */
+static inline void headlight_cone(int soft_sides, float *cone, float *edge)
+{
+    if (soft_sides) { *cone = 0.5f; *edge = 1.0f; }
+    else { *cone = 0.72f; *edge = 0.4f; }
+}
+
 /* Measured on drawn traffic cars (research 78): the beam's origin found from their glows
  * lay 1.7 to 4 m ahead of the middle (a bus 7.6) and 0.6 to 0.85 m up. */
 #define TRAFFIC_LAMP_AHEAD 2.0f

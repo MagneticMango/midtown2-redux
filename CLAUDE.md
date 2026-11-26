@@ -198,8 +198,8 @@ Things that will trip you:
   bumper camera, where the player's beam comes from the car's placement). Traffic the
   game does not draw (out of view) gets beams and tail lights from where the game has it
   (research 78; `[vkr] TrafficBehind=0` or `scripts/ctl.sh <run> traffic`; the log line
-  "traffic not drawn"). `[vkr] TestBeam` (test aid; `scripts/ctl.sh <run> beam` steps it)
-  switches between headlight beam shapes for stills (research 80). `[vkr] ReportSiren=n` logs for n frames the
+  "traffic not drawn"). `[vkr] SoftBeams=0` (or `scripts/ctl.sh <run> beam`)
+  gives the beams their first shape, hard edges from beside the roof (research 80). `[vkr] ReportSiren=n` logs for n frames the
   police car's glows near the camera and the lights made from them (research 70);
   `[vkr] ReportCar=n` lists every piece of
   the car nearest the camera as we draw it and the lights near it (research 69);
