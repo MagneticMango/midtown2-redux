@@ -2317,8 +2317,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - On the Nvidia machine with kit 26b95f1 (reported by the owner, 2026-11-26, "it works
       now"; their log kept as `work/report/review/nvidia-26b95f1.log`): one clock read
       costs 69 ns there, the cycle counter runs at 2995 MHz; a race drawn at 1920x1080 in
-      a 2560x1440 window, about 6,400 draws: 98 to 103 fps with the frame limit waiting
-      (it is the cap that holds it), work 3.5 to 9.3 ms per frame, capture 2.6 ms, 2D
+      a 2560x1440 window, about 6,400 draws, the laptop in its balanced power mode, not
+      performance (reported): 98 to 103 fps under a frame limit of 144 (the limiter
+      waited 0.9 to 4.1 ms per frame: not the cap that holds it), work 3.5 to 9.3 ms
+      per frame, capture 2.6 ms, 2D
       layer 0.8 ms, our renderer 4.8 ms (main pass 1.5 ms for 6,000 draws, 3,940 blocks
       not sent again). No texture refused, no exception record. Single frames of 300 ms
       and more at the start (loading). The shader-free changes of research 76 and 77
