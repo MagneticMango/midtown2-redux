@@ -2314,6 +2314,15 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       85 to 88 fps. No shader changed. `[vkr] PushRepeats=1` is the old way;
       `race -k RaceWithOpponents` checks that blocks are skipped, `-k Validation` that
       the layer has nothing to say about it.
+    - On the Nvidia machine with kit 26b95f1 (reported by the owner, 2026-11-26, "it works
+      now"; their log kept as `work/report/review/nvidia-26b95f1.log`): one clock read
+      costs 69 ns there, the cycle counter runs at 2995 MHz; a race drawn at 1920x1080 in
+      a 2560x1440 window, about 6,400 draws: 98 to 103 fps with the frame limit waiting
+      (it is the cap that holds it), work 3.5 to 9.3 ms per frame, capture 2.6 ms, 2D
+      layer 0.8 ms, our renderer 4.8 ms (main pass 1.5 ms for 6,000 draws, 3,940 blocks
+      not sent again). No texture refused, no exception record. Single frames of 300 ms
+      and more at the start (loading). The shader-free changes of research 76 and 77
+      hold there.
     - Not built, for now: each draw's values in a buffer the shaders read by draw
       number. What is left to gain is about 3,000 blocks per frame in the main pass,
       roughly half a millisecond, for a change to every shader of the modern look.
