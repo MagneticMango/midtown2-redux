@@ -1972,6 +1972,10 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       kit's file (13ed227, everything switched on) on the current build at 2560x1440:
       a picture, key colour share 0 (run `big`, `oldini.png`). Cause not established;
       the old file is gone. `CopyToWindow` stays as a switch, off.
+    - **Closed by the owner's report (2026-11-26)**: the key-colour picture at 2560x1440
+      is fixed on the Nvidia machine; it has not come back in the kits since. The cause
+      stays unknown (most likely the old settings file, not proven), so `CopyToWindow`
+      and the kit readme's hint stay.
     - **The pad's drawn pointer** is off (the report behind it was withdrawn, see
       finding 28's pad entry). Not confirmed by the owner yet that the second pointer
       was this one: it only shows while the pad was the last to move the pointer.

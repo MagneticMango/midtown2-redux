@@ -121,10 +121,10 @@ further graphics work):
    strobing beam of a police car that is not drawn (research 79), the headlight beams'
    soft sides (research 80, the owner's choice of three shapes). Confirmed by the
    owner on the Nvidia machine (kit 7af8485).
-1. **What the review left open**: why our renderer showed nothing but the key colour
-   at 2560x1440 on the Nvidia machine with an older kit's settings file (research 64
-   to 66; gone with the kit's own file, cause not known), the modern look on the
-   Steam Deck and its cost there, the cause behind the broken lane chain (research 56).
+1. **What the review left open**: the modern look on the Steam Deck and its cost
+   there, the cause behind the broken lane chain (research 56). (The key-colour picture
+   at 2560x1440 on the Nvidia machine, research 64 to 66, is fixed by the owner's report
+   of 2026-11-26; its cause was never established.)
    (`src/vkr/vkr_vk.c` was split into parts on 2026-11-26, research 75.)
 2. **Step 9 of the graphics mode**: replacement textures next to the originals.
 3. **Verify elsewhere**: Windows 10/11 (not tested for now, by the owner's decision),
