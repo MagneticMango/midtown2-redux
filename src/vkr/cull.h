@@ -18,17 +18,13 @@
  * placed by a Direct3D world matrix (rows: x' = x m0 + y m4 + z m8 + m12): centre and
  * radius in the world, out[0..3]. The box's middle and half diagonal, the radius
  * stretched by the matrix's largest scale. No points: radius -1 (never left out). */
-static inline void cull_sphere(const void *points, size_t stride, uint32_t n, const float *m, float *out)
+/* The same from the box the points span (lo, hi), for a caller that saw the points
+ * anyway (the capture copies them: research 76). lo above hi: no points. */
+static inline void cull_sphere_box(const float *lo, const float *hi, const float *m, float *out)
 {
-    float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f }, c[3], h[3], s0, s1, s2, s;
-    const uint8_t *p = (const uint8_t *)points;
-    uint32_t i;
+    float c[3], h[3], s0, s1, s2, s;
     int k;
-    if (!n) { out[0] = out[1] = out[2] = 0.0f; out[3] = -1.0f; return; }
-    for (i = 0; i < n; i++, p += stride) {
-        const float *v = (const float *)p;
-        for (k = 0; k < 3; k++) { if (v[k] < lo[k]) lo[k] = v[k]; if (v[k] > hi[k]) hi[k] = v[k]; }
-    }
+    if (!(lo[0] <= hi[0])) { out[0] = out[1] = out[2] = 0.0f; out[3] = -1.0f; return; }
     for (k = 0; k < 3; k++) { c[k] = 0.5f * (lo[k] + hi[k]); h[k] = 0.5f * (hi[k] - lo[k]); }
     for (k = 0; k < 3; k++) out[k] = c[0] * m[k] + c[1] * m[4 + k] + c[2] * m[8 + k] + m[12 + k];
     s0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
@@ -37,6 +33,19 @@ static inline void cull_sphere(const void *points, size_t stride, uint32_t n, co
     s = s0 > s1 ? s0 : s1; s = s > s2 ? s : s2;
     out[3] = sqrtf(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]) * sqrtf(s);
     if (!(out[3] >= 0.0f) || !(out[3] < 1e20f)) out[3] = -1.0f; /* not a number, or absurd: never left out */
+}
+
+static inline void cull_sphere(const void *points, size_t stride, uint32_t n, const float *m, float *out)
+{
+    float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+    const uint8_t *p = (const uint8_t *)points;
+    uint32_t i;
+    int k;
+    for (i = 0; i < n; i++, p += stride) {
+        const float *v = (const float *)p;
+        for (k = 0; k < 3; k++) { if (v[k] < lo[k]) lo[k] = v[k]; if (v[k] > hi[k]) hi[k] = v[k]; }
+    }
+    cull_sphere_box(lo, hi, m, out);
 }
 
 /* Farther from `at` than `reach`, all of it. A sphere of radius < 0 is never far. */

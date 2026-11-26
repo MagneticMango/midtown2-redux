@@ -140,15 +140,16 @@ static void read_overlay(IDirectDrawSurface7 *rend)
                 int y1 = y + BAND < h ? y + BAND : h, yy, x, any = 0;
                 for (yy = y; yy < y1 && !any; yy++) {
                     const BYTE *row = (const BYTE *)sd.lpSurface + (size_t)yy * sd.lPitch;
-                    DWORD diff = 0;
-                    if (bytes == 2) { const WORD *p = (const WORD *)row; for (x = 0; x < w; x++) diff |= p[x] ^ key; }
-                    else { const DWORD *p = (const DWORD *)row; for (x = 0; x < w; x++) diff |= (p[x] ^ key) & (masks[0] | masks[1] | masks[2]); }
-                    any = diff != 0;
+                    any = bytes == 2 ? ov_any16((const uint16_t *)row, w, (uint16_t)key) : ov_any32((const uint32_t *)row, w, key, masks[0] | masks[1] | masks[2]); /* (ovscan.h) */
                 }
                 if (!any) { run_open = 0; continue; }
                 for (yy = y; yy < y1; yy++) {
                     const BYTE *row = (const BYTE *)sd.lpSurface + (size_t)yy * sd.lPitch;
                     uint8_t *out = g_ov + (size_t)yy * w * 4;
+                    if (bytes == 4 && width[0] == 8 && width[1] == 8 && width[2] == 8) { /* 8-bit channels: ovscan.h */
+                        ov_convert32((const uint32_t *)row, w, key, masks[0] | masks[1] | masks[2], shift[0], shift[1], shift[2], out);
+                        continue;
+                    }
                     for (x = 0; x < w; x++, out += 4) {
                         DWORD px = bytes == 2 ? ((const WORD *)row)[x] : (((const DWORD *)row)[x] & (masks[0] | masks[1] | masks[2]));
                         if (px == key) { out[0] = out[1] = out[2] = out[3] = 0; continue; }

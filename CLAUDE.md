@@ -264,6 +264,13 @@ Things that will trip you:
   (`race -k RendererFailures`).
 - `scripts/gpu-cost.sh [name] [x y z degrees]` measures what each part of the modern
   look costs on the graphics card (three readings per row; refuses a busy card).
+- `scripts/cpu-cost.sh <name> <race kind> ['sed']` stands at a race start and prints
+  where the processor's time goes (`RACENAME=2` Amazing Grace, `GS=2560x1440 SCALE=3
+  XOFF=320`, `PROFILE=1` records 12 s with `perf`); `scripts/cpu-funcs.sh <name>` then
+  sums the profile per function of our DLL (research 76). Under Wine our DLL appears as
+  "[JIT]" in perf; the log line "our DLL is at" gives its address. Compare the
+  statistics lines' parts, not the frame rate alone, and run each pair back to back.
+  `[vkr] TestTwice=1` sends each draw's data twice (what one call costs).
 - Walls in one plane (research 64): `scripts/depth-experiment.sh`, `[vkr]
   TestDepth16=1` (a 16-bit depth buffer), `scripts/ctl.sh <run> layerwalls`, and
   `tools/depthfight.py <frame>` (the calculation on a dumped frame, which settled it).

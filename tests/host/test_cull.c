@@ -46,6 +46,13 @@ int main(void)
       CHECK(!cull_ortho(across, m), "across the map's edge: in");
       CHECK(!cull_ortho(tall, m), "high above the map (along the sun): in");
       CHECK(!cull_ortho(unknown, m), "not known: in"); }
+    { /* the box version, as the capture uses it, gives the same sphere */
+      float lo[3] = { -1, 0, 0 }, hi[3] = { 1, 2, 0 }, t[4], none_lo[3] = { 1e30f, 1e30f, 1e30f }, none_hi[3] = { -1e30f, -1e30f, -1e30f };
+      cull_sphere(v, sizeof(vertex), 2, moved, s);
+      cull_sphere_box(lo, hi, moved, t);
+      CHECK(NEAR(s[0], t[0]) && NEAR(s[1], t[1]) && NEAR(s[2], t[2]) && NEAR(s[3], t[3]), "box and points agree");
+      cull_sphere_box(none_lo, none_hi, id, t);
+      CHECK(t[3] < 0, "an empty box: never left out"); }
     if (!fails) printf("ok\n");
     return fails != 0;
 }

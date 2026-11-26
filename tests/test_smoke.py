@@ -81,6 +81,15 @@ class Smoke(unittest.TestCase):
         self.assertIn("vkr: starts in the modern look; parts switched on: shadows 1, ambient occlusion 1, reflections 1, night lights 1, window glass 1, ground detail 1", self.log)
         self.assertNotIn("saved settings read", self.log)
 
+    def test_per_draw_timing_by_the_cycle_counter(self):
+        """Research 76: the capture times its draws with the processor's cycle counter, not the
+        system clock (a crossing into the system under Wine: 114 ns a read, three per draw). The
+        line also says where our DLL is, which scripts/cpu-funcs.sh needs."""
+        m = re.search(r"vkr: one clock read costs (\d+) ns \(check \d\); per-draw timing by the cycle counter at (\d+) MHz; our DLL is at ([0-9A-Fa-f]+)", self.log)
+        self.assertIsNotNone(m, "no clock line")
+        self.assertGreater(int(m.group(2)), 100, "the cycle counter's rate was not measured")
+        self.assertNotEqual(int(m.group(3), 16), 0)
+
     def test_screenshot_shows_something(self):
         shot = run_dir(NAME) / "menu.png"
         self.assertTrue(shot.exists(), "no screenshot")

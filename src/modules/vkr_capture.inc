@@ -75,7 +75,8 @@ static int is_identity(const D3DMATRIX *m)
 
 static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD stride, const BYTE *src, DWORD nverts, const WORD *idx, DWORD nidx)
 {
-    LONGLONG t0 = now_us();
+    unsigned long long t0 = g_capture_timed ? fast_ticks() : 0;
+    float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
     DWORD off_normal = 0, off_diffuse = 0, off_uv = 0, o = 12, n = idx ? nidx : nverts, ntri, nlines, nindex, i;
     uint32_t base = f_nverts, first = f_nidx;
     vkr_draw *dr;
@@ -133,6 +134,10 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     out = f_verts + f_nverts;
     for (i = 0; i < nverts; i++, src += stride, out++) {
         memcpy(out->pos, src, 12);
+        /* the box around the points, for the draw's bounding sphere (cull.h) */
+        lo[0] = out->pos[0] < lo[0] ? out->pos[0] : lo[0]; hi[0] = out->pos[0] > hi[0] ? out->pos[0] : hi[0];
+        lo[1] = out->pos[1] < lo[1] ? out->pos[1] : lo[1]; hi[1] = out->pos[1] > hi[1] ? out->pos[1] : hi[1];
+        lo[2] = out->pos[2] < lo[2] ? out->pos[2] : lo[2]; hi[2] = out->pos[2] > hi[2] ? out->pos[2] : hi[2];
         if (has_normal) memcpy(out->normal, src + off_normal, 12); else memset(out->normal, 0, 12);
         if (has_diffuse) memcpy(out->bgra, src + off_diffuse, 4); else memset(out->bgra, 255, 4);
         if (has_uv) memcpy(out->uv, src + off_uv, 8); else memset(out->uv, 0, 8);
@@ -252,7 +257,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     if (s_tss0[D3DTSS_ADDRESSU] == D3DTADDRESS_CLAMP) dr->flags |= VKR_CLAMP_U;
     if (s_tss0[D3DTSS_ADDRESSV] == D3DTADDRESS_CLAMP) dr->flags |= VKR_CLAMP_V;
     memcpy(dr->world, &s_world, 64);
-    cull_sphere(f_verts[base].pos, sizeof(vkr_vertex), nverts, dr->world, dr->bound); /* (the vertices of this draw were appended from `base`) */
+    cull_sphere_box(lo, hi, dr->world, dr->bound); /* (the box was taken while the vertices were copied) */
     if ((dr->flags & VKR_PLANT) && dr->bound[3] >= 0.0f) dr->bound[3] += 2.0f; /* palms sway in the modern look */
     memcpy(dr->diffuse, &s_mat.diffuse, 16);
     memcpy(dr->ambient, &s_mat.ambient, 12);
@@ -316,8 +321,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         }
     }
     st_draws++;
-    st_capture += now_us() - t0;
-    cur_capture += now_us() - t0;
+    if (g_capture_timed) cur_capture_ticks += fast_ticks() - t0;
 }
 
 static DWORD fvf_stride(DWORD fvf)

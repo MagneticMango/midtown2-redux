@@ -35,6 +35,9 @@
           # our own renderer (module vkr): GLSL -> SPIR-V at build time; the Vulkan headers
           # are header-only, so the 32-bit MinGW compiler can use them as they are
           glslang
+
+          # where the processor's time goes in a running game (research 76): perf record -p <pid>
+          perf
         ];
         VULKAN_HEADERS = "${pkgs.vulkan-headers}/include";
         # the Vulkan validation layer, for scripts/test.sh race -k Validation (not loaded otherwise)

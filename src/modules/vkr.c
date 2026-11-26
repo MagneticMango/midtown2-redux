@@ -24,6 +24,8 @@
 #include "sirenglow.h"
 #include "smalllights.h"
 #include "hudpieces.h"
+#include "ovscan.h"
+#include <x86intrin.h> /* __rdtsc */
 #include "../vkr/cull.h"
 #include "../mapgen/mapgen.h"
 #include <d3d.h>
@@ -119,12 +121,27 @@ static LONGLONG st_overlay;
 /* ---- statistics, logged every few seconds ---- */
 static LARGE_INTEGER g_qpf;
 static LONGLONG st_capture, st_render;
-static LONGLONG mx_tex, mx_vb, mx_capture_frame, mx_overlay, mx_render, cur_capture; /* worst single cases, microseconds */
+static LONGLONG mx_tex, mx_vb, mx_capture_frame, mx_overlay, mx_render; /* worst single cases, microseconds */
+static unsigned long long cur_capture_ticks; /* this frame's capture so far, in fast_ticks */
+/* The capture is timed in one frame of CAPTURE_TIMED_EVERY (the cycle counter is a slow
+ * instruction on some processors: two reads per draw were 0.2 to 0.3 ms per frame here). */
+#define CAPTURE_TIMED_EVERY 8
+static int g_capture_timed = 1;
+static LONGLONG st_capture_frames; /* frames whose capture was timed */
 static LONG st_frames, st_draws, st_skipped, st_tex_uploads, st_vb_copies, st_camera_changes, st_mismatch;
 static DWORD st_last_log;
 
 static float as_float(DWORD v) { float f; memcpy(&f, &v, 4); return f; } /* some render states hold floats */
 static LONGLONG now_us(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * 1000000 / g_qpf.QuadPart; }
+/* For timing what happens per draw: the processor's cycle counter, which is read without
+ * leaving the process. The system's clock costs 114 ns a read under Wine here, and the
+ * capture read it three times per draw: 2.7 ms per frame in a race with 8,000 draws
+ * (research 76). Microseconds through the counter's rate, measured against the clock at
+ * start; until then (or if that failed) the clock itself. */
+static double g_tsc_per_us;
+/* Raw counts, added up per frame and turned into microseconds once a frame (no division per draw). */
+static unsigned long long fast_ticks(void) { return g_tsc_per_us > 0.0 ? __rdtsc() : (unsigned long long)now_us(); }
+static LONGLONG ticks_us(unsigned long long t) { return g_tsc_per_us > 0.0 ? (LONGLONG)((double)t / g_tsc_per_us) : (LONGLONG)t; }
 
 static HRESULT (WINAPI *real_BeginScene)(IDirect3DDevice7 *);
 static HRESULT (WINAPI *real_EndScene)(IDirect3DDevice7 *);
@@ -249,8 +266,13 @@ static int present_frame(IDirectDrawSurface7 *rend)
     st_render += now_us() - t1;
     if (t1 - t0 > mx_overlay) mx_overlay = t1 - t0;
     if (now_us() - t1 > mx_render) mx_render = now_us() - t1;
-    if (cur_capture > mx_capture_frame) mx_capture_frame = cur_capture;
-    cur_capture = 0;
+    if (g_capture_timed) {
+        LONGLONG cur = ticks_us(cur_capture_ticks);
+        st_capture += cur; st_capture_frames++;
+        if (cur > mx_capture_frame) mx_capture_frame = cur;
+    }
+    cur_capture_ticks = 0;
+    g_capture_timed = (st_frames + 1) % CAPTURE_TIMED_EVERY == 0;
     st_frames++;
     return shown;
 }
@@ -340,7 +362,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         if (st_frames)
             log_printf("vkr: %ld frames, %ld draws per frame, capture %.2f ms, 2D layer %.2f ms, render %.2f ms per frame; uploads: %ld textures, %ld vertex buffers; "
                        "skipped draws %ld, line draws %ld, strided draws %ld, walls layered %ld, extra views %ld, viewport changes %ld, depth clears %ld, state mismatches %ld, draws in a state not reproduced %ld, light sets in the last frame %lu (over the limit %ld); textures changed by Lock %ld, Blt %ld, BltFast %ld, Load %ld (same source again %ld, copies %.2f ms per frame), Release %ld, read back %ld; worst: capture of a frame %.1f ms, one texture %.1f, one vertex buffer %.1f, 2D layer %.1f, render %.1f",
-                       st_frames, st_draws / st_frames, st_capture / 1000.0 / st_frames, st_overlay / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
+                       st_frames, st_draws / st_frames, st_capture_frames ? st_capture / 1000.0 / st_capture_frames : 0.0, st_overlay / 1000.0 / st_frames, st_render / 1000.0 / st_frames,
                        st_tex_uploads, st_vb_copies, st_skipped, st_lines, st_strided, st_layered, st_camera_changes, st_viewports, st_zclears, st_mismatch, st_unhandled, (unsigned long)f_nsets, st_sets_full,
                        st_by_cause[0], st_by_cause[1], st_by_cause[2], st_by_cause[3], st_same_src, st_load_time / 1000.0 / st_frames, st_by_cause[4], st_slow_reads,
                        mx_capture_frame / 1000.0, mx_tex / 1000.0, mx_vb / 1000.0, mx_overlay / 1000.0, mx_render / 1000.0);
@@ -470,7 +492,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         memset(st_kind, 0, sizeof(st_kind));
         st_viewports = st_zclears = 0; st_unhandled = 0; st_sets_full = 0; st_layered = 0; st_strided = 0; st_lines = 0;
         st_frames = st_draws = st_skipped = st_tex_uploads = st_vb_copies = st_camera_changes = 0;
-        st_capture = st_render = st_overlay = 0;
+        st_capture = st_render = st_overlay = 0; st_capture_frames = 0;
         memset(st_by_cause, 0, sizeof(st_by_cause));
         st_slow_reads = st_same_src = 0; st_load_time = 0;
         mx_tex = mx_vb = mx_capture_frame = mx_overlay = mx_render = 0;
@@ -756,6 +778,7 @@ static void init(void)
     vkr_cull(cfg_int("vkr", "Cull", 1)); /* research 74 */
     vkr_test_refuse(cfg_int("vkr", "TestRefuse", 0)); /* test aid, research 74 */
     if (cfg_int("vkr", "TestRetryEveryUse", 0)) g_tex_retry = 0;
+    vkr_test_twice(cfg_int("vkr", "TestTwice", 0)); /* test aid, research 76 */
     vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
     vkr_test_depth16(cfg_int("vkr", "TestDepth16", 0)); /* test aid: a 16-bit depth buffer as the game had (research 64) */
     vkr_test_fail(cfg_int("vkr", "TestFail", 0)); /* test aid: every n-th frame of the renderer fails on purpose */
@@ -775,6 +798,22 @@ static void init(void)
                g_modern ? "modern look" : "original look", g_shadows, g_ao, g_refl, g_lights, g_detail, g_ground_on);
     vkr_keys_init(); /* the menu's keys stay the menu's while it is open (vkr_keys.c) */
     QueryPerformanceFrequency(&g_qpf);
+    {   /* What one clock read costs here (research 76: the capture read it three times per draw):
+         * under Wine each is a crossing into the system. Logged so that every machine's log says.
+         * Then the cycle counter's rate, over 20 ms of the clock. */
+        LONGLONG a = now_us(), b, c0, c;
+        unsigned long long t0, t1;
+        volatile LONGLONG sink = 0;
+        int k;
+        for (k = 0; k < 100000; k++) sink += now_us();
+        b = now_us();
+        c0 = now_us(); t0 = __rdtsc();
+        do c = now_us(); while (c - c0 < 20000);
+        t1 = __rdtsc();
+        if (t1 > t0 && c > c0) g_tsc_per_us = (double)(t1 - t0) / (double)(c - c0);
+        log_printf("vkr: one clock read costs %.0f ns (check %d); per-draw timing by the cycle counter at %.0f MHz; our DLL is at %p",
+                   (double)(b - a) * 1000.0 / 100000.0, (int)(sink & 1), g_tsc_per_us, (void *)GetModuleHandleA("mm2fix.dll"));
+    }
     if (!g_swallow_only && !cfg_int("display", "Enabled", 0)) {
         log_printf("vkr: needs [display] Enabled=1; staying off");
         g_failed = 1;

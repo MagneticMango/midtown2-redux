@@ -59,6 +59,7 @@ Modern look (experimental)
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull); a texture the graphics card refuses is drawn
   white and tried again once a second, and mm2fix.log says why it was refused.
+  mm2fix.log also says what one read of the system's clock costs on your machine.
   If the picture is one flat colour with our renderer on (F10 brings the game's own
   picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
   [display] Width and Height. Seen once on an Nvidia card at 2560x1440 with a settings

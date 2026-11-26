@@ -41,6 +41,12 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **Less processor time per frame in busy scenes**: our statistics read the system's
+  clock three times per draw, which under Wine costs a crossing into the system each
+  (114 ns here); the 2D layer is read with vector instructions; the kept shadow
+  casters are looked up without touching their records. Blitz "Amazing Grace" at
+  2560x1440 without a frame cap: 68 to 87 fps on the AMD machine. The log now says
+  what a clock read costs on the machine. [76]
 - **A texture the graphics card refuses no longer drags the frame rate down** (the
   owner, Nvidia machine, Blitz "Amazing Grace": streets, traffic lights and trees
   white, frame rate very low). Such a texture is drawn white; it used to be tried

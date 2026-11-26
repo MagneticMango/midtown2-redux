@@ -2244,6 +2244,56 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       load, the timing fits it); its other checks passed. The other 22 classes: 72
       tests, all passed. Pushed after that, on the owner's word.
 
+76. **Where the processor's time goes, measured with a profiler** (2026-11-26; AMD,
+    2560x1440, uncapped, standing at the start of Blitz "Amazing Grace", about 8,100
+    draws per frame; `scripts/cpu-cost.sh` and `scripts/cpu-funcs.sh`, `perf` from the
+    flake; logs and profiles `work/report/review/perf-grace-*.log`, `prof-grace-*.data`).
+    - The plan from research 74 was wrong: sending each draw's data twice in the main
+      pass (`[vkr] TestTwice=1`) added 0.26 ms for 8,000 calls, about 0.03 µs per call
+      as timed around the recording (reproduced). Fewer Vulkan calls through one
+      shared buffer would not have halved the main pass.
+    - The profile (`perf record -p`, 12 s): a third of the game process's samples in
+      memory without a file, which is our DLL (Wine loads it that way: its sections are
+      not page-aligned; at 0x7a000000, now logged); `ntdll` and Wine's crossings 25 %,
+      the AMD driver 9 %, the game 8.5 %. In our code: reading the 2D layer 8 %, the
+      kept shadow casters 4.8 % (the hash 3.2 %, the lookup 1.7 %), the new bounding
+      spheres 4.2 %, walls, the frame and the capture about 2.8 % each.
+    - Clock reads (reproduced): the module now times 100,000 reads at start and logs
+      the cost: 114 to 171 ns a read here (a crossing into the system under Wine). The
+      capture read it three times per draw, 2.7 ms per frame at 8,000 draws. Now it
+      reads the processor's cycle counter (`rdtsc`, rate measured against the clock at
+      start and logged), twice per draw in one frame of eight, and turns the sum into
+      microseconds once a frame. The two once-per-frame uses (animation time, lights)
+      keep the clock. The game's drawing phase went from 6.6 to 3.4 ms; 68 to 84 fps.
+    - The 2D layer (reproduced): the scan for anything but the key colour and the
+      conversion of 8-bit channels use SSE2 (`src/modules/ovscan.h`, host test against
+      the old loops on 4,000 random rows; the functions realign their stack, as Windows
+      code keeps only 4 bytes). The DLL as a whole stays plain i686: vector code
+      everywhere would change floating-point results throughout. 1.6 to 0.9 ms; what is
+      left is mostly the surface lock in Wine's DirectDraw.
+    - The bounding spheres: the box is taken while the capture copies the vertices
+      (`cull_sphere_box`), no second walk over them (host test: the same sphere).
+    - Kept casters: keys and the frame last drawn moved out of the 100-byte records
+      into dense arrays (the walk of a frame skips what the game drew without touching
+      its record), and the key is two 32-bit lanes (`src/vkr/keyhash.h`; host test: no
+      shared key among a million random pieces, at most 20 per table slot). 0.73 to
+      0.61 ms.
+    - All together: 68 to 87 fps at that start (uncapped), the game's drawing phase 6.6
+      to 3.1 ms, capture 2.8 to 1.6 ms, 2D layer 1.6 to 0.9 ms. The renderer's main pass
+      went from 3.0 to 3.5 ms in the same runs; capped at 60 fps it takes 2.7 ms: it
+      costs more per frame the faster frames come (hypothesis: the driver's work with
+      the card busier), not a change of ours. Capped, a frame now needs 9.8 of its
+      16.7 ms. The ground of the picture against the uncut run of research 74: 0.3 %
+      of its pixels differ (people and smoke moving).
+    - What is left, by the profile: Wine's Vulkan layer 10 % (its 32-bit side, by
+      function: `vkCmdDrawIndexed` 3.8 %, `vkCmdPushConstants` 3.2 %,
+      `vkCmdBindDescriptorSets` 1.4 %, `vkCmdBindPipeline` 1.4 %) with `wow64cpu`
+      6.5 %, the AMD driver 13.5 % (pushing a draw's data 4.3 %). So the crossing per
+      call is not free after all, around 30 to 60 ns with the driver's part, and the
+      draws themselves are the largest share. Next: each draw's data in one buffer,
+      read by the shaders by draw number, and draws that share all state sent as one
+      indirect call; a shader change (validation, the Nvidia machine owed).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
