@@ -154,7 +154,23 @@ static const float g_env_fwd[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, {
 static int g_cull = 1; /* [vkr] Cull=0: the shadow map and the probe get every draw, as before research 74 */
 void vkr_cull(int on) { g_cull = on; }
 static unsigned long g_tculled[2];
-static unsigned long g_tbinds[4]; /* main pass: changes of lights, depth layer, pipeline, texture */ /* draws left out of the shadow map and of the probe */
+static unsigned long g_tbinds[4];
+/* A draw's block of values is sent only when it differs from the last one sent (research 77:
+ * in a race that sees the whole city 4,550 of 8,000 draws of the main pass repeat the block
+ * before; under Wine every call crosses into the system, and the AMD driver writes the block
+ * out again at each draw it follows). The values stay with the command buffer across
+ * pipeline and texture binds of the same layout. Anything else that pushes (the 2D layer's
+ * band) makes this forget the last block: g_last_valid = 0. [vkr] PushRepeats=1 sends every
+ * block, as before. Counted per pass: shadow (kept casters too), probe, main. */
+static unsigned long g_trepeat[3]; static draw_push g_last_push; static int g_last_valid;
+static int g_push_repeats;
+void vkr_push_repeats(int on) { g_push_repeats = on; }
+static void push_draw(VkCommandBuffer cmd, const draw_push *p, int which)
+{
+    if (!g_push_repeats && g_last_valid && !memcmp(p, &g_last_push, sizeof(*p))) { g_trepeat[which]++; return; }
+    vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(*p), p);
+    g_last_push = *p; g_last_valid = 1;
+} /* main pass: changes of lights, depth layer, pipeline, texture */ /* draws left out of the shadow map and of the probe */
 
 enum { T_WAIT, T_PREP, T_SHADOW, T_KEEP, T_ENV, T_MAIN, T_AFTER, T_SUBMIT, T_PRESENT, T_N };
 static double g_tpart[T_N], g_tfreq; static unsigned g_tframes; static LARGE_INTEGER g_tlast;
@@ -169,11 +185,14 @@ static void tmark(int part)
 static void tlog(void)
 {
     if (++g_tframes < 600) return;
-    LOG("vkr: renderer time per frame, ms: waiting for the card %.2f, preparing %.2f, shadow pass %.2f (%lu draws; of the time %.2f for keeping casters), probe %.2f (%lu draws), main pass %.2f (%lu draws), passes after %.2f, submit %.2f, present %.2f; left out of the shadow map %lu, of the probe %lu; main pass changes of lights %lu, depth layer %lu, pipeline %lu, texture %lu",
+    LOG("vkr: renderer time per frame, ms: waiting for the card %.2f, preparing %.2f, shadow pass %.2f (%lu draws; of the time %.2f for keeping casters), probe %.2f (%lu draws), main pass %.2f (%lu draws), passes after %.2f, submit %.2f, present %.2f",
         g_tpart[T_WAIT] / 1000.0 / g_tframes, g_tpart[T_PREP] / 1000.0 / g_tframes, (g_tpart[T_SHADOW] + g_tpart[T_KEEP]) / 1000.0 / g_tframes, g_tcalls[0] / g_tframes, g_tpart[T_KEEP] / 1000.0 / g_tframes,
         g_tpart[T_ENV] / 1000.0 / g_tframes, g_tcalls[1] / g_tframes, g_tpart[T_MAIN] / 1000.0 / g_tframes, g_tcalls[2] / g_tframes,
-        g_tpart[T_AFTER] / 1000.0 / g_tframes, g_tpart[T_SUBMIT] / 1000.0 / g_tframes, g_tpart[T_PRESENT] / 1000.0 / g_tframes, g_tculled[0] / g_tframes, g_tculled[1] / g_tframes, g_tbinds[0] / g_tframes, g_tbinds[1] / g_tframes, g_tbinds[2] / g_tframes, g_tbinds[3] / g_tframes);
-    memset(g_tpart, 0, sizeof(g_tpart)); memset(g_tcalls, 0, sizeof(g_tcalls)); memset(g_tculled, 0, sizeof(g_tculled)); memset(g_tbinds, 0, sizeof(g_tbinds)); g_tframes = 0;
+        g_tpart[T_AFTER] / 1000.0 / g_tframes, g_tpart[T_SUBMIT] / 1000.0 / g_tframes, g_tpart[T_PRESENT] / 1000.0 / g_tframes);
+    LOG("vkr: renderer counts per frame: left out of the shadow map %lu, of the probe %lu; main pass changes of lights %lu, depth layer %lu, pipeline %lu, texture %lu; blocks not sent again (the same as the one before): shadow %lu, probe %lu, main %lu",
+        g_tculled[0] / g_tframes, g_tculled[1] / g_tframes, g_tbinds[0] / g_tframes, g_tbinds[1] / g_tframes, g_tbinds[2] / g_tframes, g_tbinds[3] / g_tframes,
+        g_trepeat[0] / g_tframes, g_trepeat[1] / g_tframes, g_trepeat[2] / g_tframes);
+    memset(g_tpart, 0, sizeof(g_tpart)); memset(g_tcalls, 0, sizeof(g_tcalls)); memset(g_tculled, 0, sizeof(g_tculled)); memset(g_tbinds, 0, sizeof(g_tbinds)); memset(g_trepeat, 0, sizeof(g_trepeat)); g_tframes = 0;
 }
 
 int vkr_render(const vkr_frame *f, int width, int height)
@@ -245,6 +264,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         return 0;
     }
     tmark(T_WAIT);
+    g_last_valid = 0;
     collect_garbage(slot);
     for (i = 0; i < (uint32_t)g_ngarbage[WAITING]; i++) retire(slot, &g_garbage[WAITING][i]);
     g_ngarbage[WAITING] = 0;
@@ -424,7 +444,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 push.ambient_ref[3] = d->alpha_ref;
                 push.diffuse[3] = 1.0f;
                 push.emissive_flags[3] = (float)(((d->flags & VKR_TEXTURED) ? 2 : 0) | ((d->flags & VKR_ALPHATEST) ? 4 : 0) | ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
-                vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+                push_draw(cmd, &push, 0);
                 vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0); g_tcalls[0]++;
                 g_shadow_info[2]++;
             }
@@ -462,7 +482,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                         push.ambient_ref[3] = e->alpha_ref;
                         push.diffuse[3] = 1.0f;
                         push.emissive_flags[3] = plain ? 0.0f : (float)(((e->flags & VKR_TEXTURED) ? 2 : 0) | ((e->flags & VKR_ALPHATEST) ? 4 : 0) | ((e->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((e->flags & VKR_PLANT) ? 4096 : 0));
-                        vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+                        push_draw(cmd, &push, 0);
                         plain_unset = 0;
                     }
                     vkCmdDrawIndexed(cmd, e->index_count, 1, e->first_index, 0, 0); g_tcalls[0]++;
@@ -541,7 +561,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                     /* blended cut-outs are drawn solid here: only their clearly solid parts (a faint layer over a wall would cover it) */
                     if ((d->flags & VKR_BLEND_ALPHA) && push.ambient_ref[3] < 0.5f) push.ambient_ref[3] = 0.5f;
                     push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
-                    vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+                    push_draw(cmd, &push, 1);
                     vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0); g_tcalls[1]++;
                 }
             }
@@ -625,8 +645,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
         push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) |
                                          ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_BLEND_ADD) ? 64 : 0) | (g_dual_blend ? 128 : 0) |
                                          (d->material == VKR_MAT_WATER ? 256 : 0) | (d->material == VKR_MAT_LACQUER ? 512 : 0) | (d->material == VKR_MAT_GLASS ? 1024 : 0) | (d->material == VKR_MAT_GROUND ? 2048 : 0) | (d->material == VKR_MAT_PLANT || d->material == VKR_MAT_PALM ? 4096 : 0) | (d->material == VKR_MAT_PALM ? 8192 : 0));
-        vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
-        if (g_test_twice) vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push); /* test aid: what one call costs */
+        if (g_test_twice != 2) push_draw(cmd, &push, 2); /* TestTwice=2: none (research 77: the ceiling) */
+        if (g_test_twice == 1) vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push); /* test aid: what one call costs */
         vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0); g_tcalls[2]++;
     }
     if (modern) { /* the scene is complete: bring it to the window's picture */
@@ -692,6 +712,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         for (i = 0; i < (uint32_t)overlay_runs; i++) {
             float rows[4] = { (float)f->overlay_runs[i].y0 / (float)f->overlay_h, (float)f->overlay_runs[i].y1 / (float)f->overlay_h, 0, 0 };
             vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(rows), rows);
+            g_last_valid = 0; /* (another block in the same place: push_draw sends the next draw's again) */
             vkCmdDraw(cmd, 4, 1, 0, 0);
         }
     }

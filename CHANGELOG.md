@@ -41,6 +41,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
+- **A draw's values are sent to the graphics card only when they change** (`[vkr]
+  PushRepeats`): about 8,000 calls fewer per frame in a race that sees the whole city,
+  0.7 ms less for our renderer. [77]
 - **Less processor time per frame in busy scenes**: our statistics read the system's
   clock three times per draw, which under Wine costs a crossing into the system each
   (114 ns here); the 2D layer is read with vector instructions; the kept shadow

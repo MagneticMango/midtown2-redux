@@ -270,7 +270,8 @@ Things that will trip you:
   sums the profile per function of our DLL (research 76). Under Wine our DLL appears as
   "[JIT]" in perf; the log line "our DLL is at" gives its address. Compare the
   statistics lines' parts, not the frame rate alone, and run each pair back to back.
-  `[vkr] TestTwice=1` sends each draw's data twice (what one call costs).
+  `[vkr] TestTwice=1` sends each draw's data twice (what one call costs), `=2` none in the
+  main pass (the ceiling of research 77); `[vkr] PushRepeats=1` sends every block again.
 - Walls in one plane (research 64): `scripts/depth-experiment.sh`, `[vkr]
   TestDepth16=1` (a 16-bit depth buffer), `scripts/ctl.sh <run> layerwalls`, and
   `tools/depthfight.py <frame>` (the calculation on a dumped frame, which settled it).

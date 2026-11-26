@@ -2294,6 +2294,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       read by the shaders by draw number, and draws that share all state sent as one
       indirect call; a shader change (validation, the Nvidia machine owed).
 
+77. **A draw's values sent only when they change** (2026-11-26; AMD, Amazing Grace at
+    2560x1440 uncapped, as research 76).
+    - Counted per frame in the main pass (timing line "renderer counts per frame"):
+      7,998 draws with 3,067 texture, 2,383 pipeline and 1,015 depth layer changes:
+      runs of about two draws in one state, too short for indirect draws to pay. Free
+      roam: 2,140 draws, 1,046 texture changes.
+    - The ceiling (`[vkr] TestTwice=2`: no values sent in the main pass, the picture
+      wrong): main pass 3.65 to 2.23 ms, 87 to 108 fps (part of that the card drawing
+      nothing much). More than the 0.03 µs per call of research 76 suggested: the AMD
+      driver writes the values out at each draw that follows a change (4.3 % of the
+      samples), and Wine's side of each call is in the profile (`vkCmdPushConstants`
+      3.2 %).
+    - Repeats: 4,550 of the main pass's draws (shadow 1,040, probe 1,528) send the same
+      128 bytes as the draw before (the city's pieces: no placement of their own, the
+      same material). Now a block is sent only when it differs (`push_draw`; the values
+      stay with the command buffer across binds of the same layout; the 2D layer's own
+      push makes it forget). 8,259 calls fewer per frame; renderer 7.31 to 6.61 ms;
+      85 to 88 fps. No shader changed. `[vkr] PushRepeats=1` is the old way;
+      `race -k RaceWithOpponents` checks that blocks are skipped, `-k Validation` that
+      the layer has nothing to say about it.
+    - Not built, for now: each draw's values in a buffer the shaders read by draw
+      number. What is left to gain is about 3,000 blocks per frame in the main pass,
+      roughly half a millisecond, for a change to every shader of the modern look.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

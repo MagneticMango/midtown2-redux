@@ -57,7 +57,7 @@ Modern look (experimental)
   ([vkr] SirenBehind), and tail lights throw a little red ([vkr] TailLights).
   Ordinary traffic behind you gives no light yet.
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
-  processor ([vkr] HudPieces, Cull); a texture the graphics card refuses is drawn
+  processor ([vkr] HudPieces, Cull, PushRepeats); a texture the graphics card refuses is drawn
   white and tried again once a second, and mm2fix.log says why it was refused.
   mm2fix.log also says what one read of the system's clock costs on your machine.
   If the picture is one flat colour with our renderer on (F10 brings the game's own

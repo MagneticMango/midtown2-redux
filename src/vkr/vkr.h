@@ -171,6 +171,7 @@ void vkr_texture_free(uint32_t handle);
 void vkr_test_invalid(int on); /* test aid: one harmless invalid call, for the test that the validation layer listens */
 void vkr_cull(int on); /* 1 (default): the shadow map and the reflection probe leave out draws that cannot show in them */
 void vkr_test_refuse(int on); /* test aid: new 64x64 textures are refused */
+void vkr_push_repeats(int on); /* 1: every draw's block is sent, also when it repeats the one before (as before research 77) */
 void vkr_test_twice(int on); /* test aid: each draw's data sent twice in the main pass */
 void vkr_test_nan(int on); /* test aid: show pixels whose colour is NaN or infinite as magenta (modern look) */
 void vkr_test_depth16(int on); /* test aid: a depth buffer of 16 bits, as the game asked for; call before the window is made */

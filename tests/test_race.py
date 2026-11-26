@@ -703,6 +703,9 @@ class RaceWithOpponents(unittest.TestCase):
         self.assertLess(ours, 5.0, f"the game's drawing phase: {ours} ms per frame (the old way: {stretched})")
         self.assertGreater(stretched, ours + 1.5, f"the old way is no slower ({stretched} against {ours} ms): the test does not show what it is for")
         none = [float(x) for x in re.findall(r"pieces of the HUD enlarged in our own picture of the 2D layer: ([\d.]+) per frame", self.logs["stretched"])]
+        # research 77: a draw's values are not sent again when they repeat the draw before's
+        skipped = [int(x) for x in re.findall(r"blocks not sent again \(the same as the one before\): shadow \d+, probe \d+, main (\d+)", self.logs["ours"])]
+        self.assertTrue(skipped and max(skipped) > 0, f"blocks not sent again in the main pass: {skipped}")
         self.assertEqual(max(none or [0]), 0, "pieces enlarged by us although switched off")
 
 

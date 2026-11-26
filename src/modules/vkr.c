@@ -778,6 +778,7 @@ static void init(void)
     vkr_cull(cfg_int("vkr", "Cull", 1)); /* research 74 */
     vkr_test_refuse(cfg_int("vkr", "TestRefuse", 0)); /* test aid, research 74 */
     if (cfg_int("vkr", "TestRetryEveryUse", 0)) g_tex_retry = 0;
+    vkr_push_repeats(cfg_int("vkr", "PushRepeats", 0)); /* research 77 */
     vkr_test_twice(cfg_int("vkr", "TestTwice", 0)); /* test aid, research 76 */
     vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
     vkr_test_depth16(cfg_int("vkr", "TestDepth16", 0)); /* test aid: a 16-bit depth buffer as the game had (research 64) */

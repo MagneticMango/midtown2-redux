@@ -43,3 +43,4 @@ L=work/report/review/perf-$NAME.log
 grep -a "perf:" "$L" | cut -c11-330 | tail -"${TAIL:-2}"
 grep -a "vkr: [0-9]* frames" "$L" | cut -c11-130 | tail -"${TAIL:-2}"
 grep -a "renderer time per frame" "$L" | cut -c11- | tail -1
+grep -a "renderer counts per frame" "$L" | cut -c11- | tail -1
