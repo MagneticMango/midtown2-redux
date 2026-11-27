@@ -140,7 +140,7 @@ further graphics work):
    Benchmark place: the Golden Gate mark (`scripts/bench.sh`).
    After the owner's second look (2026-11-27): the lens and the haze dropped, the game's
    fog reshaped in the haze's place (done, research 95), then volumetric light in fog and
-   rain (done, research 96; the owner's eye on it live and the Nvidia machine owed), then a subtle lens flare (its own switch, no blur). These come before items 1
+   rain (done, research 96; the owner's eye on it live and the Nvidia machine owed), then a subtle lens flare (its own switch, no blur; done, research 97, same owed). These come before items 1
    to 4 below.
 1. **What the review left open**: the modern look on the Steam Deck and its cost
    there, the cause behind the broken lane chain (research 56). (The key-colour picture
@@ -177,7 +177,7 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights; police (72) and traffic (78) behind the camera |
 | 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
-| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | done (82 to 89): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure, motion blur (87; depth of field built, then dropped); sky and haze (88); physical materials (89): the first tier is complete |
+| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | done (82 to 89): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure, motion blur (87; depth of field built, then dropped); sky and haze (88); physical materials (89): the first tier is complete. Then (92 to 98): colours kept, the fog reshaped in place of the haze (95), volumetric light in fog and rain (96), a lens flare of ghosts (97), F7 freezes the game for exact comparisons (98) |
 | 11 | Ray tracing, VR | later (the device offers ray queries under Wine here: 83) |
 
 **Step 8, surface detail.** The game's textures are flat pictures of 64 to 256 pixels.

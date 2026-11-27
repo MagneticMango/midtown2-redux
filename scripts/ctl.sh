@@ -62,6 +62,8 @@ case "$CMD" in
   sky) : > "$RUN/game/mm2fix.sky" ;;            # module vkr, enhanced option: the physically based sky on or off (research 88)
   fog) : > "$RUN/game/mm2fix.fog" ;;            # module vkr, enhanced option: the distance fog reshaped on or off (research 95)
   volumetric) : > "$RUN/game/mm2fix.volumetric" ;;  # module vkr, enhanced option: volumetric light on or off (research 96)
+  flare) : > "$RUN/game/mm2fix.flare" ;;          # module vkr, enhanced option: the lens flare on or off (research 97)
+  freeze) : > "$RUN/game/mm2fix.freeze" ;;        # module freeze: the game frozen or going on, no menu (research 98)
   materials) : > "$RUN/game/mm2fix.materials" ;;  # module vkr, enhanced option: the physical materials on or off (research 89)
   exposure) : > "$RUN/game/mm2fix.exposure" ;;  # module vkr, enhanced option: automatic exposure on or off (research 87)
   motionblur) : > "$RUN/game/mm2fix.motionblur" ;;  # module vkr, enhanced option: motion blur on or off (research 87)

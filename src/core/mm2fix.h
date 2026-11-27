@@ -15,6 +15,7 @@ void log_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 /* ---- config: mm2fix.ini next to the game exe, [section] key=value ---- */
 int cfg_int(const char *section, const char *key, int fallback);
 const char *game_dir(void); /* with trailing backslash */
+int freeze_active(void); /* module freeze: 1 while it holds the game (research 98) */
 int mem_read(void *dst, const void *src, size_t n); /* a copy out of the game's memory; 0 instead of a fault when it cannot be read */
 int mem_read_under_way(void);                      /* this thread is inside mem_read right now */
 long mem_read_refused(void);                       /* how often that happened */
@@ -90,6 +91,6 @@ long scene_traffic_refused(void); /* looks at them that found the list of free c
 void vkr_forget_frame(void); /* a race or the menus are being set up: the renderer's last frame is no longer the picture */
 void warp_player_car(void *model); /* module warp: called while the player's car is drawn */
 
-extern const mm2_module mod_lod, mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_music, mod_perf, mod_vkr, mod_where, mod_cpuspeed, mod_traffic, mod_hitch, mod_scene, mod_warp, mod_racesetup;
+extern const mm2_module mod_lod, mod_crashlog, mod_gamelog, mod_d3dtrace, mod_zbuffer, mod_display, mod_telemetry, mod_hangwatch, mod_heap, mod_focus, mod_pad, mod_hud, mod_audio, mod_music, mod_perf, mod_vkr, mod_where, mod_cpuspeed, mod_traffic, mod_hitch, mod_scene, mod_warp, mod_racesetup, mod_freeze;
 
 #endif

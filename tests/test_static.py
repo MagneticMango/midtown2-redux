@@ -342,6 +342,21 @@ class Shaders(unittest.TestCase):
         local = lambda src: re.search(r"uniform Local \{(.*?)\} lc;", src, re.S)[1]
         self.assertEqual(re.findall(r"vec4 (\w+)\[(\d+)\];", local(frag)), re.findall(r"vec4 (\w+)\[(\d+)\];", local((ROOT / "src/vkr/shaders/modern.frag").read_text())))
 
+    def test_the_lens_flare_mirrors_its_tested_logic(self):
+        """post.frag's final pass draws the lens flare's ghosts with src/vkr/flare.h's
+        values (research 97), which the host test checks."""
+        head, frag = (ROOT / "src/vkr/flare.h").read_text(), (ROOT / "src/vkr/shaders/post.frag").read_text()
+        nums = lambda s: [float(x) for x in re.findall(r"-?[\d.]+", s.replace("f", ""))]
+        for name in ("a", "r"):
+            c = nums(re.search(rf"static const float {name}\[FLARE_GHOSTS\] = \{{([^}}]*)\}}", head)[1])
+            g = nums(re.search(rf"const float {dict(a='at', r='radius')[name]}\[5\] = float\[5\]\(([^)]*)\)", frag)[1])
+            self.assertEqual(c, g, name)
+        tints = nums(re.search(r"static const float t\[FLARE_GHOSTS\]\[3\] = \{(.*?)\};", head, re.S)[1].replace("{", "").replace("}", ""))
+        self.assertEqual(tints, nums(re.search(r"const vec3 tint\[5\] = vec3\[5\]\((.*?)\);", frag, re.S)[1].replace("vec3", "")))
+        for n, line in (("FLARE_RIM", "smoothstep({} * r - px, {} * r, q)"),):
+            v = re.search(rf"#define {n} ([\d.]+)f", head)[1]
+            self.assertIn(line.format(v, v), frag, n)
+
     def test_the_material_tint_mirrors_its_tested_logic(self):
         """material.glsl tints the specular of rough dielectrics as material.h does (research 92)."""
         head, glsl = (ROOT / "src/vkr/material.h").read_text(), (ROOT / "src/vkr/shaders/material.glsl").read_text()

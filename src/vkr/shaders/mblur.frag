@@ -28,7 +28,7 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 prevviewproj;
     vec4 motion;
     vec4 taa;
-    vec4 enh[12];      // [0]: x the shutter (share of the frame), y the longest blur (fraction of the picture's width), z the frame's number
+    vec4 enh[13];      // [0]: x the shutter (share of the frame), y the longest blur (fraction of the picture's width), z the frame's number
 } fr;
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;

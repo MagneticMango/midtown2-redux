@@ -3629,6 +3629,69 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       (`race-vol3-*.log`).
     - Not yet: the owner's eye on it live, the Nvidia machine, London; the cone's cut is
       checked against points one by one on the host only (the shader's copy by text).
+97. **A subtle lens flare** (2026-11-27; the owner's plan: "volumetric light and/or a subtle
+    lens flare"; enhanced option `[vkr] Flare`, `FlareStrength`, off as shipped).
+    - What it is: with the sun in view by day and nothing in front of it, five faint ghosts
+      of the lens (crisp discs with a slightly brighter rim, tinted) along the line from the
+      sun through the picture's centre. Nothing in the picture is blurred (the owner dropped
+      the lens effects of research 87 for blurring it). `src/vkr/flare.h` (host test
+      `test_flare.c`): the processor puts the sun on the picture (the way its light travels,
+      reversed, through the view's camera) and sets the strength from the daylight
+      (`sky_daylight`) and the weather (`sky_weather`: clear all, cloudy a third, fog and rain
+      none); `frame_ubo.enh[12]` (the array grew to 13). The final pass (`post.frag` FINAL,
+      which now reads the depth, with an `_ms` variant under MSAA) looks at 16 depth samples
+      round the sun (how much of it is sky) and draws the ghosts, antialiased one pixel wide.
+    - Stills first (rule 4; runs `fl-eve-0`, `fl-eve-100`, the Golden Gate mark at evening
+      facing the sun): ghosts alone, and ghosts with a thin rainbow ring round the sun. The
+      owner chose "Ghosts plus a visible ring"; the ring as first built (0.012 of the light)
+      did not show, at 0.08 it did (`fl2-eve-100`, `work/report/flare-ring.png`). The owner,
+      seeing it: "Forget the ring around the sun! WAY TOO MUCH". The ring, its setting
+      (`FlareRing`) and its menu line were taken out again; the ghosts stay.
+    - Test: race class `Flare` (the evening mark facing the sun, unpaused: the brightest tenth
+      of a box on the car's roof, inside a ghost, 25 grey levels lighter with the flare, 0 by
+      itself; the sky beside the sun, where the ring ran, unchanged; at night nothing; the log
+      line). A first box beside the sun at the ring's height caught a pedestrian walking past
+      (`race-flare4-*.log`); it now lies in the sky above.
+    - Cost (AMD, the evening mark facing the sun, 1280x960 capped at 60, the kit's ini, two
+      pairs of 30 s back to back in run `flcost-race`): the graphics card's load 19.9 and
+      17.2 % without, 16.9 and 16.4 % with: below what the scene's own changes move it; the
+      renderer's processor time unchanged (0.8 to 1.0 ms).
+    - Race runs: `Flare`, `ValidationEnhanced`, `ValidationEnhancedEach`, `Colours` with the
+      ghosts and the ring (`race-flare3-*.log`, 37 tests pass), then without the ring
+      (`race-flare4-*.log`, `race-flfr-*.log`).
+    - Not yet: the owner's eye on the ghosts alone live; the Nvidia machine.
+98. **F7 freezes the game without its menu** (2026-11-27; the owner: "add a hotkey so I can
+    freeze the game like when pulling up the esc menu. Just without the menu. I want a way
+    to make exact comparison pictures between effects on and off"; module `freeze`, on).
+    - The flag (reproduced by our decompile): 0x4016D0 loads `ecx` with 0x661738 at
+      0x401720 and calls 0x4A0C60, which returns the byte at +0x48 of that object, then
+      0x4A0C80 with 0, which sets it; the game's pause stops the simulation there while it
+      goes on drawing. mm2hook's `asRoot::IsPaused`/`SetPause` for the same addresses was
+      the cross-check. `GAME_ROOT_PAUSED` in `game.h`; the module checks the `mov ecx`
+      at 0x401720 before it does anything.
+    - F7 (or the file `mm2fix.freeze`, `scripts/ctl.sh <run> freeze`) sets the flag and opens
+      no menu; F7 again clears it. A pause the game's menu set is left alone.
+    - Frozen, two pictures were still not the same (run `test-freeze`, 1659 to 5442 pixels
+      apart by 2 %, grain over the grass and road markings). Experiments (rule 7):
+      - Two captures back to back of the game's own renderer differ in 108 pixels, ours
+        with every effect off (F8) 262, ours with the modern look 2865 (run `frz-exp`): the
+        compositor's AVIF capture is not the cause.
+      - Each part of the modern look off in turn (run `frz-exp2`): only ground detail off
+        brought it down to the capture's noise (147).
+      - The camera at full precision every half second while frozen (run `frz-exp3`, a
+        temporary log line): it still eases towards its resting place, 0.15 mm and 2e-5 of
+        its direction per half second, slowing down. The game's follow camera runs while
+        paused (the same under its pause menu). Sub-pixel, but the grass blades (a few
+        pixels each) turn it into shimmer.
+      - Fix: while frozen, our renderer keeps the view it had when the freeze began, as long
+        as the game's differs from it by no more than 0.2 % per element
+        (`vkr_state.inc`, `hold_view`); the game's own matrix is untouched. Our clock for
+        water, wind and rain rings (`f_frame.time`) now stands whenever the game is paused.
+        Two frozen pictures 2 s apart: 188 pixels (capture noise); the modern look switched
+        off on the frozen frame: 32,444.
+    - Test: race class `Freeze` (the mark: frozen pictures the same, frames keep coming, the
+      camera stands, the modern look switched off shows on the frozen frame, it runs again).
+    - The game's own renderer (F10) still shows the easing while frozen.
 
 ### Reported, not yet reproduced
 

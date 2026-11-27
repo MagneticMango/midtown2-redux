@@ -42,6 +42,7 @@
 #include "motion_ms_frag.h"
 #include "post_compose_frag.h"
 #include "post_compose_ms_frag.h"
+#include "post_final_ms_frag.h"
 #include "post_final_frag.h"
 #include "taa_frag.h"
 
@@ -75,10 +76,10 @@ typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptor
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4], ground[4], plants[4], test[4];
                  float prevviewproj[16], motion[4]; /* the last frame's camera of this view; motion: x = 1 it is known, y = 1 the test view, zw = this frame's jitter (clip space) */
                  float taa[4];      /* x = the history's share, y = sharpening, z = 1: the history is there */
-                 float enh[12][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
+                 float enh[13][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
                                      * (fraction of the picture's width); [1] bloom: x its share (0 = off), y 1 / the levels summed; [2] automatic
                                      * exposure: x the factor (1 = none); [3] the fog reshaped (research 95; src/vkr/fog.h); [4] volumetric light (research 96;
-                                     * src/vkr/volume.h); [5] to [11] the sky (research 88; src/vkr/sky.h, sky_values),  */
+                                     * src/vkr/volume.h); [5] to [11] the sky (research 88; src/vkr/sky.h, sky_values); [12] the lens flare (research 97; src/vkr/flare.h) */
                  float mat[3][4];   /* the physical materials (research 89; src/vkr/material.h, mat_values; MAT_SLOTS rows): 0 = off */ } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */

@@ -29,7 +29,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 motion;       // y = 1: show the motion vectors (a test view, research 84)
     vec4 taa;          // y = sharpening of the smoothed picture (FINAL)
 #if defined(FINAL) || defined(COMPOSE)
-    vec4 enh[12];      // the enhanced options (vkr_vk.c, frame_ubo): FINAL [1] bloom, [2] automatic exposure; COMPOSE [4] volumetric light
+    vec4 enh[13];      // the enhanced options (vkr_vk.c, frame_ubo): FINAL [1] bloom, [2] automatic exposure; COMPOSE [4] volumetric light
 #endif
 } fr;
 #ifdef FINAL
@@ -43,13 +43,15 @@ layout(set = 0, binding = 8) uniform sampler2D motionmap; // how far each pixel 
 #endif
 layout(set = 1, binding = 0) uniform sampler2D scene;
 layout(location = 0) out vec4 outc;
-#ifdef COMPOSE
-layout(set = 0, binding = 2) uniform sampler2DShadow shadowmap; // depth of the scene as the sun sees it
+#if defined(COMPOSE) || defined(FINAL) // (volumetric light; the lens flare: is the sun hidden)
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
 #else
 layout(set = 0, binding = 3) uniform sampler2D depthmap;
 #endif
+#endif
+#ifdef COMPOSE
+layout(set = 0, binding = 2) uniform sampler2DShadow shadowmap; // depth of the scene as the sun sees it
 layout(set = 0, binding = 7) uniform Local { // lights at places, as in modern.frag
     vec4 count;
     vec4 pos[80];      // w = how far it reaches
@@ -178,6 +180,47 @@ vec3 volumetric(vec3 c)
 }
 #endif
 
+
+#ifdef FINAL
+// The lens flare (research 97; src/vkr/flare.h, which the host test checks): ghosts of the
+// aperture along the line from the sun through the view's centre, discs with a crisp edge (a
+// pixel wide, against stair steps) and a brighter rim (flare_ghost), as much as the sun shows: the share of 16 places round it on the picture where the
+// depth is the sky's. Nothing in the picture is blurred.
+vec3 flare()
+{
+#ifdef MSAA
+    ivec2 isize = textureSize(depthmap);
+#else
+    ivec2 isize = textureSize(depthmap, 0);
+#endif
+    vec2 size = vec2(isize), uv = gl_FragCoord.xy / size, sun = fr.enh[12].yz;
+    vec2 aspect = vec2(size.x / size.y, 1.0);
+    float seen = 0.0, counted = 0.0;
+    for (int k = 0; k < 16; k++) {
+        float a = float(k) * 0.3926991, r = k < 8 ? 0.004 : 0.009;  // two rings of eight round the sun
+        vec2 p = sun + vec2(cos(a), sin(a)) * r / aspect;
+        if (any(lessThan(p, vec2(0.0))) || any(greaterThanEqual(p, vec2(1.0)))) continue;
+        counted += 1.0;
+        if (texelFetch(depthmap, ivec2(p * size), 0).r >= 0.99999) seen += 1.0;
+    }
+    if (seen <= 0.0) return vec3(0.0);
+    float shown = seen / max(counted, 1.0), px = 1.0 / size.y;
+    vec2 centre = fr.vp.xy + 0.5 * fr.vp.zw;
+    const float at[5] = float[5](0.45, 0.75, 1.25, 1.6, 2.05);                     // flare.h: flare_ghost_info
+    const float radius[5] = float[5](0.035, 0.07, 0.025, 0.1, 0.055);
+    const vec3 tint[5] = vec3[5](vec3(0.030, 0.022, 0.012), vec3(0.010, 0.022, 0.016), vec3(0.012, 0.016, 0.034),
+                                 vec3(0.016, 0.010, 0.024), vec3(0.026, 0.018, 0.008));
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 5; i++) {
+        vec2 g = sun + (centre - sun) * at[i];
+        float q = length((uv - g) * aspect), r = radius[i];
+        float inside = 1.0 - smoothstep(r - px, r, q);
+        float rim = smoothstep(0.85 * r - px, 0.85 * r, q) * inside;                // FLARE_RIM
+        sum += tint[i] * (inside + 0.33 * rim);
+    }
+    return sum * (fr.enh[12].x * shown);
+}
+#endif
 void main()
 {
     const float knee = 0.85;
@@ -202,6 +245,7 @@ void main()
         c = t / (1.0 - t);
     }
     vec2 size = vec2(textureSize(scene, 0)), uv = gl_FragCoord.xy / size;
+    if (fr.enh[12].x > 0.0) c += flare(); // the lens flare (research 97)
     if (fr.enh[1].x > 0.0) c += texture(bloommap, uv).rgb * (fr.enh[1].y * fr.enh[1].x); // bloom: the light above the knee, spread around (research 92: added, no longer mixed: the colours stay)
     c *= fr.enh[2].x; // automatic exposure (1 = none)
 #else

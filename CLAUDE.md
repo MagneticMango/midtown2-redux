@@ -258,12 +258,15 @@ Things that will trip you:
 - Ground grain (research 59; `[vkr] GroundDetail=0`, `scripts/ctl.sh <run> ground`):
   made-up fine detail on roads, pavements and grass in the modern mode;
   `VKR_TOGGLE=ground scripts/vkr-shadows.sh` for with/without.
+- Module `freeze` (research 98): F7 or `scripts/ctl.sh <run> freeze` sets the game's own pause
+  flag (`GAME_ROOT_PAUSED`) without its menu: the same frame with effects on and off; `race -k
+  Freeze`.
 - Keys of our renderer (research 60): F10 renderer on or off, F9 the settings menu
   (arrows or Page Up/Down choose, right/left or Home/End change, Enter saves; the mouse
   works too: left button more, right button less; last line saves to `mm2fix-graphics.ini` in
   the game folder, which wins over `mm2fix.ini`: a run folder that has one does not
   follow `work/mm2fix.ini` for those settings), F8 all effects off for the moment
-  (file `mm2fix.plain`). F2 to F7 no longer do anything; the files `mm2fix.<name>`
+  (file `mm2fix.plain`). F2 to F6 no longer do anything (F7: module freeze); the files `mm2fix.<name>`
   (`scripts/ctl.sh`) still switch single parts. Module `where` marks with F11.
 - Ground maps and plants (research 60): `src/modules/vkr_ground.c` makes joints and
   wheel tracks from the game's ground pictures ("ground map for" in `mm2fix.log`);
@@ -349,6 +352,12 @@ Things that will trip you:
   their cone and counted at 30 %; by day in fog the shaded fog loses the sun's share. The
   log line "vkr: volumetric light on in the last frame". `race -k Volumetric` (paused at the
   mark at night: in fog the fog glows, in clear weather nothing).
+  The lens flare (`[vkr] Flare`, `FlareStrength`; `scripts/ctl.sh <run> flare`;
+  research 97): `src/vkr/flare.h` (host test `test_flare.c`; the static level checks the
+  ghosts' table in `post.frag`), `frame_ubo.enh[12]` (the array grew to 13): the processor
+  puts the sun on the picture, the final pass (`post.frag` FINAL, which now reads the depth:
+  is the sun hidden) draws the ghosts (a ring round the sun was dropped: "way too much"). Log line "vkr: lens flare on in the last
+  frame". `race -k Flare` (the evening mark facing the sun: a ghost lighter; at night nothing).
   In its place the game's own fog is reshaped (`[vkr] Fog`, `FogStrength`, `FogLow`;
   `scripts/ctl.sh <run> fog`; research 95): `src/vkr/fog.h` (`fog_seen`, host test
   `test_fog.c`, the static level checks `modern.frag`'s copy), `frame_ubo.enh[3]`: clear
@@ -483,7 +492,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Bloom` (by day the colours stay, at night the dark round the lamps lighter), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Fog` (paused at the mark: the far city clearer with the fog reshaped, near things not; in fog weather nothing changes), `Volumetric` (paused at the mark at night: in fog the fog round the lights glows, in clear weather nothing changes), `Colours` (unpaused at the mark: each enhanced option and all of them keep the game's colours), `WallShade` (paused on the boulevard: a city wall in the shade lighter and less blue than the ground's shade), `KeptCasters` (the mark, then the Marina, paused: the street not shaded by a kept coarse version of itself), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Bloom` (by day the colours stay, at night the dark round the lamps lighter), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Fog` (paused at the mark: the far city clearer with the fog reshaped, near things not; in fog weather nothing changes), `Volumetric` (paused at the mark at night: in fog the fog round the lights glows, in clear weather nothing changes), `Flare` (the evening mark facing the sun: a ghost lighter; at night nothing), `Freeze` (module freeze at the mark: the frozen picture stands, frames keep coming, an effect shows on it, it runs again), `Colours` (unpaused at the mark: each enhanced option and all of them keep the game's colours), `WallShade` (paused on the boulevard: a city wall in the shade lighter and less blue than the ground's shade), `KeptCasters` (the mark, then the Marina, paused: the street not shaded by a kept coarse version of itself), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

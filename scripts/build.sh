@@ -26,6 +26,7 @@ glslangValidator -V --quiet -DMSAA --vn mblur_ms_frag -o "$ROOT/build/gen/mblur_
 glslangValidator -V --quiet -DCOMPOSE --vn post_compose_frag -o "$ROOT/build/gen/post_compose_frag.h" vkr/shaders/post.frag
 glslangValidator -V --quiet -DCOMPOSE -DMSAA --vn post_compose_ms_frag -o "$ROOT/build/gen/post_compose_ms_frag.h" vkr/shaders/post.frag
 glslangValidator -V --quiet -DFINAL --vn post_final_frag -o "$ROOT/build/gen/post_final_frag.h" vkr/shaders/post.frag
+glslangValidator -V --quiet -DFINAL -DMSAA --vn post_final_ms_frag -o "$ROOT/build/gen/post_final_ms_frag.h" vkr/shaders/post.frag
 # the bloom chain: halving (as it is) and the way back up (research 87)
 glslangValidator -V --quiet -DUP --vn bloom_up_frag -o "$ROOT/build/gen/bloom_up_frag.h" vkr/shaders/bloom.frag
 $CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/*.c modules/*.c vkr/*.c mapgen/*.c -lgdi32 -Wl,--enable-stdcall-fixup

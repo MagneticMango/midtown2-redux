@@ -985,7 +985,7 @@ class ValidationEnhancedEach(Validation):
     options, research 87); each option on for 4 s."""
     NAME = "test-validation-each"
     RAN = "(modern mode only)"                      # the toggles' log lines
-    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "sky", "fog", "volumetric", "materials")
+    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "sky", "fog", "volumetric", "flare", "materials")
 
     @classmethod
     def script(cls):
@@ -1001,7 +1001,7 @@ class ValidationEnhancedEach(Validation):
         return run
 
     def test_each_was_switched(self):
-        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "sky", "fog", "volumetric light", "materials"):
+        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "sky", "fog", "volumetric light", "lens flare", "materials"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
             self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
         self.assertIn("motion blur 1, bloom 1, automatic exposure 1", self.log)
@@ -1297,6 +1297,15 @@ class MotionVectors(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+def brightest_change(a, b, box):
+    """How much lighter the brightest tenth of a part of picture a is than picture b there, in
+    grey levels (0 to 255): a thin line drawn over a box (the lens flare's ring) shows in it
+    where the box's mean would hide it."""
+    grey = lambda png: subprocess.run(["magick", str(png), "-crop", box, "+repage", "-colorspace", "gray", "-depth", "8", "gray:-"], capture_output=True).stdout
+    d = sorted(x - y for x, y in zip(grey(a), grey(b)))
+    return float(d[int(0.9 * (len(d) - 1))]) if d else float("nan")
+
+
 def crop_mean(png, box):
     """The mean grey (0 to 1) of a part of a picture, box as ImageMagick's WxH+X+Y."""
     r = subprocess.run(["magick", str(png), "-crop", box, "+repage", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
@@ -1433,7 +1442,7 @@ class Colours(unittest.TestCase):
     largest channel less its smallest) in the whole picture and in the sky. Before research 92:
     all on 36.9 against the base's 50.1, the sky 48.1 against 98.0."""
 
-    OPTIONS = ("taa", "sky", "fog", "volumetric", "materials", "bloom", "exposure", "motionblur")
+    OPTIONS = ("taa", "sky", "fog", "volumetric", "flare", "materials", "bloom", "exposure", "motionblur")
     WHOLE, SKY = "1280x860+0+0", "1280x140+0+0"
     HILLSIDE = "540x70+360+160"   # the houses on the hill behind the Palace of Fine Arts
 
@@ -1478,7 +1487,7 @@ class Colours(unittest.TestCase):
         self.assertGreater(lum("base"), 0.93 * lum("original"), f"the hillside {lum('base'):.3f}, with the game's renderer {lum('original'):.3f}")
 
     def test_it_ran(self):
-        for what in ("temporal smoothing", "sky", "fog", "volumetric light", "materials", "bloom", "automatic exposure", "motion blur"):
+        for what in ("temporal smoothing", "sky", "fog", "volumetric light", "lens flare", "materials", "bloom", "automatic exposure", "motion blur"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
         self.assertNotIn("EXCEPTION #", self.log)
 
@@ -1826,6 +1835,103 @@ class Volumetric(unittest.TestCase):
         for when in self.log:
             self.assertIn("vkr: volumetric light on (modern mode only)", self.log[when])
             self.assertNotIn("EXCEPTION #", self.log[when])
+
+
+class Flare(unittest.TestCase):
+    """The lens flare ([vkr] Flare, an enhanced option, research 97): at the Golden Gate mark
+    in the evening, facing the sun (not paused: the pause panel is part of the scene), switched
+    on in the same scene: a ghost on the car's roof gets lighter, the sky beside the sun does not
+    (the ring round the sun was dropped, the owner: "way too much"); at night the same view does
+    not change (no sun)."""
+
+    GHOST = "40x40+620+600"   # the car's roof, inside the ghost 1.6 of the way from the sun through the centre
+    BESIDE = 0.32 * 960       # pixels left of the sun: where the dropped ring ran
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+        def script(run):
+            ctl(run, "warp", *GGB_EVENING_SUN); time.sleep(10)
+            ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
+            ctl(run, "flare"); time.sleep(3); ctl(run, "shot", "on1")
+            wait_stats(run, 2)
+        cls.dir, cls.log = {}, {}
+        for when, env in (("evening", {"MM2_TIME": "1"}), ("night", {"MM2_TIME": "2"})):
+            name = f"test-flare-{when}"
+            drive(name, fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1, enter_env=env, script=script)
+            cls.dir[when], cls.log[when] = run_dir(name), fixlog(name)
+
+    def test_a_ghost_shows_and_no_ring(self):
+        d = self.dir["evening"]
+        u, v = (float(x) for x in re.findall(r"vkr: lens flare on in the last frame: strength [\d.]+, the sun on the picture at ([\d.]+) ([\d.]+)", self.log["evening"])[-1])
+        beside = f"40x60+{int(u * 1280 - self.BESIDE) - 20}+{max(int(v * 960) - 110, 0)}"   # (the sky only: people walk past at the sun's height)
+        lit, still = brightest_change(d / "on1.png", d / "off1.png", self.GHOST), brightest_change(d / "off2.png", d / "off1.png", self.GHOST)
+        print(f"\nlens flare: the ghost's brightest tenth {lit:.1f} grey levels lighter with it, {still:.1f} a second later without")
+        self.assertGreater(lit, max(3.0, 2 * still), f"the ghost: {lit:.1f} levels with the flare; the scene by itself {still:.1f}")
+        lit, still = brightest_change(d / "on1.png", d / "off1.png", beside), brightest_change(d / "off2.png", d / "off1.png", beside)
+        self.assertLess(lit, max(3.0, 2 * still), f"beside the sun: {lit:.1f} levels lighter with the flare (a ring?); the scene by itself {still:.1f}")
+
+    def test_at_night_nothing(self):
+        d = self.dir["night"]
+        noise = pixels_apart(d / "off1.png", d / "off2.png")
+        apart = pixels_apart(d / "off1.png", d / "on1.png")
+        self.assertLess(apart, 2 * noise + 0.002 * 1280 * 960, f"at night: {apart} pixels changed with the flare on; the scene by itself {noise}")
+
+    def test_it_ran(self):
+        self.assertRegex(self.log["evening"], r"vkr: lens flare on in the last frame: strength [\d.]+, the sun on the picture at 0\.[45]\d 0\.[23]\d")
+        self.assertIn("vkr: lens flare off (no sun in view, night, fog or rain) in the last frame", self.log["night"])
+        for when in self.log:
+            self.assertIn("vkr: lens flare on (modern mode only)", self.log[when])
+            self.assertNotIn("EXCEPTION #", self.log[when])
+
+
+class Freeze(unittest.TestCase):
+    """Module freeze (research 98; the owner, 2026-11-27: "a hotkey so I can freeze the game like
+    when pulling up the esc menu. Just without the menu"): at the Golden Gate mark, not paused,
+    F7's switch file freezes the game: two pictures 2 s apart are the same, the camera stands
+    while frames keep coming, the modern look switched off shows on the frozen frame; the switch
+    again lets the game run (the picture moves)."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+        status = lambda run: (run_dir(run) / "game/mm2fix.status").read_text().split()
+        cls.st = {}
+        def script(run):
+            ctl(run, "warp", *GGB_WARP); time.sleep(8)
+            ctl(run, "freeze"); time.sleep(2)
+            cls.st["a"] = status(run); ctl(run, "shot", "frozen1"); time.sleep(2)
+            cls.st["b"] = status(run); ctl(run, "shot", "frozen2"); ctl(run, "shot", "frozen3")
+            ctl(run, "modern"); time.sleep(2); ctl(run, "shot", "frozen-original"); ctl(run, "modern"); time.sleep(1)
+            ctl(run, "freeze"); time.sleep(3); ctl(run, "shot", "running")
+        drive("test-freeze", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script)
+        cls.dir, cls.log = run_dir("test-freeze"), fixlog("test-freeze")
+
+    def test_frozen_pictures_the_same(self):
+        apart = pixels_apart(self.dir / "frozen1.png", self.dir / "frozen2.png")
+        # (research 98: 188 with the view held; the capture alone 100 to 260; with the game's camera
+        # easing on, 1659 to 5442, the grass blades shimmering)
+        self.assertLess(apart, 800, f"two frozen pictures 2 s apart: {apart} pixels differ")
+
+    def test_frames_keep_coming_the_camera_stands(self):
+        a, b = self.st["a"], self.st["b"]
+        self.assertGreater(int(b[1]), int(a[1]) + 30, f"frames {a[1]} then {b[1]}: the game must go on drawing")
+        self.assertEqual(a[2:5], b[2:5], "the camera moved while frozen")
+
+    def test_an_effect_shows_on_the_frozen_frame(self):
+        still = pixels_apart(self.dir / "frozen1.png", self.dir / "frozen2.png")
+        shown = pixels_apart(self.dir / "frozen1.png", self.dir / "frozen-original.png")
+        self.assertGreater(shown, 10 * still + 2000, f"switching the modern look off changed {shown} pixels of the frozen picture; frozen by itself {still}")
+
+    def test_it_runs_again(self):
+        still = pixels_apart(self.dir / "frozen1.png", self.dir / "frozen2.png")
+        moved = pixels_apart(self.dir / "frozen1.png", self.dir / "running.png")
+        self.assertGreater(moved, 3 * still, f"after the freeze {moved} pixels moved; frozen by itself {still}")   # (research 98: 6381 against 188)
+        self.assertIn("freeze: the game frozen (its pause flag set, no menu)", self.log)
+        self.assertIn("freeze: the game runs again", self.log)
+        self.assertNotIn("EXCEPTION #", self.log)
 
 
 class Materials(unittest.TestCase):

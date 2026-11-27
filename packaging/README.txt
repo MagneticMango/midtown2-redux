@@ -50,7 +50,9 @@ Modern look (experimental)
   time (sun shadows cost most; then ambient occlusion, reflections, night lights,
   window glass, ground detail, plants) or MODERN LOOK as a whole. Arrow keys or the mouse choose and change, Enter
   switches a switch over; the last line saves the settings as your default
-  (mm2fix-graphics.ini). F8 switches all effects off for the moment. While the menu
+  (mm2fix-graphics.ini). F8 switches all effects off for the moment. F7 freezes the
+  game where it is without opening a menu (F7 again lets it run): the same moment with an
+  effect on and off, for exact comparisons ([freeze]). While the menu
   is open the arrow keys and Enter belong to it and do not drive the car (it coasts).
   With the night lights, a police car's flashing lamps light the road and walls
   around it ([vkr] SirenLights, percent), also from behind you without the mirror,
@@ -73,7 +75,9 @@ Modern look (experimental)
   the distance fog reshaped (the view clear for longer, the fog closing in only towards
   its end; [vkr] Fog, FogStrength, FogLow); volumetric light (in the game's fog and rain
   only: street lamps, traffic lights and car lights light up the fog round them; [vkr]
-  Volumetric, VolumetricStrength); physical materials (roads, pavements, walls, plants, metal poles and
+  Volumetric, VolumetricStrength); a lens flare (with the sun in view by day, crisp
+  ghosts of the lens along the line from the sun through the centre, nothing blurred;
+  [vkr] Flare, FlareStrength); physical materials (roads, pavements, walls, plants, metal poles and
   painted signs get a sheen of their own: the sun and the lamps make highlights, the
   surroundings show faintly in them; what a surface throws back it no longer scatters;
   rough surfaces keep their colour; [vkr] Materials, MaterialShine). All of these keep

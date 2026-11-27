@@ -11,6 +11,7 @@
 #include "sky.h" /* the sky (research 88) */
 #include "fog.h" /* the distance fog reshaped (research 95) */
 #include "volume.h"
+#include "flare.h" /* the lens flare (research 97) */
 #include "material.h" /* the physical materials (research 89) */
 _Static_assert(MAT_SLOTS == 3, "frame_ubo.mat holds MAT_SLOTS rows");
 #define VEL_FORMAT VK_FORMAT_R16G16_SFLOAT /* the ambient occlusion's format: its pass serves for this target too */
@@ -31,6 +32,8 @@ static float g_sky_info[4]; /* the road view's sky and fog in the last frame: th
 void vkr_sky_info(float *sky, float *sun, float *fog, float *low) { *sky = g_sky_info[0]; *sun = g_sky_info[1]; *fog = g_sky_info[2]; *low = g_sky_info[3]; }
 static float g_vol_info[3]; /* the road view's volumetric light in the last frame (volume.h): the sun's factor, the lights', the fog's end */
 void vkr_volume_info(float *sun, float *lights, float *fog_end) { *sun = g_vol_info[0]; *lights = g_vol_info[1]; *fog_end = g_vol_info[2]; }
+static float g_flare_info[4]; /* the road view's lens flare in the last frame (flare.h): strength, the sun's place */
+void vkr_flare_info(float *strength, float *u, float *v) { *strength = g_flare_info[0]; *u = g_flare_info[1]; *v = g_flare_info[2]; }
 static float g_mat_info[5]; /* the road view's materials in the last frame (material.h): strength, the sun's share, its light */
 void vkr_material_info(float m[5]) { memcpy(m, g_mat_info, sizeof(g_mat_info)); }
 typedef struct { float world[16], prev[16]; } motion_push;
@@ -49,7 +52,7 @@ static int enh_shaders(void)
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mobj_vs));
     m.codeSize = ms ? sizeof(post_compose_ms_frag) : sizeof(post_compose_frag); m.pCode = ms ? post_compose_ms_frag : post_compose_frag; /* (volumetric light reads the depth) */
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_compose_fs));
-    m.codeSize = sizeof(post_final_frag); m.pCode = post_final_frag;
+    m.codeSize = ms ? sizeof(post_final_ms_frag) : sizeof(post_final_frag); m.pCode = ms ? post_final_ms_frag : post_final_frag; /* (the lens flare reads the depth) */
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_final_fs));
     m.codeSize = sizeof(taa_frag); m.pCode = taa_frag;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_taa_fs));
@@ -148,6 +151,9 @@ static void enh_ubo(frame_ubo *u, const vkr_frame *f, const vkr_pass *p, int roa
     /* volumetric light (research 96): the road view only, in fog and rain */
     vol_values(modern && road_view ? f->volumetric : 0.0f, f->weather, p->fog_end, u->sun[3], u->cam[3], f->sun_travel, f->sun_color, u->enh[4]);
     if (road_view) { g_vol_info[0] = u->enh[4][0]; g_vol_info[1] = u->enh[4][1]; g_vol_info[2] = p->fog_end; }
+    /* the lens flare (research 97): the road view only; where the sun is on its picture */
+    flare_values(modern && road_view ? f->flare : 0.0f, f->sun_travel, f->sun_color, f->weather, u->viewproj, u->vp, u->enh[12]);
+    if (road_view) memcpy(g_flare_info, u->enh[12], sizeof(g_flare_info));
     if (road_view) { g_sky_info[0] = u->enh[5][3]; g_sky_info[1] = u->enh[10][2]; g_sky_info[2] = u->enh[3][0]; g_sky_info[3] = u->enh[3][1]; }
     /* the physical materials (research 89): the road view only (not the map; the probe's views turn them off) */
     mat_values(modern && road_view ? f->materials : 0.0f, f->sun_travel, f->sun_color, f->weather, u->mat);

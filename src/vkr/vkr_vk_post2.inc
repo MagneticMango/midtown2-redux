@@ -45,7 +45,7 @@ static float cam_meter_read(int slot, float strength); /* (automatic exposure, b
 /* What the camera effects need of the chain this frame. */
 static int cam_wanted(const vkr_frame *f)
 {
-    return f->bloom > 0.0f || f->auto_exposure > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn);
+    return f->bloom > 0.0f || f->auto_exposure > 0.0f || f->flare > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn); /* (the lens flare is drawn by the final pass) */
 }
 
 /* One picture of the bloom chain and its pass. */

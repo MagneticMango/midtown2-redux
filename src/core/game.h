@@ -461,4 +461,13 @@
 #define GAME_FRAME_SECONDS 0x5CE820
 #define GAME_LIGHTBAR_MAX 8
 
+/* The game's root object (research 98): a static at 0x661738 (0x4016D0 loads it with "mov ecx,
+ * 0x661738" at 0x401720 and calls 0x4A0C60, then 0x4A0C80 with 0 before reloading). Our
+ * decompile: 0x4A0C60 returns the byte at +0x48, 0x4A0C80 sets it: the pause flag that stops
+ * the simulation while the game goes on drawing (the pause menu sets it). mm2hook calls the
+ * class asRoot and the functions IsPaused, SetPause (cross-check only). */
+#define GAME_ROOT 0x661738
+#define GAME_ROOT_USE 0x401720
+#define GAME_ROOT_PAUSED (GAME_ROOT + 0x48)
+
 #endif

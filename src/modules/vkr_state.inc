@@ -1,6 +1,19 @@
 /* Part of module vkr (included by vkr.c, which holds what all parts share): the Direct3D state the game sets, remembered. */
 
 /* ---- state ---- */
+static D3DMATRIX g_held_view[4]; static int g_nheld;
+static void hold_view(D3DMATRIX *v)
+{
+    const float *a = &v->_11;
+    int i, k;
+    if (!freeze_active()) { g_nheld = 0; return; }
+    for (i = 0; i < g_nheld; i++) {
+        const float *b = &g_held_view[i]._11;
+        for (k = 0; k < 16 && fabsf(a[k] - b[k]) <= 2e-3f * (1.0f + fabsf(b[k])); k++) {}
+        if (k == 16) { *v = g_held_view[i]; return; }
+    }
+    if (g_nheld < 4) g_held_view[g_nheld++] = *v;
+}
 static void read_state(IDirect3DDevice7 *d)
 {
     DWORD i;
@@ -10,7 +23,7 @@ static void read_state(IDirect3DDevice7 *d)
     s_tex0 = NULL;
     if (SUCCEEDED(IDirect3DDevice7_GetTexture(d, 0, &s_tex0)) && s_tex0) IDirectDrawSurface7_Release(s_tex0);
     IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_WORLD, &s_world);
-    IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_VIEW, &s_view);
+    IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_VIEW, &s_view); hold_view(&s_view);
     IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_PROJECTION, &s_proj);
     IDirect3DDevice7_GetTransform(d, D3DTRANSFORMSTATE_TEXTURE0, &s_texmat);
     IDirect3DDevice7_GetMaterial(d, &s_mat);
@@ -32,13 +45,23 @@ static HRESULT WINAPI my_SetTexture(IDirect3DDevice7 *d, DWORD stage, IDirectDra
 static D3DMATRIX *matrix_slot(D3DTRANSFORMSTATETYPE which)
 { return which == D3DTRANSFORMSTATE_WORLD ? &s_world : which == D3DTRANSFORMSTATE_VIEW ? &s_view : which == D3DTRANSFORMSTATE_PROJECTION ? &s_proj :
          which == D3DTRANSFORMSTATE_TEXTURE0 ? &s_texmat : NULL; }
+/* While module freeze holds the game (research 98) its follow camera still eases towards its
+ * resting place, by fractions of a millimetre: sub-pixel, but the grass blades and edges then
+ * shimmer from one picture to the next. Our copy of each view keeps the one it had when the
+ * freeze began, as long as the game's differs from it only that little (a camera switched
+ * on purpose differs by far more); the game's own matrix is left as it is. */
 static HRESULT WINAPI my_SetTransform(IDirect3DDevice7 *d, D3DTRANSFORMSTATETYPE which, D3DMATRIX *m)
-{ D3DMATRIX *slot = matrix_slot(which); if (slot && m) *slot = *m; return real_SetTransform(d, which, m); }
+{
+    HRESULT hr = real_SetTransform(d, which, m);
+    D3DMATRIX *slot = matrix_slot(which);
+    if (slot && m) { *slot = *m; if (which == D3DTRANSFORMSTATE_VIEW) hold_view(slot); }
+    return hr;
+}
 static HRESULT WINAPI my_MultiplyTransform(IDirect3DDevice7 *d, D3DTRANSFORMSTATETYPE which, D3DMATRIX *m)
 {
     HRESULT hr = real_MultiplyTransform(d, which, m);
     D3DMATRIX *slot = matrix_slot(which);
-    if (slot) IDirect3DDevice7_GetTransform(d, which, slot);
+    if (slot) { IDirect3DDevice7_GetTransform(d, which, slot); if (which == D3DTRANSFORMSTATE_VIEW) hold_view(slot); }
     return hr;
 }
 static HRESULT WINAPI my_SetMaterial(IDirect3DDevice7 *d, D3DMATERIAL7 *m)

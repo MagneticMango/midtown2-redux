@@ -85,6 +85,7 @@ static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: tempor
 static int g_mblur, g_bloom, g_autoexp; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f; /* (the lens was dropped: research 87) */
 static int g_sky, g_fog; static float g_sky_strength = 1.0f, g_fog_strength = 1.0f, g_fog_low = 0.0f; /* enhanced options: the sky (research 88) and the fog reshaped (research 95; the haze before it was dropped) */
 static int g_vol; static float g_vol_strength = 1.0f; /* enhanced option: volumetric light in fog and rain (research 96) */
+static int g_flare; static float g_flare_strength = 1.0f; /* enhanced option: the lens flare (research 97) */
 static int g_materials; static float g_material_shine = 1.0f; /* enhanced option: physical materials (research 89) */
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
@@ -213,13 +214,17 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.modern = g_modern && !g_plain; f_frame.exposure = g_exposure; f_frame.glow_gain = g_glow_gain;
     f_frame.ao_strength = g_ao ? g_ao_strength : 0.0f; f_frame.ao_radius = g_ao_radius; f_frame.ao_distance = g_ao_distance; f_frame.ao_show = g_ao_show;
     f_frame.reflections = g_refl ? g_refl_strength : 0.0f; f_frame.refl_show = g_refl_show; f_frame.hide_shine = !g_game_shine; f_frame.keep_casters = g_keep_casters; f_frame.city = scene_level_stamp();
-    {   /* Seconds since our first frame, starting anew every four hours of play: a float then
+    {   /* Seconds of play since our first frame, starting anew every four hours: a float then
          * still tells milliseconds apart. (It used to be the clock's time within the hour:
-         * rain rings and wind jumped at every full hour, whenever one had started playing.) */
-        static LONGLONG first;
+         * rain rings and wind jumped at every full hour, whenever one had started playing.)
+         * It stands while the game is paused (its menu, or module freeze: research 98), so
+         * that water, wind and rain rings stand with the game and a frozen picture with an
+         * effect on and off is the same moment. */
+        static LONGLONG last, played;
         LONGLONG now = now_us();
-        if (!first) first = now;
-        f_frame.time = (float)(((now - first) / 1000) % 14400000) / 1000.0f;
+        if (last && !*(volatile BYTE *)GAME_ROOT_PAUSED) played += now - last;
+        last = now;
+        f_frame.time = (float)((played / 1000) % 14400000) / 1000.0f;
     }
     f_frame.wetness = scene_weather() == 3 ? 1.0f : 0.0f; /* the game's weather: raining */
     f_frame.rain_rings = g_rain_rings;
@@ -267,6 +272,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     }
     f_frame.fog = g_fog ? g_fog_strength : 0.0f; f_frame.fog_low = g_fog_low; /* (research 95; without module scene the weather is not known: as clear) */
     f_frame.volumetric = g_vol ? g_vol_strength : 0.0f; /* (research 96) */
+    f_frame.flare = g_flare ? g_flare_strength : 0.0f; /* (research 97) */
     plant_extents();
     f_frame.taa = g_taa ? 1.0f : 0.0f; f_frame.taa_sharpen = g_taa_sharpen;
     f_frame.motion_blur = g_mblur ? g_mblur_strength : 0.0f; f_frame.bloom = g_bloom ? g_bloom_strength : 0.0f; f_frame.auto_exposure = g_autoexp ? g_autoexp_strength : 0.0f;
@@ -534,6 +540,12 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 vkr_volume_info(&s, &l, &e);
                 log_printf("vkr: volumetric light %s in the last frame: the sun's factor %.3f, the lights' %.6f per metre, the fog's end %.0f m, the weather %d (research 96)",
                            s > 0.0f || l > 0.0f ? "on" : "off (only in fog and rain)", (double)s, (double)l, (double)e, f_frame.weather);
+            }
+            if (g_modern && g_flare) {
+                float k, u, v;
+                vkr_flare_info(&k, &u, &v);
+                log_printf("vkr: lens flare %s in the last frame: strength %.2f, the sun on the picture at %.2f %.2f (research 97)",
+                           k > 0.0f ? "on" : "off (no sun in view, night, fog or rain)", (double)k, (double)u, (double)v);
             }
             if (g_modern && g_materials) {
                 float m[5]; vkr_material_info(m);
