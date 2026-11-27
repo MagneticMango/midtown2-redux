@@ -2590,6 +2590,53 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       DLS instruments, or a Wine with style tracks implemented. Not started: it is the
       owner's decision.
 
+82. **The Golden Gate mark and the comparison stills for the realism plan** (2026-11-27;
+    the owner asked what modern rendering could do for realism and chose the first tier
+    of the options: groundwork, materials, temporal smoothing, sky and haze, camera
+    effects. Today's modern look is the base; everything new goes into an "Enhanced
+    options" column of the F9 menu, off by default.)
+    - The place (reproduced; run `ggb-drive`, log and frame in `work/report/ggb/`): the
+      owner drove to the south end of the Golden Gate bridge and marked the view of the
+      city they find slowest. There the game draws 10,951 draws per frame (6,808 ground
+      and buildings, 2,157 standing objects, 845 vehicle pieces), against about 2,700 in
+      ordinary free roam. At 1280x960 capped at 60 fps, kit settings: work 10.3 ms per
+      frame, the game's scene 3.4 ms, capture 1.7 ms, our renderer 6.0 ms (main pass 3.3
+      for 10,742 draws, shadow map 1.6 for 1,560 draws, probe 0.66 for 3,136 draws).
+    - Getting back there (reproduced; run `ggb-warp`): `scripts/spot.sh <run> ggb` warps
+      the car to `-1748.1 25.3 -756.5`, turned 222 degrees, and checks the camera
+      against the mark: 0.1 m and 0 degrees off. The picture beside the owner's
+      (`ggb2-vs-mark.png`) shows the same view; traffic, pedestrians and the drifting
+      cloud shadows differ. The city drawn is the same: 6,806 ground and building draws
+      and 2,147 standing objects against 6,808 and 2,157. The first try turned the car
+      the wrong way (42 instead of 222) and a second stood 1.9 m off; the check is now
+      1 m.
+    - The stills (made from the marked frame's draw stream, `tools/render_stills.py` in
+      Blender 5.1 Cycles, 128 samples, denoised, AgX tone curve, haze laid on from a
+      distance picture; `work/stills/final/`, side by side in `work/report/ggb/three.png`
+      and `crops.png`):
+      today (our renderer, the kit's modern look), *light* (path-traced sun and sky,
+      light that bounces, haze; the game's own textures) and *content* (the same light;
+      the frame's 392 textures upscaled 4x by Real-ESRGAN on this machine, CC0 materials
+      from ambientCG for grass, asphalt (the game's markings kept), pavement and metal,
+      window glass and relief from the glass masks).
+    - What they show (judged by eye, the owner's verdict owed): at this distance the light
+      does more than the content. Sky light, bounced light, soft sun shadows and haze
+      make the hillside of houses read as a city under a sky; the game's look is more
+      saturated and flatter. The upgraded content sharpens facades and gives the road
+      and pavement grain near the camera, but the CC0 grass laid over whole slopes is
+      too even and too dark, worse than the game's own grass from afar.
+    - Found on the way: a frame dump's textures can be named by comparing them with the
+      archive's pictures (`tools/frametexnames.py`: 378 of 392, mean error under 0.04;
+      the unnamed ones include the two large ground pictures). Banners are two faces
+      back to back in one plane: a path tracer that makes the hidden face transparent
+      skips the visible one at the same distance (hypothesis from the picture: half of
+      each banner was missing); the stills keep only the face toward the camera for
+      such flat two-sided pieces. A volume in Blender's world dims the sun over an
+      endless path (the first still was black); haze is laid on afterwards instead.
+    - Licensing: the upscaled textures and every still are derived from the game and
+      stay in `work/`. The CC0 materials are downloaded into `work/cc0/` for these
+      stills only; whether anything like them ships is the owner's separate decision.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

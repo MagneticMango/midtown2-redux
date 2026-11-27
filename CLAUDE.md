@@ -265,6 +265,18 @@ Things that will trip you:
   - 22 2 146 is on the boulevard among traffic.
   - **Chinatown** (the owner's spot, 2026-11-22): lantern lamps on both pavements, banners
     over the street. Camera there -770 42.4 -67 looking along -x; the car about 6 m ahead.
+  - **Golden Gate** (the owner's mark, 2026-11-27; research 82): south end of the
+    bridge, on the grass, looking over the Palace of Fine Arts at the city; the costliest
+    view known (about 10,900 draws). Camera -1750.8 27.3 -759.6, heading 42; car warp
+    `-1748.1 25.3 -756.5 222`. `scripts/spot.sh <run> ggb [ini]` starts a game, puts the
+    car there, fails unless the camera is within 1 m and 4 degrees of the mark, and sets
+    the picture beside the marked one (`<run>/ggb-vs-mark.png`). The benchmark place for
+    the processor and graphics card from now on.
+- Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
+  Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
+  `tools/frametexnames.py` names a dump's textures, `tools/stills_post.py` lays haze
+  over a still; `work/stills/render-all.sh` makes the set. Upscaled textures and CC0
+  materials stay in `work/`.
 - Vulkan validation: `scripts/test.sh race -k Validation` (the layer comes from the
   flake; `MM2_VALIDATE=<file>` for `run-wine.sh` runs the game, not gamescope, under it).
   One invalid call is made on purpose (`[vkr] TestInvalid=1`) to show the layer listens.
