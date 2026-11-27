@@ -1444,6 +1444,7 @@ class Colours(unittest.TestCase):
 
     OPTIONS = ("taa", "sky", "haze", "materials", "bloom", "exposure", "lens", "motionblur")
     WHOLE, SKY = "1280x860+0+0", "1280x140+0+0"
+    HILLSIDE = "540x70+360+160"   # the houses on the hill behind the Palace of Fine Arts
 
     @classmethod
     def setUpClass(cls):
@@ -1453,6 +1454,7 @@ class Colours(unittest.TestCase):
         def script(run):
             ctl(run, "warp", *GGB_WARP); time.sleep(8)
             ctl(run, "shot", "base"); time.sleep(1); ctl(run, "shot", "base2")
+            ctl(run, "vkr"); time.sleep(3); ctl(run, "shot", "original"); ctl(run, "vkr"); time.sleep(3)   # (the game's own renderer)
             for o in cls.OPTIONS:
                 ctl(run, o); time.sleep(4); ctl(run, "shot", o); ctl(run, o); time.sleep(2)
             for o in cls.OPTIONS:
@@ -1478,6 +1480,14 @@ class Colours(unittest.TestCase):
             with self.subTest(option=o):
                 self.assertGreater(self.c(o, self.WHOLE), (0.97 - noise) * base, f"{o}: {self.c(o, self.WHOLE):.1f}, the base {base:.1f}")
         self.assertGreater(self.c("haze", self.WHOLE), 0.95 * base, "the haze takes too much colour")
+
+    def test_the_distant_city_as_bright_as_the_original(self):
+        """Research 93: beyond the sun shadows' reach the side turned away from the sun is no
+        longer darkened (it was, while the cast shadows there had already ended): the houses on
+        the hillside, all turned away at the mark, were 83 % as bright as with the game's own
+        renderer."""
+        lum = lambda name: float(subprocess.run(["magick", str(self.dir / f"{name}.png"), "-crop", self.HILLSIDE, "+repage", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout or "nan")
+        self.assertGreater(lum("base"), 0.93 * lum("original"), f"the hillside {lum('base'):.3f}, with the game's renderer {lum('original'):.3f}")
 
     def test_it_ran(self):
         for what in ("temporal smoothing", "sky", "haze", "materials", "bloom", "automatic exposure", "lens", "motion blur"):

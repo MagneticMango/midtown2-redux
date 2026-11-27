@@ -52,6 +52,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Changed
 
+- **The distant city is as bright as with the original renderer**: beyond the reach of
+  the sun shadows (120 m), the sides of buildings turned away from the sun are no longer
+  darkened either; seen from the Golden Gate the houses on the hills were a sixth darker
+  and bluish. Up close the shade is as before. [93]
 - **The enhanced options keep the game's colours**: with all of them on, the picture by
   day had lost over a quarter of its colour and the sky was grey-lavender. Now the sky
   keeps the game's blue, the haze is half as thick and its own light bluer, the

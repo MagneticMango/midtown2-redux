@@ -188,7 +188,9 @@ Things that will trip you:
   `scripts/ctl.sh <run> shadows` turns them off; they need `[scene] Enabled=1` and are
   absent in rain). `scripts/vkr-shadows.sh <name> [seconds ...]` shows them beside the
   game's flat ones at several stops. `vkr-compare.sh` turns them off for its
-  like-for-like modern picture (`VKR_SHADOWS=1` keeps them).
+  like-for-like modern picture (`VKR_SHADOWS=1` keeps them). Beyond the shadow map's reach
+  the darker side turned away from the sun fades out too (reach to three times it,
+  research 93): far off the game's own light, as with the original renderer.
 - Shadows of what is out of sight (research 49): `[vkr] KeepCasters=0` stops the
   renderer keeping the city's pieces for the shadow map, `[scene] Survey=0` stops module
   scene having nearby out-of-sight blocks drawn once. The line "shadow casters kept" in

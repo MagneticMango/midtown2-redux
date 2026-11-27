@@ -3421,6 +3421,33 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       is what lowers the band's mean.
     - Owed: the owner's eye, by day and at night; the Nvidia machine for the shader changes.
 
+93. **The distant city as bright as the game's own renderer** (2026-11-27; reported by the
+    owner after research 92: looking from the Golden Gate mark at the city "the buildings in
+    the distance are still so dull and dark", then "maybe it is the shadow side?").
+    - Measured (reproduced, run `city-parts`, `work/colours.py` with each part of the modern
+      look switched off alone; the houses on the hill behind the Palace of Fine Arts, box
+      540x70+360+160): brightness (display values, 0 to 255) 95.1 in the modern base, 114.6
+      with the game's renderer; with sun shadows off 114.1, every other part (ambient
+      occlusion, reflections, surface detail, relief, ground) within 1 of the base. So the
+      shadows; and the shadow map reaches 120 m there ("reach 120" in the log), the hillside
+      lies several hundred metres off.
+    - Cause (from the code): the shade multiplies the game's colour by 0.50 0.55 0.68 where the
+      sun does not reach and on every surface turned away from the sun. The cast shadows fade
+      out at the map's reach (`beyond`), the turned-away term did not: in the distance only
+      half of the model was left, darkening without casting. At the mark one looks towards
+      the noon sun, so the fronts seen are the turned-away sides (the owner's guess was right
+      as far as the sides go).
+    - Fix: the turned-away term fades out with distance too, from the map's reach to three
+      times it (here 120 to 360 m): far off the game's own light comes back, as beyond the
+      cast shadows; within the reach nothing changes. Brightness of the hillside 113.1 (run
+      `shadeA`), colour as before.
+    - Also tried (run `shadeB`, not kept): a lighter, less blue shade on walls (the light the
+      sunlit ground throws at them), 0.66 0.67 0.74; it changes near walls in the street and
+      nothing at the hillside. Offered to the owner as a separate choice.
+    - Test: `race -k Colours` takes a picture with the game's renderer as well; the
+      hillside in the base at least 93 % as bright (before 83 %; run `test-colours` 99 %).
+      `SunShadows`, `Validation` pass.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

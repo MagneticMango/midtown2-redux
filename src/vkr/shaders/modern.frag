@@ -395,7 +395,12 @@ void main()
         // A cut-out surface (a leaf, a fence) is a thin card: lit from behind it is bright as well.
         float facing = dot(flat_normal, -fr.sun.xyz);
         if ((flags & 6) == 6 && (flags & 36) != 0) facing = abs(facing);
-        float lit = mix(1.0, smoothstep(0.0, 0.15, facing), fr.sun.w) * sun;
+        float turned = smoothstep(0.0, 0.15, facing);
+        // Beyond the sun shadows' reach the cast shadows end and the game's own light comes
+        // back; the side turned away from the sun follows them, over a longer way (research 93:
+        // the distant city at the Golden Gate mark, all turned away, was half as bright and blue)
+        turned = mix(turned, 1.0, smoothstep(1.0, 3.0, distance(vworld, fr.cam.xyz) / max(fr.cam.w, 1.0)));
+        float lit = mix(1.0, turned, fr.sun.w) * sun;
         c.rgb *= mix(vec3(0.50, 0.55, 0.68), vec3(1.0), lit);
     }
     // The game's own flat shadows stay where the sun's do not reach: beyond the map's
