@@ -153,7 +153,7 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
         proc = start_game(name, secs + 90, display="gamescope", profile=profile, game_env=game_env)
         try:
             time.sleep(5)
-            for stale in ("hitch", "modern", "kinds", "vkr", "shadows", "ao", "reflections", "warp", "taa", "lens", "motionblur", "bloom", "exposure", "dof", "sky", "haze"):   # switch files a broken-off run may have left
+            for stale in ("hitch", "modern", "kinds", "vkr", "shadows", "ao", "reflections", "warp", "taa", "lens", "motionblur", "bloom", "exposure", "dof", "sky", "haze", "materials"):   # switch files a broken-off run may have left
                 (run_dir(name) / f"game/mm2fix.{stale}").unlink(missing_ok=True)
             entered = subprocess.run([str(ROOT / "scripts/enter-race.sh"), name], env=dict(os.environ, MM2_SCALE="2", **(enter_env or {})),
                                      capture_output=True, text=True)
@@ -170,6 +170,9 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
                                  capture_output=True, text=True).stdout
             return out.strip().splitlines()[-1] if out.strip() else ""
         finally:
+            # Done: end the game now instead of waiting for its run timer (secs + 90 s; until
+            # 2026-11-27 every race class sat out that timer, about 80 s of nothing per class).
+            subprocess.run(["pkill", "-x", "midtown2.exe"], capture_output=True)
             proc.wait(timeout=secs + 300)
             wait_game_gone()
 
