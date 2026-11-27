@@ -2798,7 +2798,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       checks that every enhanced switch ships off. The frame data per view grew to 1,024
       bytes (room for the options to come).
 
-87. **The camera effects: lens** (2026-11-27; enhanced options, each off as shipped, with a
+87. **The camera effects: lens, bloom** (2026-11-27; enhanced options, each off as shipped, with a
     strength; AMD, the Golden Gate mark at 1280x960 capped at 60 fps; the owner waived the
     stills before building for this package and reviews the result).
     - The chain (`vkr_vk_post.inc`, the camera effects in `vkr_vk_post2.inc`): it now runs
@@ -2828,6 +2828,24 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Cost (bench `lens-1280` against `now-1280`): graphics card 27 % load against 24 %
       (the composing pass of the chain and the longer final pass); the processor's work per
       frame 8.0 to 8.2 ms against 7.9 to 8.3 ms, "passes after" 0.02 ms.
+    - Bloom (`[vkr] Bloom`, `BloomStrength` percent, 100 as shipped; `bloom.frag`): no
+      threshold, from the picture in linear light after smoothing. Six halvings (to 20x15
+      at 1280x960), each from 13 taps in five boxes (Jimenez 2014; the first halving
+      weights each box by 1 / (1 + its luminance), so that one very bright pixel does not
+      flicker through the chain, and counts what is not a number as black); then back up,
+      each level the halved one plus the smaller one spread by a 3x3 tent. The final pass
+      mixes the result (the sum of the six, divided by six) into the picture at 5 %
+      before exposure: light is spread, not added. The chain's sets are written once when
+      the pictures are made; every picture's set names the bloom's result as binding 1.
+    - Seen (reproduced, run `test-bloom`, paused at the mark by day): a faint veil; the
+      dark things against the sky (lamp posts and their arms, in the strip above the pause
+      panel) 4.3 % lighter in display values (the paused scene by itself 0.08 %), the sky
+      1.3 % darker, the whole picture 0.6 % lighter. By day at the mark there is little
+      very bright light; bloom shows most at night and on bright reflections (not yet
+      looked at; the owner's eye is owed).
+    - Cost (bench `bloom-1280`): graphics card 26 % (24 % without enhanced options; the
+      reading moves by a point or two between runs), the processor's work 8.0 ms per
+      frame, "passes after" 0.04 to 0.05 ms (eleven small passes recorded).
 
 ### Reported, not yet reproduced
 

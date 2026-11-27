@@ -60,7 +60,8 @@ Modern look (experimental)
   Headlight beams fade softly at their sides ([vkr] SoftBeams).
   The F9 menu's second column, "Enhanced options", has effects beyond the modern look,
   each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
-  [vkr] Taa, TaaSharpen); the lens (corners a little darker, colour fringes of a pixel
+  [vkr] Taa, TaaSharpen); bloom (bright light spreads a little into its surroundings;
+  [vkr] Bloom, BloomStrength); the lens (corners a little darker, colour fringes of a pixel
   or two towards the edges, fine film grain; [vkr] Lens, LensStrength).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats), and the city is drawn in a few

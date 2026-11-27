@@ -1292,6 +1292,16 @@ def paused_at_ggb(name, ini, toggle, settle=3, extra=None):
     return run_dir(name), fixlog(name)
 
 
+def masked_mean(png, mask_from, box, dark, threshold="40%"):
+    """The mean grey of a part of `png` over the pixels that are darker (dark=True) or
+    lighter than `threshold` in the same part of `mask_from`."""
+    mask = ["(", str(mask_from), "-crop", box, "+repage", "-colorspace", "gray", "-threshold", threshold] + (["-negate"] if dark else []) + [")"]
+    run = lambda args: float(subprocess.run(["magick"] + args + ["-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout or "nan")
+    both = run([str(png), "-crop", box, "+repage", "-colorspace", "gray"] + mask + ["-compose", "multiply", "-composite"])
+    share = run(mask[1:-1])
+    return both / share if share > 0 else float("nan")
+
+
 def shipped_ini():
     return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
 
@@ -1323,6 +1333,37 @@ class Lens(unittest.TestCase):
     def test_it_ran(self):
         self.assertIn("vkr: lens on", self.log)
         self.assertRegex(self.log, r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*lens 1")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
+class Bloom(unittest.TestCase):
+    """Bloom ([vkr] Bloom, an enhanced option, research 87) at the Golden Gate mark, paused,
+    switched on in the same scene: in the strip of sky above the pause panel the dark things
+    against the sky (lamp posts, their arms) get lighter, the sky does not, and the picture
+    as a whole stays as bright (the light is spread, not added)."""
+
+    STRIP = "1280x96+0+0"
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = paused_at_ggb("test-bloom", shipped_ini(), "bloom")
+
+    def test_dark_things_against_the_sky_get_lighter(self):
+        on, off = (masked_mean(self.dir / f"{s}.png", self.dir / "off1.png", self.STRIP, True) for s in ("on1", "off1"))
+        noise = masked_mean(self.dir / "off2.png", self.dir / "off1.png", self.STRIP, True) / off
+        self.assertGreater(on / off, 1.03, f"dark pixels {on:.4f} with bloom, {off:.4f} without")
+        self.assertGreater(on / off - 1, 5 * abs(noise - 1), f"the paused scene by itself: {noise:.4f}")
+
+    def test_the_sky_and_the_whole_stay(self):
+        on, off = (masked_mean(self.dir / f"{s}.png", self.dir / "off1.png", self.STRIP, False, "60%") for s in ("on1", "off1"))
+        self.assertLess(on / off, 1.005, f"the sky {on:.4f} with bloom, {off:.4f} without")
+        whole = crop_mean(self.dir / "on1.png", "1280x960+0+0") / crop_mean(self.dir / "off1.png", "1280x960+0+0")
+        self.assertLess(abs(whole - 1), 0.03, f"the whole picture: {whole:.4f} of what it was")
+
+    def test_it_ran(self):
+        self.assertIn("vkr: bloom on", self.log)
+        self.assertRegex(self.log, r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*bloom 1")
         self.assertNotIn("EXCEPTION #", self.log)
 
 
