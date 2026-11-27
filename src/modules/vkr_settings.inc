@@ -46,6 +46,8 @@ static menu_item g_menu[] = {
     { "BLOOM STRENGTH", MENU_PERCENT, &g_bloom_strength, "BloomStrength", 10, 300 },
     { "AUTOMATIC EXPOSURE", MENU_SWITCH, &g_autoexp, "AutoExposure", 0, 0 },
     { "EXPOSURE ADAPTATION", MENU_PERCENT, &g_autoexp_strength, "AutoExposureStrength", 10, 100 },
+    { "DEPTH OF FIELD", MENU_SWITCH, &g_dof, "DepthOfField", 0, 0 },
+    { "DEPTH OF FIELD STRENGTH", MENU_PERCENT, &g_dof_strength, "DepthOfFieldStrength", 10, 300 },
     { "LENS: VIGNETTE, FRINGES, GRAIN", MENU_SWITCH, &g_lens, "Lens", 0, 0 },
     { "LENS STRENGTH", MENU_PERCENT, &g_lens_strength, "LensStrength", 10, 300 },
 };
@@ -54,7 +56,7 @@ static menu_item g_menu[] = {
 static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
-        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur },
+        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur }, { "dof", "depth of field", &g_dof },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -125,6 +127,7 @@ static void read_settings(void)
     g_lens = cfg_int("vkr", "Lens", 0); g_lens_strength = (float)cfg_int("vkr", "LensStrength", 100) / 100.0f; /* enhanced options, research 87 */
     g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f;
     g_mblur = cfg_int("vkr", "MotionBlur", 0); g_mblur_strength = (float)cfg_int("vkr", "MotionBlurStrength", 50) / 100.0f;
+    g_dof = cfg_int("vkr", "DepthOfField", 0); g_dof_strength = (float)cfg_int("vkr", "DepthOfFieldStrength", 30) / 100.0f;
     g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */

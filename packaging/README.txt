@@ -65,8 +65,10 @@ Modern look (experimental)
   MotionBlurStrength); bloom (bright light spreads a little into its surroundings;
   [vkr] Bloom, BloomStrength); automatic exposure (the brightness follows the scene
   over about a second, within limits: night stays night; [vkr] AutoExposure,
-  AutoExposureStrength); the lens (corners a little darker, colour fringes of a pixel
-  or two towards the edges, fine film grain; [vkr] Lens, LensStrength).
+  AutoExposureStrength); depth of field (your car and the street around it sharp,
+  the far distance gently softer; [vkr] DepthOfField, DepthOfFieldStrength); the lens
+  (corners a little darker, colour fringes of a pixel or two towards the edges, fine
+  film grain; [vkr] Lens, LensStrength).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats), and the city is drawn in a few
   hundred calls instead of thousands ([vkr] BatchCity); a texture the graphics card refuses is drawn

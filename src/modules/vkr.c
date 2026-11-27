@@ -81,7 +81,7 @@ static int g_tex_retry = 60; /* a texture the renderer refused is tried again af
 static LONGLONG st_tex_refused, st_tex_waiting; /* textures refused by the renderer; uses of one while it waits for its next try */
 static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: temporal smoothing and its sharpening (research 86) */
 /* enhanced options, the camera effects (research 87): each a switch and a strength (vkr_settings.inc) */
-static int g_mblur, g_bloom, g_autoexp, g_lens, g_dof; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f, g_dof_strength = 0.4f;
+static int g_mblur, g_bloom, g_autoexp, g_lens, g_dof; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f, g_dof_strength = 0.3f;
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
 static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */

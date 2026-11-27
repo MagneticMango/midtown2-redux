@@ -901,6 +901,11 @@ class Validation(unittest.TestCase):
         return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("[vkr]\n", "[vkr]\nTestInvalid=1\n", 1)
 
     @classmethod
+    def script(cls):
+        """What to do once the race is on (None: drive along the lanes)."""
+        return None
+
+    @classmethod
     def setUpClass(cls):
         need_free_machine()
         if not os.environ.get("MM2_VK_LAYERS"):
@@ -908,7 +913,7 @@ class Validation(unittest.TestCase):
         cls.out = run_dir(cls.NAME) / "validation.log"
         cls.out.parent.mkdir(parents=True, exist_ok=True)
         cls.out.unlink(missing_ok=True)
-        cls.line = drive(cls.NAME, cls.ini(), 1, enter_env=cls.ENTER, game_env={"MM2_VALIDATE": str(cls.out)})
+        cls.line = drive(cls.NAME, cls.ini(), 1, enter_env=cls.ENTER, game_env={"MM2_VALIDATE": str(cls.out)}, script=cls.script())
         cls.log = fixlog(cls.NAME)
         cls.text = cls.out.read_text(errors="replace") if cls.out.exists() else None
 
@@ -956,6 +961,41 @@ class ValidationEnhanced(Validation):
     @staticmethod
     def ini():
         return enhanced_all_on(Validation.ini())
+
+
+class ValidationEnhancedEach(Validation):
+    """The layer with the enhanced options switched on one at a time, then all of them
+    together (research 87): the states between all off and all on are where a picture that
+    a shader names but no pass of the frame wrote shows up (ValidationEnhanced sees only all
+    on). Standing at the race start at night in rain (not at the Golden Gate mark: the jump
+    there with module warp draws an image before it was written, with or without these
+    options, research 87); each option on for 4 s."""
+    NAME = "test-validation-each"
+    RAN = "(modern mode only)"                      # the toggles' log lines
+    TOGGLES = ("taa", "motionblur", "dof", "bloom", "exposure", "lens")
+
+    @classmethod
+    def script(cls):
+        def run(name):
+            ctl = lambda *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), name, *a], capture_output=True)
+            time.sleep(4)
+            for t in cls.TOGGLES:
+                ctl(t); time.sleep(4); ctl(t); time.sleep(1)
+            for t in cls.TOGGLES:
+                ctl(t)
+            time.sleep(15)
+            return "scripted"
+        return run
+
+    def test_each_was_switched(self):
+        for what in ("temporal smoothing", "motion blur", "depth of field", "bloom", "automatic exposure", "lens"):
+            self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
+            self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
+        self.assertIn("motion blur 1, depth of field 1, bloom 1, automatic exposure 1, lens 1", self.log)
+
+    def test_survives(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotRegex(self.log, r"vkr: [^\n;]* failed: -?\d+", "a Vulkan call failed")
 
 
 class TemporalSmoothing(unittest.TestCase):
@@ -1479,6 +1519,35 @@ class MotionBlur(unittest.TestCase):
         self.assertNotRegex(self.log["sharp"], r"enhanced passes drawn")
         for which in ("blur", "sharp"):
             self.assertNotIn("EXCEPTION #", self.log[which])
+
+
+class DepthOfField(unittest.TestCase):
+    """Depth of field ([vkr] DepthOfField, an enhanced option, research 87) at the Golden Gate
+    mark, paused, switched on in the same scene: the city far off loses fine detail, the
+    player's car (in focus) keeps it."""
+
+    CITY = ("250x110+0+150", "600x70+400+130")     # the hillside of houses left of the panel, and seen through it
+    CAR = "400x60+440+870"                          # the car's back below the panel
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = paused_at_ggb("test-dof", shipped_ini(), "dof")
+
+    def test_the_city_softer(self):
+        for box in self.CITY:
+            with self.subTest(box=box):
+                on, off, again = (detail(self.dir / f"{s}.png", box) for s in ("on1", "off1", "off2"))
+                self.assertLess(on, 0.8 * off, f"fine detail {on:.4f} with depth of field, {off:.4f} without ({again:.4f} a second later)")
+
+    def test_the_car_sharp(self):
+        on, off = (detail(self.dir / f"{s}.png", self.CAR) for s in ("on1", "off1"))
+        self.assertGreater(on, 0.95 * off, f"the car's fine detail {on:.4f} with depth of field, {off:.4f} without")
+
+    def test_it_ran(self):
+        self.assertIn("vkr: depth of field on", self.log)
+        self.assertRegex(self.log, r"enhanced passes drawn in the last frame: .*depth of field 1")
+        self.assertNotIn("EXCEPTION #", self.log)
 
 
 if __name__ == "__main__":

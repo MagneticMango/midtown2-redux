@@ -303,6 +303,10 @@ Things that will trip you:
   <run> motionblur`; `mblur.frag`, depth-aware along each pixel's motion vector; it
   turns the motion vectors on); `race -k MotionBlur` drives off the mark twice (stop
   before a warp: a moving car keeps moving).
+  Depth of field (`[vkr] DepthOfField`, `DepthOfFieldStrength`; `scripts/ctl.sh <run>
+  dof`; `dof.frag`: focus the nearest depth in the lower middle of the road view, sharp to
+  four times that, a thin lens's circle beyond); `race -k DepthOfField`. `race -k ValidationEnhancedEach`
+  switches each enhanced option on alone under the validation layer.
   `scripts/bench.sh` also records the graphics card's load.
 - Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
   Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
@@ -412,7 +416,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

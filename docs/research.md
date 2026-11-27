@@ -2798,7 +2798,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       checks that every enhanced switch ships off. The frame data per view grew to 1,024
       bytes (room for the options to come).
 
-87. **The camera effects: lens, bloom, automatic exposure, motion blur** (2026-11-27; enhanced options, each off as shipped, with a
+87. **The camera effects: lens, bloom, automatic exposure, motion blur, depth of field** (2026-11-27; enhanced options, each off as shipped, with a
     strength; AMD, the Golden Gate mark at 1280x960 capped at 60 fps; the owner waived the
     stills before building for this package and reviews the result).
     - The chain (`vkr_vk_post.inc`, the camera effects in `vkr_vk_post2.inc`): it now runs
@@ -2899,6 +2899,46 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       once): graphics card 27 %, the processor's work 8.1 to 8.3 ms per frame, "passes
       after" 0.13 to 0.16 ms (the motion vectors' pass, as with temporal smoothing). Its
       cost while driving is not measured.
+    - Depth of field (`[vkr] DepthOfField`, `DepthOfFieldStrength` percent, 30 as shipped;
+      `dof.frag`, from one picture of the pair into the other, before motion blur): the
+      focus is the nearest depth of 5 x 3 points in the lower middle of the road view
+      (the car in the chase views, the road ahead in the bumper view), kept within 3 and
+      40 m; within four times that distance nothing is blurred, beyond it the circle of
+      confusion grows as a thin lens's focused there (largest radius x (1 - that distance
+      / distance)); the largest radius 0.6 % of the picture's width at 100 % (2.3 pixels
+      at 1280 wide as shipped). A gather of 24 taps on a golden-angle spiral within the
+      pixel's own circle, each counting only as far as its own circle reaches the pixel:
+      the sharp car is not smeared over the blurred ground beside it. Not in another
+      view's part of the picture.
+    - The first version focused the lens on the car itself (5 m): at 40 % the street 10 to
+      30 m away, the lamp posts and the taxis there were soft too, and the picture looked
+      like a miniature (run `test-dof`, first pictures; seen, judged by eye). A lens that
+      softens the far city at all, focused at 5 m, softens 15 m to two thirds of that. So
+      the sharp range was widened to four times the car's distance (a choice of look, not
+      physics: nothing nearer than the focus is blurred either), and the default lowered
+      from 40 to 30 %.
+    - Seen (reproduced, `race -k DepthOfField`, paused at the mark, switched on in the same
+      scene, at 40 %): the hillside of houses left of the pause panel and the city seen
+      through it keep 0.36 and 0.35 of their fine detail, the player's car 1.00; the street,
+      the near lamp post and the taxis stay sharp. At 30 % (bench `dof-1280-paused.png`)
+      the far city is softer by eye, the street sharp.
+    - Cost (bench `dof-1280`, 30 %): graphics card 29 %, the processor's work 7.8 to 8.0 ms
+      per frame, "passes after" 0.03 ms.
+    - Validation: `race -k ValidationEnhanced` (every enhanced option on) is clean. A new
+      class, `ValidationEnhancedEach`, switches each option on alone for 4 s, then all of
+      them (the states between, where a picture a shader names may not have been written).
+      Its first runs failed on one message, `VUID-vkCmdDraw-None-09600` (an image read in
+      the layout of one never written), and that turned out older than this package
+      (reproduced; evidence in `work/report/camfx/validation-*`): it comes during the race
+      load with every enhanced option off, also with the DLL of a4e9e3b (before this
+      package), at the Golden Gate mark and at the race start alike; the image differs
+      from run to run (made while the race loads: a texture, by its timing; not
+      established). With the layer's limit of ten messages a kind lifted (run
+      `valtoggle`), it named one image 540 times during the load and twice more right
+      after, and nothing else while each option was switched on alone or all together.
+      Today's base `Validation` runs did not show it: it does not come every time
+      (hypothesis: it depends on how the load's frames fall). The class is left strict;
+      the cause is open (listed in the README's "Next").
 
 ### Reported, not yet reproduced
 
