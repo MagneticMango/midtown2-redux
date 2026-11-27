@@ -211,7 +211,10 @@ Things that will trip you:
   game does not draw (out of view) gets beams and tail lights from where the game has it
   (research 78; `[vkr] TrafficBehind=0` or `scripts/ctl.sh <run> traffic`; the log line
   "traffic not drawn"). `[vkr] SoftBeams=0` (or `scripts/ctl.sh <run> beam`)
-  gives the beams their first shape, hard edges from beside the roof (research 80). `[vkr] ReportSiren=n` logs for n frames the
+  gives the beams their first shape, hard edges from beside the roof (research 80).
+  All lights fade in and out instead of popping (research 91; `src/vkr/lightfade.h`,
+  `[vkr] LightFade=0` or `scripts/ctl.sh <run> lightfade` for the old way; the log line
+  "lights fading in or out"; `race -k LightFade`). `[vkr] ReportSiren=n` logs for n frames the
   police car's glows near the camera and the lights made from them (research 70);
   `[vkr] ReportCar=n` lists every piece of
   the car nearest the camera as we draw it and the lights near it (research 69);
@@ -448,7 +451,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

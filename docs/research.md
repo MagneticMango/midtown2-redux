@@ -3298,6 +3298,38 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       `scripts/spot.sh` and `scripts/bench.sh` use it too.
     - Together: `race -k Lens` took 64 s, against 154 s for a class of that kind before.
 
+91. **Lights fade in and out instead of popping** (2026-11-27; reported by the owner: "very
+    visible light pop-in when a car enters the visible range").
+    - Cause (from the code, confirmed by the numbers below): the night lights (research 50,
+      69, 78) are made anew every frame from what the game draws and has. A car's beams and
+      lamps appear at full strength in the first frame it is drawn or becomes one of the
+      nearest that get a light, and vanish in the frame it stops; out of view behind a
+      building it gets no light on purpose (nothing shines through walls). Making lights
+      start earlier would not catch the last two, so they fade.
+    - `src/vkr/lightfade.h` (plain logic, host test `test_lightfade.c`): every light of the
+      frame is followed from frame to frame (the same kind: beam, small light or lamp;
+      within 3 m of where it was; pointing within 60 degrees of the same way, so an
+      oncoming car's beam at the same place is another light). A new light starts dark and
+      reaches full strength in 0.5 s, eased at both ends; one that is gone stays where it
+      was last and goes out in 0.4 s. The frame's lights keep their places in the
+      renderer's list (nearest first, the list cut at its end: at night it is always full,
+      64 lights); a light going out gets only room that is left. A first version put the
+      lights going out among them, so that one of the frame's lights could drop off the end
+      while its track went on rising, and pop when it came back; the host test now has the
+      case. A tracker full of lights going out gives its dimmest one up for a new light.
+    - `[vkr] LightFade` (on in the code and the kit; `scripts/ctl.sh <run> lightfade`). The
+      tracker also runs with it off, for the statistics line "vkr: lights fading in or out":
+      how many lights were fading at once and the strongest light in the frame it came on.
+    - Reproduced and measured (run `test-lightfade`, free roam at night in San Francisco,
+      standing at the start while traffic passes; `race -k LightFade`): without fading the
+      strongest light in its first frame was 44.6 (the sum of its colour; a headlight beam
+      at full strength), with fading 0.02 to 0.19. Lights fading at once in the last ten
+      seconds of each half: 9 with fading on, 8 with it off, so steady lights are not
+      started again by the following (a light lost by it would count as fading).
+    - Cost: a list of at most 96 lights per frame on the processor; not measured apart, too
+      small for the statistics lines.
+    - Not shown in stills: a fade lasts half a second; the owner judges it live.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

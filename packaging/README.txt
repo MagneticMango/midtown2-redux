@@ -58,6 +58,8 @@ Modern look (experimental)
   red ([vkr] TailLights).
   Ordinary traffic behind you lights the road as well ([vkr] TrafficBehind).
   Headlight beams fade softly at their sides ([vkr] SoftBeams).
+  Lights of cars and street lamps fade in and out over half a second instead of
+  popping on when a car comes into view ([vkr] LightFade).
   The F9 menu's second column, "Enhanced options", has effects beyond the modern look,
   each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
   [vkr] Taa, TaaSharpen); motion blur (what moves on the picture is smeared over the

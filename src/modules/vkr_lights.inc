@@ -28,6 +28,13 @@ static int g_headlights = 1; static float g_head_strength = 1.0f; /* [vkr] Headl
 static int g_siren_unseen = 1; /* [vkr] SirenBehind: light bars of cars that are not drawn (behind the camera) are read from the game */
 static uint32_t st_siren_unseen; /* lamps of such bars made lights at once, at most, since the last statistics line */
 static int g_soft_beams = 1; /* [vkr] SoftBeams: headlight beams with soft sides (research 80); 0 = the first shape, hard edges from beside the roof */
+#include "../vkr/lightfade.h"
+/* Lights fade in and out instead of popping (research 91; [vkr] LightFade, on): every light
+ * of the frame passes a tracker that follows it from frame to frame (lightfade.h). */
+static int g_light_fade = 1;
+static lf_track g_lf_tracks[96]; static lf_tracker g_lf; static int g_lf_ready; static LONGLONG g_lf_last_us;
+static uint32_t st_lf_fading; /* lights fading in or out, at most in one frame since the last statistics line */
+static float st_lf_first; /* the strongest a light was drawn in the frame it first appeared (r + g + b), since the last statistics line */
 static int g_traffic_unseen = 1; /* [vkr] TrafficBehind: headlights and tail lights of traffic cars that are not drawn (behind the camera) are read from the game */
 #define MAX_TRAFFIC_READ 512
 #define TRAFFIC_TAIL_VIEW 0xFFFEu /* the "view" of tail lights made for traffic not drawn (small_add tells views apart) */
@@ -189,6 +196,7 @@ static const float *headlamp_angles(unsigned int object)
     return none;
 }
 
+static void fade_lights(LONGLONG now, uint32_t heads, uint32_t smalls);
 static void collect_lights(void)
 {
     uint32_t i, k, main_pass = 0, ncand = 0, single_lamps = 0, nsiren = 0;
@@ -506,6 +514,46 @@ static void collect_lights(void)
             l->color[0] *= 0.8f; l->color[1] *= 0.8f; l->color[2] *= 0.8f;
         }
     }
+    fade_lights(now, g_nheads, g_nheads + g_nsmall);
+}
+
+/* All of the frame's lights through the tracker (lightfade.h): the first `heads` are
+ * headlight beams, up to `smalls` small lights, the rest lamps. A light seen for the first
+ * time comes up over half a second; one that is gone goes out over 0.4 s where it was. */
+static void fade_lights(LONGLONG now, uint32_t heads, uint32_t smalls)
+{
+    static lf_light in[VKR_MAX_LOCAL_LIGHTS], out[VKR_MAX_LOCAL_LIGHTS];
+    float dt = g_lf_last_us ? (float)(now - g_lf_last_us) * 1e-6f : 0.0f, first = 0.0f;
+    uint32_t i, fading = 0;
+    int n;
+    g_lf_last_us = now;
+    if (!g_lf_ready) { lf_init(&g_lf, g_lf_tracks, sizeof(g_lf_tracks) / sizeof(g_lf_tracks[0]), 0.5f, 0.4f, 3.0f); g_lf_ready = 1; }
+    for (i = 0; i < g_nlocal; i++) {
+        const vkr_local_light *l = &g_local[i];
+        memcpy(in[i].pos, l->pos, 12); memcpy(in[i].dir, l->dir, 12); memcpy(in[i].color, l->color, 12);
+        in[i].kind = i < heads ? LF_HEAD : i < smalls ? LF_SMALL : LF_LAMP;
+        in[i].extra[0] = l->range; in[i].extra[1] = l->size; in[i].extra[2] = l->cone; in[i].extra[3] = l->soft; in[i].extra[4] = l->edge;
+    }
+    /* (followed whether or not the fading is on: the statistics say how hard lights come on either way) */
+    n = lf_update(&g_lf, in, (int)g_nlocal, dt, out, VKR_MAX_LOCAL_LIGHTS);
+    for (i = 0; i < g_lf.n; i++) {
+        const lf_track *t = &g_lf.t[i];
+        if (t->level < 1.0f) fading++;
+        if (t->seen && t->level <= dt / g_lf.fade_in + 1e-4f) { /* new in this frame: how strong it is drawn now */
+            float c = t->last.color[0] + t->last.color[1] + t->last.color[2];
+            if (g_light_fade) c *= lf_ease(t->level);
+            if (c > first) first = c;
+        }
+    }
+    if (fading > st_lf_fading) st_lf_fading = fading;
+    if (first > st_lf_first) st_lf_first = first;
+    if (!g_light_fade) return;
+    for (i = 0; i < (uint32_t)n; i++) {
+        vkr_local_light *l = &g_local[i];
+        memcpy(l->pos, out[i].pos, 12); memcpy(l->dir, out[i].dir, 12); memcpy(l->color, out[i].color, 12);
+        l->range = out[i].extra[0]; l->size = out[i].extra[1]; l->cone = out[i].extra[2]; l->soft = out[i].extra[3]; l->edge = out[i].extra[4];
+    }
+    g_nlocal = (uint32_t)n;
 }
 
 /* The statistics lines of the night lights (modern mode), and the counters started anew. */
@@ -519,6 +567,8 @@ static void lights_statistics(void)
     log_printf("vkr: traffic not drawn %s: cars on the map, at most %lu; not drawn though in view (hidden: no light), at most %lu; beams made for those out of view, at most %lu; tail lights, at most %lu; looks refused (the list of free cars not as known) %ld",
                g_traffic_unseen ? "on" : "off", (unsigned long)st_traffic_cars, (unsigned long)st_traffic_hidden, (unsigned long)st_traffic_beams, (unsigned long)st_traffic_tails, scene_traffic_refused());
     st_traffic_cars = st_traffic_hidden = st_traffic_beams = st_traffic_tails = 0;
+    log_printf("vkr: lights fading in or out %s: at most %lu at once; the strongest light in the frame it came on %.2f (research 91)", g_light_fade ? "on" : "off", (unsigned long)st_lf_fading, (double)st_lf_first);
+    st_lf_fading = 0; st_lf_first = 0.0f;
 }
 
 /* The files that switch parts of the night lights while the game runs (scripts/ctl.sh <run> lights, traffic, beam). */
@@ -531,4 +581,6 @@ static void lights_files(void)
     if (DeleteFileA(file)) { g_soft_beams = !g_soft_beams; log_printf("vkr: headlight beams with %s sides (modern mode only)", g_soft_beams ? "soft" : "hard"); }
     snprintf(file, sizeof(file), "%smm2fix.traffic", game_dir());
     if (DeleteFileA(file)) { g_traffic_unseen = !g_traffic_unseen; log_printf("vkr: lights of traffic not drawn %s (modern mode only)", g_traffic_unseen ? "on" : "off"); }
+    snprintf(file, sizeof(file), "%smm2fix.lightfade", game_dir());
+    if (DeleteFileA(file)) { g_light_fade = !g_light_fade; log_printf("vkr: lights fading in and out %s (modern mode only)", g_light_fade ? "on" : "off"); }
 }

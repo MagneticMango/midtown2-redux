@@ -1822,5 +1822,35 @@ class Materials(unittest.TestCase):
             self.assertIn("vkr: materials on (modern mode only)", self.log[when])
             self.assertNotIn("EXCEPTION #", self.log[when])
 
+class LightFade(unittest.TestCase):
+    """Lights of cars fade in and out instead of popping (research 91; [vkr] LightFade, on):
+    at night at the start in free roam, where traffic comes and goes, the strongest light in
+    the frame it came on is a small part of what it is without fading (switched off in the
+    same run), and lights are seen fading."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+        ctl = lambda name, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), name, *a], capture_output=True)
+
+        def script(name):
+            time.sleep(24)                     # two statistics lines with fading
+            ctl(name, "lightfade"); time.sleep(24)
+
+        drive("test-lightfade", ini, 1, script=script, enter_env={"MM2_TIME": "2"})
+        cls.log = fixlog("test-lightfade")
+
+    def test_lights_come_on_softly(self):
+        lines = re.findall(r"lights fading in or out (on|off): at most (\d+) at once; the strongest light in the frame it came on ([\d.]+)", self.log)
+        on = [float(x) for state, _, x in lines if state == "on"]
+        off = [float(x) for state, _, x in lines if state == "off"]
+        self.assertTrue(on and off, f"statistics lines: {lines}")
+        self.assertGreater(max(off), 5.0, f"without fading no light came on hard: the test saw no traffic light come ({lines})")
+        self.assertLess(max(on), 0.15 * max(off), f"with fading: {on}; without: {off}")
+        self.assertTrue(any(int(n) > 0 for state, n, _ in lines if state == "on"), "no light was seen fading")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

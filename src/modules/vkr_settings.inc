@@ -121,6 +121,7 @@ static void read_settings(void)
     g_siren_unseen = cfg_int("vkr", "SirenBehind", 1);
     g_traffic_unseen = cfg_int("vkr", "TrafficBehind", 1); /* research 78 */
     g_soft_beams = cfg_int("vkr", "SoftBeams", 1); /* research 80 */
+    g_light_fade = cfg_int("vkr", "LightFade", 1); /* research 91 */
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
