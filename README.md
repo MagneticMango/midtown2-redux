@@ -121,6 +121,14 @@ further graphics work):
    strobing beam of a police car that is not drawn (research 79), the headlight beams'
    soft sides (research 80, the owner's choice of three shapes). Confirmed by the
    owner on the Nvidia machine (kit 7af8485).
+0a. **Realism, first tier** (the owner's choice, 2026-11-27, research 82 and 83; it
+   displaces items 1 to 4 below until done): groundwork first (the ray-tracing support
+   line in the log: done; the city's draws joined: done; motion vectors; the city kept
+   between frames), then materials, temporal smoothing and motion blur, sky and haze,
+   exposure, bloom and lens, depth of field. Today's modern look is the base: every new
+   effect sits in an "Enhanced options" column of the F9 menu, off by default;
+   optimizations that leave the picture alone are always on, without a menu line.
+   Benchmark place: the Golden Gate mark (`scripts/bench.sh`).
 1. **What the review left open**: the modern look on the Steam Deck and its cost
    there, the cause behind the broken lane chain (research 56). (The key-colour picture
    at 2560x1440 on the Nvidia machine, research 64 to 66, is fixed by the owner's report
@@ -156,7 +164,8 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights; police (72) and traffic (78) behind the camera |
 | 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
-| 10 | Ray tracing, VR | later |
+| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | started (82, 83): stills, device report, city draws joined |
+| 11 | Ray tracing, VR | later (the device offers ray queries under Wine here: 83) |
 
 **Step 8, surface detail.** The game's textures are flat pictures of 64 to 256 pixels.
 For realism the modern mode needs, per texture, what the picture is *of*:

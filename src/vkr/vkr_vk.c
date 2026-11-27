@@ -13,6 +13,7 @@
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "vkr.h"
@@ -241,6 +242,8 @@ static int g_test_refuse; /* test aid ([vkr] TestRefuse=1): every new texture of
 void vkr_test_refuse(int on) { g_test_refuse = on; }
 static int g_test_twice; /* test aid ([vkr] TestTwice=1): each draw's data sent twice in the main pass (research 76: what one call costs) */
 void vkr_test_twice(int on) { g_test_twice = on; }
+static int g_test_skip_city; /* test aid ([vkr] TestSkipCity, bits: 1 main pass, 2 shadow map, 4 probe): the city's draws (kind WORLD) are not recorded there; research 83: the ceiling of drawing them some other way */
+void vkr_test_skip_city(int which) { g_test_skip_city = which; }
 static int g_test_nan; /* test aid ([vkr] TestNaN=1): pixels whose colour is not a number or infinite are shown magenta (research 74) */
 void vkr_test_nan(int on) { g_test_nan = on; }
 static int g_test_depth16; /* test aid ([vkr] TestDepth16=1): the depth buffer the game had, for the experiment in research 64 */
@@ -359,6 +362,66 @@ static void flush_uploads(VkCommandBuffer cmd, int slot)
     g_nuploads = 0;
 }
 
+/* What the device offers beyond what the renderer uses today, as this process sees it
+ * (under Wine: through its 32-bit Vulkan layer): ray tracing, and what drawing many draws
+ * from one buffer needs (research 83). Logged once at start; vkr_capabilities() tells the
+ * parts that need them. */
+static unsigned g_caps;
+unsigned vkr_capabilities(void) { return g_caps; }
+
+static void report_capabilities(PFN_vkGetInstanceProcAddr gipa, const VkPhysicalDeviceProperties *props)
+{
+    static const struct { const char *name; unsigned bit; } exts[] = {
+        { "VK_KHR_acceleration_structure", VKR_CAP_ACCEL_STRUCT }, { "VK_KHR_ray_query", VKR_CAP_RAY_QUERY },
+        { "VK_KHR_ray_tracing_pipeline", VKR_CAP_RT_PIPELINE }, { "VK_KHR_deferred_host_operations", 0 },
+        { "VK_EXT_descriptor_indexing", 0 }, { "VK_KHR_buffer_device_address", 0 }, { "VK_KHR_draw_indirect_count", 0 } };
+    PFN_vkEnumerateDeviceExtensionProperties enum_ext = (PFN_vkEnumerateDeviceExtensionProperties)gipa(g_inst, "vkEnumerateDeviceExtensionProperties");
+    PFN_vkGetPhysicalDeviceFeatures2 feat2 = (PFN_vkGetPhysicalDeviceFeatures2)gipa(g_inst, "vkGetPhysicalDeviceFeatures2");
+    VkExtensionProperties *list = NULL;
+    uint32_t n = 0, i, k;
+    char have[400] = "", *p = have;
+    unsigned found = 0;
+    if (enum_ext && enum_ext(g_phys, NULL, &n, NULL) == VK_SUCCESS && n && (list = calloc(n, sizeof(*list))) && enum_ext(g_phys, NULL, &n, list) == VK_SUCCESS) {
+        for (k = 0; k < sizeof(exts) / sizeof(exts[0]); k++)
+            for (i = 0; i < n; i++)
+                if (!strcmp(list[i].extensionName, exts[k].name)) {
+                    found |= 1u << k; g_caps |= exts[k].bit;
+                    p += snprintf(p, (size_t)(have + sizeof(have) - p), "%s%s", p == have ? "" : " ", exts[k].name + 3);
+                    break;
+                }
+    }
+    free(list);
+    LOG("vkr: what this device offers: Vulkan %u.%u.%u, driver %08x; extensions of the list: %s", VK_API_VERSION_MAJOR(props->apiVersion), VK_API_VERSION_MINOR(props->apiVersion),
+        VK_API_VERSION_PATCH(props->apiVersion), props->driverVersion, have[0] ? have : "none");
+    if (feat2) {
+        VkPhysicalDeviceRayQueryFeaturesKHR rq = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+        VkPhysicalDeviceAccelerationStructureFeaturesKHR as = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
+        VkPhysicalDeviceDescriptorIndexingFeatures di = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES };
+        VkPhysicalDeviceShaderDrawParametersFeatures dp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES };
+        VkPhysicalDeviceFeatures2 f2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+        void **next = &f2.pNext;
+        /* chain only what the device names: a structure of an extension it lacks must not be passed */
+        *next = &dp; next = &dp.pNext;
+        if (found & 16) { *next = &di; next = &di.pNext; }
+        if (found & 1) { *next = &as; next = &as.pNext; }
+        if (found & 2) { *next = &rq; next = &rq.pNext; }
+        feat2(g_phys, &f2);
+        if (f2.features.multiDrawIndirect) g_caps |= VKR_CAP_MULTI_DRAW;
+        if (f2.features.drawIndirectFirstInstance) g_caps |= VKR_CAP_FIRST_INSTANCE;
+        if (dp.shaderDrawParameters) g_caps |= VKR_CAP_DRAW_PARAMS;
+        if (di.runtimeDescriptorArray && di.shaderSampledImageArrayNonUniformIndexing && di.descriptorBindingPartiallyBound) g_caps |= VKR_CAP_BINDLESS;
+        if (!as.accelerationStructure) g_caps &= ~(unsigned)VKR_CAP_ACCEL_STRUCT;
+        if (!rq.rayQuery) g_caps &= ~(unsigned)VKR_CAP_RAY_QUERY;
+        LOG("vkr: what this device offers: ray tracing: acceleration structures %d, ray queries %d, ray tracing pipeline %s; many draws from one buffer: indirect draws %d, "
+            "first instance in them %d, draw parameters in shaders %d, textures chosen by index %d (array %d, any index %d, partly bound %d, update after bind %d)",
+            (int)as.accelerationStructure, (int)rq.rayQuery, (found & 4) ? "named" : "no", (int)f2.features.multiDrawIndirect, (int)f2.features.drawIndirectFirstInstance,
+            (int)dp.shaderDrawParameters, (g_caps & VKR_CAP_BINDLESS) != 0, (int)di.runtimeDescriptorArray, (int)di.shaderSampledImageArrayNonUniformIndexing,
+            (int)di.descriptorBindingPartiallyBound, (int)di.descriptorBindingSampledImageUpdateAfterBind);
+    } else {
+        LOG("vkr: what this device offers: no vkGetPhysicalDeviceFeatures2, features not known");
+    }
+}
+
 int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn log)
 {
     HMODULE lib;
@@ -404,6 +467,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
     g_phys = devs[best];
     vkGetPhysicalDeviceProperties(g_phys, &props);
     vkGetPhysicalDeviceMemoryProperties(g_phys, &g_memprops);
+    report_capabilities(gipa, &props);
     {
         VkPhysicalDeviceFeatures have, want;
         VkSampleCountFlags counts = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;

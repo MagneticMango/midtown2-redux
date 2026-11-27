@@ -61,7 +61,7 @@ Read both before starting work.
 | `work/extract/` | Other unpacked downloads, for comparison |
 | `src/core/` | mm2fix core: log, config, patch helpers, module table, build check. `game.h` lists known game addresses with how each was found |
 | `src/modules/` | One file per fix or diagnostic, each with a switch in `mm2fix.ini`. Module vkr is `vkr.c` (shared state, frame, menu table, start) plus parts it includes, one job each (`vkr_cache.inc`, `vkr_maps.inc`, `vkr_state.inc`, `vkr_walls.inc`, `vkr_capture.inc`, `vkr_window.inc`, `vkr_lights.inc`), and files built on their own (`vkr_menu.c`, `vkr_keys.c`, `vkr_ground.c`) |
-| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend (shared state, memory, start; with the parts it includes: `vkr_vk_setup.inc` swapchain and pipelines, `vkr_vk_tex.inc` textures, `vkr_vk_frame.inc` the frame and its passes), `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*`, `ao.frag`, `refl.frag` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
+| `src/vkr/` | Experimental renderer of our own (Vulkan): `vkr.h` is the seam (a plain frame description, no Direct3D or game types), `vkr_vk.c` the backend (shared state, memory, start; with the parts it includes: `vkr_vk_setup.inc` swapchain and pipelines, `vkr_vk_tex.inc` textures, `vkr_vk_frame.inc` the frame and its passes, `vkr_vk_batch.inc` what each pass sends with a draw and the city's draws joined), `shaders/` (`orig.*` the original look, `modern.*`, `shadow.*`, `ao.frag`, `refl.frag` and `post.*` the modern mode). Fed by `src/modules/vkr.c`; test with `scripts/vkr-test.sh` |
 | `src/mapgen/` | The surface-detail map generator the DLL carries: plain C, reads the texture archive, also built for the host by the static tests |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
@@ -271,11 +271,20 @@ Things that will trip you:
     `-1748.1 25.3 -756.5 222`. `scripts/spot.sh <run> ggb [ini]` starts a game, puts the
     car there, fails unless the camera is within 1 m and 4 degrees of the mark, and sets
     the picture beside the marked one (`<run>/ggb-vs-mark.png`). The benchmark place for
-    the processor and graphics card from now on.
+    the processor and graphics card from now on: `scripts/bench.sh <name> [place] [ini]`
+    stands there 45 s, keeps the timing lines in `work/report/bench/<name>.txt` and a
+    paused picture (baselines `base-1280`, `base-2560`, research 83).
+- `[vkr] BatchCity` (on; research 83): the city's pieces drawn in groups of one state.
+  `scripts/ctl.sh <run> batch` toggles it (the picture must not change; `race -k
+  CityJoined`). Test aids: `[vkr] TestSkipCity` (bits 1 main, 2 shadow, 4 probe),
+  `TestSkipCityCapture=1` (ceilings, the picture wrong), `ReportSources=n` (where the
+  city's vertices come from). Optimizations that leave the picture alone are always on
+  and get no menu line (the owner, 2026-11-27); new effects go into the F9 menu's
+  "Enhanced options" column (`MENU_COLUMN`), off by default.
 - Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
   Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
   `tools/frametexnames.py` names a dump's textures, `tools/stills_post.py` lays haze
-  over a still; `work/stills/render-all.sh` makes the set. Upscaled textures and CC0
+  over a still; `scripts/stills.sh` makes the set. Upscaled textures and CC0
   materials stay in `work/`.
 - Vulkan validation: `scripts/test.sh race -k Validation` (the layer comes from the
   flake; `MM2_VALIDATE=<file>` for `run-wine.sh` runs the game, not gamescope, under it).
@@ -380,7 +389,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

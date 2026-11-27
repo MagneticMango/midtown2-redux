@@ -165,6 +165,10 @@ typedef struct {
 int vkr_local_drawn(void); /* how many lights at places the last frame was drawn with */
 
 int vkr_start(void *instance_handle, void *window_handle, const vkr_options *options, vkr_log_fn log);
+/* What the device offers beyond today's needs (logged at start as "what this device offers"). */
+enum { VKR_CAP_ACCEL_STRUCT = 1, VKR_CAP_RAY_QUERY = 2, VKR_CAP_RT_PIPELINE = 4, VKR_CAP_MULTI_DRAW = 8, VKR_CAP_FIRST_INSTANCE = 16,
+       VKR_CAP_DRAW_PARAMS = 32, VKR_CAP_BINDLESS = 64 };
+unsigned vkr_capabilities(void);
 void vkr_stop(void);
 /* Create (handle 0) or replace a texture from 8-bit r, g, b, a pixels. Returns its handle, 0 on failure. */
 uint32_t vkr_texture_set(uint32_t handle, int width, int height, const uint8_t *rgba);
@@ -173,7 +177,9 @@ void vkr_test_invalid(int on); /* test aid: one harmless invalid call, for the t
 void vkr_cull(int on); /* 1 (default): the shadow map and the reflection probe leave out draws that cannot show in them */
 void vkr_test_refuse(int on); /* test aid: new 64x64 textures are refused */
 void vkr_push_repeats(int on); /* 1: every draw's block is sent, also when it repeats the one before (as before research 77) */
-void vkr_test_twice(int on); /* test aid: each draw's data sent twice in the main pass */
+void vkr_test_twice(int on);
+void vkr_batch_city(int on); /* enhanced option: the city's pieces drawn in groups of one state each (research 83) */
+void vkr_test_skip_city(int which); /* test aid: bits 1 main pass, 2 shadow map, 4 probe: draws of kind VKR_KIND_WORLD are left out there (the picture is wrong) */ /* test aid: each draw's data sent twice in the main pass */
 void vkr_test_nan(int on); /* test aid: show pixels whose colour is NaN or infinite as magenta (modern look) */
 void vkr_test_depth16(int on); /* test aid: a depth buffer of 16 bits, as the game asked for; call before the window is made */
 void vkr_test_fail(int every); /* test aid: every n-th frame fails on purpose (0: never) */

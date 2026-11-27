@@ -111,6 +111,41 @@ int main(void)
         CHECK(menu_take_keys(kb, 20) == 0 && menu_take_keys(NULL, 256) == 0, "anything but a keyboard table is left alone");
         if (was_open) press(MENU_K_F9);
     }
+    {   /* a second column (research 83: the "Enhanced options"): drawn beside the first, the mouse
+         * finds its lines, and the keys go down into it from the first column's last line */
+        static int sw1, sw2;
+        static float v1 = 0.5f;
+        static menu_item two[] = {
+            { "LOOK", MENU_HEADING, NULL, NULL, 0, 0 },
+            { "FIRST SWITCH", MENU_SWITCH, &sw1, "First", 0, 0 },
+            { "FIRST VALUE", MENU_PERCENT, &v1, "FirstValue", 10, 200 },
+            { "ENHANCED OPTIONS", MENU_COLUMN, NULL, NULL, 0, 0 },
+            { "SECOND SWITCH", MENU_SWITCH, &sw2, "Second", 0, 0 },
+        };
+        static uint8_t a[700 * 300 * 4];
+        int x, any = 0, n2 = (int)(sizeof(two) / sizeof(two[0]));
+        if (!menu_open()) press(MENU_K_F9);
+        CHECK(menu_open(), "the menu did not open");
+        menu_draw(a, 700, 300, two, n2, NULL, NULL);
+        /* (scale 1 below 900 pixels: a column is 46 letters of 6 pixels and 16 more wide, from x 12) */
+        for (x = 12 + 292 + 20; x < 12 + 2 * 292 - 20 && !any; x++) any = a[(40 * 700 + x) * 4 + 3] != 0;
+        CHECK(any, "nothing drawn where the second column stands");
+        /* its switch: column 1, row 1 (the column's heading is row 0); lines from y 29, 10 pixels each */
+        sw2 = 0;
+        menu_mouse(two, n2, 700, 300, 12 + 292 + 60, 29 + 10 + 4, 1, 0); menu_mouse(two, n2, 700, 300, 12 + 292 + 60, 29 + 10 + 4, 0, 0);
+        CHECK(sw2 == 1 && sw1 == 0, "a click on the second column's switch: second %d, first %d", sw2, sw1);
+        menu_mouse(two, n2, 700, 300, 12 + 60, 29 + 10 + 4, 1, 0); menu_mouse(two, n2, 700, 300, 12 + 60, 29 + 10 + 4, 0, 0);
+        CHECK(sw1 == 1 && sw2 == 1, "a click on the first column's switch: first %d, second %d", sw1, sw2);
+        menu_mouse(two, n2, 700, 300, -1, -1, 0, 0);
+        /* keys: from the first value, down lands on the second column's switch */
+        menu_mouse(two, n2, 700, 300, 12 + 60, 29 + 2 * 10 + 4, 0, 0); /* (the pointer chooses the line) */
+        menu_mouse(two, n2, 700, 300, -1, -1, 0, 0);
+#define PRESS2(k) do { t_keys = MENU_K_FOCUS | (k); t_now += 50; menu_tick(two, n2); t_keys = MENU_K_FOCUS; t_now += 50; menu_tick(two, n2); } while (0)
+        PRESS2(MENU_K_DOWN); PRESS2(MENU_K_LEFT);
+        CHECK(sw2 == 0, "down from the first column's last line and left: the second column's switch is still %d", sw2);
+        PRESS2(MENU_K_F9);
+#undef PRESS2
+    }
     if (!fails) printf("ok\n");
     return fails != 0;
 }

@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 enum { MENU_HEADING, MENU_SWITCH /* int: 0 or 1 */, MENU_PERCENT /* float: 1.0 = 100 % */, MENU_CM /* float in metres, shown in centimetres */,
-       MENU_SAVE /* the line that saves everything as the default */ };
+       MENU_SAVE /* the line that saves everything as the default */,
+       MENU_COLUMN /* a heading that starts another column of the panel (the "Enhanced options", research 83) */ };
 
 typedef struct {
     const char *label; /* capital letters, digits and : . % - + / ( ) , only */

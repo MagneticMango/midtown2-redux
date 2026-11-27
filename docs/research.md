@@ -2637,6 +2637,66 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       stay in `work/`. The CC0 materials are downloaded into `work/cc0/` for these
       stills only; whether anything like them ships is the owner's separate decision.
 
+83. **What the device offers, where the processor's time goes at the Golden Gate mark,
+    and the city's draws joined** (2026-11-27; AMD, Wine 11; first step of the realism
+    plan, research 82; baseline and runs in `work/report/bench/`, `scripts/bench.sh`).
+    - What the device offers (reproduced; new log line "what this device offers", once at
+      start): through Wine's 32-bit Vulkan layer our DLL sees Vulkan 1.4.354 with
+      `KHR_acceleration_structure`, `KHR_ray_query`, `KHR_ray_tracing_pipeline`,
+      descriptor indexing, buffer device address, indirect draw count; acceleration
+      structures 1, ray queries 1, indirect draws with first instance 1, draw parameters
+      in shaders 1, textures chosen by index 1 (any index, partly bound, update after
+      bind). So ray tracing and drawing many draws from one buffer are open to the
+      renderer here. The Nvidia machine and the Steam Deck are owed (their logs will
+      carry the line).
+    - Baseline at the mark (`base-1280`, `base-2560`; capped at 60 fps, kit settings, 45 s
+      per run, three readings): at 1280x960 work 9.3 to 9.6 ms per frame, the game's scene
+      3.2 ms (our capture included), capture 1.7 ms, renderer 5.6 to 5.75 ms (main pass
+      3.2 to 3.3 ms for 10,600 draws with about 4,800 texture and 3,600 pipeline changes,
+      shadow map 1.2 to 1.35 of which 0.65 to 0.71 the kept casters, probe 0.66). At
+      2560x1440 work 11.0 to 11.3 ms, capture 1.9 to 2.0, renderer 6.4 to 6.5.
+    - Where the city's vertices come from (reproduced, `[vkr] ReportSources=n`; frames at
+      the race start, not at the mark): of the city's solid draws only about a quarter
+      come from the same memory with the same bytes as in the frame before, 60 % from the
+      same memory with other bytes, and 1,400 to 1,600 draws come from 370 to 440 places.
+      The game builds the city into memory it reuses within and between frames: a piece
+      cannot be known by its address, only by what it holds (as the kept shadow casters
+      are, research 49).
+    - Ceilings (reproduced; test switches `[vkr] TestSkipCity` bits 1 main, 2 shadow map,
+      4 probe, and `TestSkipCityCapture=1`; the picture is wrong in these runs): the
+      city's draws cost the main pass 1.8 ms (3.25 to 1.5), all three passes 2.35 ms
+      (render 5.7 to 3.3), work 9.4 to 7.1 ms. Left out of the capture as well (render
+      2.5, capture 0.7 ms): work 5.1 ms, and the game's "scene" fell from 3.2 to 2.2 ms,
+      so that figure holds our capture. The city's draws in the shadow map (0.2 ms) and
+      the probe (0.35 ms) matter little; the main pass's 6,800 do, at 0.26 µs each.
+    - Run lengths in the marked frame (offline, `mm2fix.mark1.frame`): 3,566 solid draws
+      without a placement of their own fall into 190 groups of one texture and state; the
+      3,242 see-through draws that write depth (the faint layer of cloud shadows over the
+      city) into 3. Research 77's runs of about two draws are the game's order, not the
+      number of states.
+    - The city's draws joined (`[vkr] BatchCity`, on; no menu line, the owner's rule of
+      2026-11-27: optimizations that leave the picture alone are always on): pieces of the
+      city (kind WORLD, no placement of their own, depth tested and written, not additive)
+      are grouped by everything a draw sends (pipeline, texture, depth layer, lights, the
+      block of values); each group's indices are copied together behind the frame's own
+      (`src/vkr/batch.h`, host test `test_batch.c`: order kept within a group, groups in
+      the order of their first piece, equal hashes of different states never joined) and
+      drawn in one call where the first piece was. See-through pieces come after all
+      solid ones. Used in the main pass, the shadow map and the probe. No shader changed.
+    - Result at the mark (reproduced, `batch-1280` against `base-1280`): main pass 3.2 to
+      3.3 ms to 2.2 ms (6,806 city draws in 305 calls; shadow map 214 in 2, probe 2,390 in
+      109), shadow pass 1.2 to 1.35 to 1.1 ms, work 9.3 to 9.6 ms to 8.1 to 8.3 ms per
+      frame, about 13 % of the processor's frame. The picture (paused at the mark, run
+      `batchcmp`): joined against one by one 0.15 to 0.23 % of pixels apart, two
+      pictures of the same paused scene 0.12 to 0.31 % (water, grass grain and wind keep
+      moving); the difference images show the same pattern. `race -k CityJoined` holds
+      it: picture, calls, and the main pass's time in both states in one paused run.
+    - Left for later: what remains of the main pass (4,100 draws of standing objects,
+      vehicles, people) are draws with placements of their own: the same mesh at many
+      places, for drawing by instance from one buffer. The capture's 1.1 ms for the city
+      could shrink if pieces known by content were kept on the graphics card between
+      frames (the owner's wish: the city kept, for speed and later for ray tracing).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

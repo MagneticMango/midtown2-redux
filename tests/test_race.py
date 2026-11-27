@@ -1076,5 +1076,66 @@ class MusicOn(unittest.TestCase):
         self.check_loaded(log)
 
 
+# The Golden Gate mark (research 82): the car's warp and the costliest view known
+GGB_WARP = ("-1748.1", "25.3", "-756.5", "222")
+
+
+def pixels_apart(a, b):
+    """How many pixels of two pictures differ by more than 2 % (ImageMagick's count)."""
+    r = subprocess.run(["magick", "compare", "-metric", "AE", "-fuzz", "2%", str(a), str(b), "null:"], capture_output=True, text=True)
+    return float((r.stderr or r.stdout).split()[0])
+
+
+class CityJoined(unittest.TestCase):
+    """The city's pieces drawn in groups of one state each (research 83; on by default, no
+    menu line, [vkr] BatchCity=0 for the old way): at the Golden Gate mark, paused, the
+    picture with the draws joined and drawn one by one differs no more than two pictures
+    of the same paused scene do (water, grass and wind keep moving), the main pass draws
+    the city in far fewer calls, and it takes less of the processor's time."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0") + "\n[warp]\nEnabled=1\n"
+        ctl = lambda name, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), name, *a], capture_output=True)
+
+        def script(name):
+            ctl(name, "warp", *GGB_WARP); time.sleep(8)
+            ctl(name, "key", "Escape"); time.sleep(3)
+            ctl(name, "shot", "on1"); time.sleep(1); ctl(name, "shot", "on2")
+            time.sleep(21)                                   # two statistics lines joined
+            ctl(name, "batch"); time.sleep(2); ctl(name, "shot", "off")
+            time.sleep(21)                                   # two one by one
+            ctl(name, "batch"); time.sleep(2); ctl(name, "shot", "on3")
+
+        drive("test-joined", ini, 1, script=script)
+        cls.log = fixlog("test-joined")
+        cls.dir = run_dir("test-joined")
+
+    def test_the_picture_is_the_same(self):
+        for shot in ("on1", "on2", "off", "on3"):
+            self.assertTrue((self.dir / f"{shot}.png").exists(), f"no picture {shot}")
+        noise = max(pixels_apart(self.dir / "on1.png", self.dir / "on2.png"), pixels_apart(self.dir / "on2.png", self.dir / "on3.png"))
+        apart = max(pixels_apart(self.dir / "on2.png", self.dir / "off.png"), pixels_apart(self.dir / "off.png", self.dir / "on3.png"))
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"joined against one by one: {apart} pixels; the paused scene by itself: {noise}")
+
+    def test_fewer_calls_and_less_time(self):
+        self.assertIn("vkr: the city's draws one by one", self.log)
+        joined = [(int(a), int(b)) for a, b in re.findall(r"city draws joined per frame: main pass (\d+) in (\d+) calls", self.log)]
+        self.assertTrue(joined and max(j for j, _ in joined) > 3000, f"the city was not joined at the mark: {joined}")
+        self.assertTrue(all(c * 5 < j for j, c in joined if j > 3000), f"draws and calls: {joined}")
+        # the main pass's time in the lines while joined, then while one by one (paused: the same scene)
+        lines = re.findall(r"(renderer time per frame.*?main pass ([\d.]+) \((\d+) draws\)|the city's draws (?:one by one|joined))", self.log)
+        mains, state, by = [], "joined", {"joined": [], "apart": []}
+        for whole, ms, _ in lines:
+            if whole.startswith("the city's draws"):
+                state = "apart" if whole.endswith("one by one") else "joined"
+            else:
+                by[state].append(float(ms))
+        self.assertTrue(by["joined"] and by["apart"], f"timing lines: {by}")
+        self.assertLess(min(by["joined"][-2:]), min(by["apart"][-2:]), f"main pass ms: {by}")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,8 @@
 #   scripts/spot.sh <run name> [place, default ggb] [ini file, default: the kit's settings]
 # Leaves the game running (end it with pkill -x midtown2.exe) and prints the run's folder;
 # the picture <place>.png there sits beside the marked one in <place>-vs-mark.png.
-# MM2_GS_SIZE as for run-wine.sh (1280x960 by default, the size of the marks).
+# MM2_GS_SIZE as for run-wine.sh (1280x960 by default, the size of the marks); then set
+# MM2_SCALE and MM2_XOFF as for ctl.sh click (2560x1440: 3 and 320).
 #
 # Places: car position and turn for the warp (scripts/ctl.sh <run> warp), then the camera
 # the mark recorded (x y z, heading in degrees: 0 = +z, 90 = +x) and the marked picture.
@@ -29,7 +30,7 @@ MM2_DISPLAY=gamescope MM2_DESKTOP=off MM2_RUN_FOR=0 MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh "$NAME" -nomovie -noaudio >/dev/null 2>&1 &
 sleep 8
 mv work/mm2fix.ini.owner work/mm2fix.ini 2>/dev/null   # the run has its copy
-MM2_SCALE=2 MM2_XOFF=0 scripts/enter-race.sh "$NAME" || exit 1
+MM2_SCALE=${MM2_SCALE:-2} MM2_XOFF=${MM2_XOFF:-0} scripts/enter-race.sh "$NAME" || exit 1
 sleep 4
 scripts/ctl.sh "$NAME" warp $CAR; sleep 6
 STATUS="work/run/$NAME/game/mm2fix.status"

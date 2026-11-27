@@ -79,6 +79,7 @@ static struct { uint32_t draw; int cls; } f_glows[MAX_FRAME_GLOWS]; static uint3
 static int g_tex_retry = 60; /* a texture the renderer refused is tried again after this many frames; [vkr] TestRetryEveryUse=1: at its next use, as before research 74 */
 #define TEX_RETRY_FRAMES g_tex_retry
 static LONGLONG st_tex_refused, st_tex_waiting; /* textures refused by the renderer; uses of one while it waits for its next try */
+static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
 static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */
 static int g_report_glows; /* [vkr] ReportGlows=n: list the glows of n statistics frames (diagnostic) */
@@ -681,6 +682,8 @@ static void tick(void)
             char file[MAX_PATH];
             snprintf(file, sizeof(file), "%smm2fix.shadows", game_dir());
             if (DeleteFileA(file)) { g_shadows = !g_shadows; log_printf("vkr: sun shadows %s (modern mode only)", g_shadows ? "on" : "off"); }
+            snprintf(file, sizeof(file), "%smm2fix.batch", game_dir()); /* (to compare the picture, research 83) */
+            if (DeleteFileA(file)) { g_batch_city = !g_batch_city; vkr_batch_city(g_batch_city); log_printf("vkr: the city's draws %s", g_batch_city ? "joined" : "one by one"); }
         }
     }
     snprintf(path, sizeof(path), "%smm2fix.vkr", game_dir());
@@ -777,6 +780,10 @@ static void init(void)
     if (cfg_int("vkr", "TestRetryEveryUse", 0)) g_tex_retry = 0;
     vkr_push_repeats(cfg_int("vkr", "PushRepeats", 0)); /* research 77 */
     vkr_test_twice(cfg_int("vkr", "TestTwice", 0)); /* test aid, research 76 */
+    vkr_test_skip_city(cfg_int("vkr", "TestSkipCity", 0)); /* test aid, research 83 */
+    g_batch_city = cfg_int("vkr", "BatchCity", 1); vkr_batch_city(g_batch_city); /* research 83 */
+    g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
+    g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */
     vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
     vkr_test_depth16(cfg_int("vkr", "TestDepth16", 0)); /* test aid: a 16-bit depth buffer as the game had (research 64) */
     vkr_test_fail(cfg_int("vkr", "TestFail", 0)); /* test aid: every n-th frame of the renderer fails on purpose */

@@ -174,6 +174,7 @@ static void push_draw(VkCommandBuffer cmd, const draw_push *p, int which)
 
 enum { T_WAIT, T_PREP, T_SHADOW, T_KEEP, T_ENV, T_MAIN, T_AFTER, T_SUBMIT, T_PRESENT, T_N };
 static double g_tpart[T_N], g_tfreq; static unsigned g_tframes; static LARGE_INTEGER g_tlast;
+static unsigned long g_tjoined[3], g_tgroups[3], g_tunjoined[3]; /* per frame summed: draws joined, the calls they became, draws that could not be joined (full) */
 static unsigned long g_tcalls[3]; /* draws recorded in the shadow, probe and main passes */
 static void tmark(int part)
 {
@@ -192,8 +193,15 @@ static void tlog(void)
     LOG("vkr: renderer counts per frame: left out of the shadow map %lu, of the probe %lu; main pass changes of lights %lu, depth layer %lu, pipeline %lu, texture %lu; blocks not sent again (the same as the one before): shadow %lu, probe %lu, main %lu",
         g_tculled[0] / g_tframes, g_tculled[1] / g_tframes, g_tbinds[0] / g_tframes, g_tbinds[1] / g_tframes, g_tbinds[2] / g_tframes, g_tbinds[3] / g_tframes,
         g_trepeat[0] / g_tframes, g_trepeat[1] / g_tframes, g_trepeat[2] / g_tframes);
+    if (g_tjoined[0] + g_tjoined[1] + g_tjoined[2] + g_tunjoined[0] + g_tunjoined[1] + g_tunjoined[2])
+        LOG("vkr: city draws joined per frame: main pass %lu in %lu calls, shadow map %lu in %lu, probe %lu in %lu; not joined for want of room: %lu, %lu, %lu",
+            g_tjoined[2] / g_tframes, g_tgroups[2] / g_tframes, g_tjoined[0] / g_tframes, g_tgroups[0] / g_tframes, g_tjoined[1] / g_tframes, g_tgroups[1] / g_tframes,
+            g_tunjoined[2] / g_tframes, g_tunjoined[0] / g_tframes, g_tunjoined[1] / g_tframes);
+    memset(g_tjoined, 0, sizeof(g_tjoined)); memset(g_tgroups, 0, sizeof(g_tgroups)); memset(g_tunjoined, 0, sizeof(g_tunjoined));
     memset(g_tpart, 0, sizeof(g_tpart)); memset(g_tcalls, 0, sizeof(g_tcalls)); memset(g_tculled, 0, sizeof(g_tculled)); memset(g_tbinds, 0, sizeof(g_tbinds)); memset(g_trepeat, 0, sizeof(g_trepeat)); g_tframes = 0;
 }
+
+#include "vkr_vk_batch.inc"
 
 int vkr_render(const vkr_frame *f, int width, int height)
 {
@@ -209,16 +217,16 @@ int vkr_render(const vkr_frame *f, int width, int height)
     VkCommandBuffer cmd;
     VkResult r;
     frame_ubo ubo;
-    uint32_t image, i, offs[2] = { 0, VKR_MAX_PASSES * UBO_STRIDE }, nsets = f->nlightsets < VKR_MAX_LIGHTSETS ? f->nlightsets : VKR_MAX_LIGHTSETS, cur_set = 0xFFFFFFFFu;
-    int slot, test_fail = 0, last_pipe = -1, overlay_runs = 0, modern, shadows, fogged = 0, env_on = 0;
+    uint32_t image, i, offs[2] = { 0, VKR_MAX_PASSES * UBO_STRIDE }, nsets = f->nlightsets < VKR_MAX_LIGHTSETS ? f->nlightsets : VKR_MAX_LIGHTSETS;
+    int slot, test_fail = 0, overlay_runs = 0, modern, shadows, fogged = 0, env_on = 0;
     frame_ubo main_ubo;
     uint32_t nlocal;
     uint32_t shadow_pass = 0;
     float other_rect[4] = { 0, 0, 0, 0 };
     VkPipeline *pipes;
-    uint32_t last_layer = 0xFFFFFFFFu;
     uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
-    VkDescriptorSet last_set = VK_NULL_HANDLE;
+    main_state ms;
+    int mjoin = g_batch_city;
     g_serial++;
     if (!g_started || width <= 0 || height <= 0) return 0;
     {
@@ -281,7 +289,8 @@ int vkr_render(const vkr_frame *f, int width, int height)
     if (g_test_fail && ++g_test_frames % (unsigned)g_test_fail == 0) test_fail = 1 + (int)(g_test_frames / (unsigned)g_test_fail) % 2;
     if (test_fail == 1) LOG("vkr: TEST: frame %u: no room for the vertices, on purpose", g_test_frames);
     if (test_fail == 1 || !fit_buffer(&g_vb[slot], (VkDeviceSize)f->nverts * sizeof(vkr_vertex) + 64, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ||
-        !fit_buffer(&g_ib[slot], (VkDeviceSize)f->nindices * 4 + 64, VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return 0;
+        !fit_buffer(&g_ib[slot], (VkDeviceSize)f->nindices * 4 * (g_batch_city ? 1 + BATCH_COPIES : 1) + 64, VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) return 0;
+    g_bused = 0; g_bcap = g_batch_city ? f->nindices * BATCH_COPIES : 0;
     r = vkAcquireNextImageKHR(g_dev, g_swap, UINT64_MAX, g_acquired[slot], VK_NULL_HANDLE, &image);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) { make_swapchain((uint32_t)width, (uint32_t)height); return 0; }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { LOG("vkr: acquire failed: %d", (int)r); return 0; }
@@ -427,23 +436,44 @@ int vkr_render(const vkr_frame *f, int width, int height)
             vkCmdBindIndexBuffer(cmd, g_ib[slot].buf, 0, VK_INDEX_TYPE_UINT32);
             uint32_t soffs[2] = { shadow_pass * UBO_STRIDE, VKR_MAX_PASSES * UBO_STRIDE }; /* the shadowed view's frame data */
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, soffs);
+            int sjoin = g_batch_city; /* (joined at the first piece of the city met) */
             for (i = 0; i < f->ndraws; i++) {
                 const vkr_draw *d = &f->draws[i];
-                const texture *t = &g_tex[(d->texture < MAX_TEXTURES && g_tex[d->texture].used) ? d->texture : 0];
-                VkDescriptorSet set = t->set[((d->flags & VKR_CLAMP_U) ? 1 : 0) | ((d->flags & VKR_CLAMP_V) ? 2 : 0)];
+                VkDescriptorSet set = tex_set(d);
                 draw_push push;
                 if (d->pass != shadow_pass || !d->index_count) continue;
+                if ((g_test_skip_city & 2) && d->kind == VKR_KIND_WORLD) continue;
                 /* Not what adds light or leaves no depth. Blended draws that write depth do cast: the
                  * game draws everything with a cut-out texture that way (trees, fences, building fronts). */
                 if (d->flags & (VKR_BLEND_ADD | VKR_NO_ZTEST | VKR_NO_ZWRITE | VKR_LINES)) continue;
                 if (d->kind == VKR_KIND_SKY || d->kind == VKR_KIND_SHADOW || d->kind == VKR_KIND_GLOW || d->kind == VKR_KIND_EFFECT) continue;
                 if (g_cull && cull_ortho(d->bound, main_ubo.light)) { g_tculled[0]++; continue; } /* outside the shadow map's square: casts nothing into it */
+                if (sjoin && city_piece(d)) {
+                    sjoin = 0;
+                    if (batch_start(f)) {
+                        uint32_t j, g, key[34];
+                        for (j = i; j < f->ndraws; j++) {
+                            const vkr_draw *e = &f->draws[j];
+                            if (e->pass != shadow_pass || !city_piece(e) || (g_cull && cull_ortho(e->bound, main_ubo.light))) continue;
+                            /* the texture counts only where the shader reads it: cut-outs */
+                            key[0] = (e->flags & (VKR_ALPHATEST | VKR_BLEND_ALPHA)) ? tex_index(e) | (e->flags & (VKR_CLAMP_U | VKR_CLAMP_V)) << 16 : 0xFFFFFFFFu;
+                            shadow_push(&push, e); memcpy(key + 1, &push, sizeof(push));
+                            batch_take(e, j, key, 1 + sizeof(push) / 4, 0);
+                        }
+                        if (batch_place(f, slot, 0))
+                            for (g = 0; g < g_b.ngroups; g++) {
+                                const vkr_draw *r = &f->draws[g_bdraw[g_b.groups[g].first_item]];
+                                VkDescriptorSet rs = tex_set(r);
+                                if (rs != bound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &rs, 0, NULL); bound = rs; }
+                                shadow_push(&push, r); push_draw(cmd, &push, 0);
+                                vkCmdDrawIndexed(cmd, g_b.groups[g].count, 1, g_b.groups[g].first, 0, 0); g_tcalls[0]++;
+                                g_shadow_info[2] += (int)g_b.groups[g].members;
+                            }
+                    }
+                }
+                if (g_batch_city && g_bmark && JOINED(i)) continue;
                 if (set != bound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL); bound = set; }
-                memset(&push, 0, sizeof(push));
-                push_world(&push, d, 1);
-                push.ambient_ref[3] = d->alpha_ref;
-                push.diffuse[3] = 1.0f;
-                push.emissive_flags[3] = (float)(((d->flags & VKR_TEXTURED) ? 2 : 0) | ((d->flags & VKR_ALPHATEST) ? 4 : 0) | ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
+                shadow_push(&push, d);
                 push_draw(cmd, &push, 0);
                 vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0); g_tcalls[0]++;
                 g_shadow_info[2]++;
@@ -453,7 +483,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             if (f->keep_casters) keep_casters(f, shadow_pass);
             tmark(T_KEEP);
             g_keep_drawn = 0;
-            if (f->keep_casters && g_kept && !g_keep_off && g_keep_n) {
+            if (f->keep_casters && g_kept && !g_keep_off && g_keep_n && !(g_test_skip_city & 2)) {
                 float reach = f->shadow_distance + 150.0f;
                 uint32_t s;
                 int plain, plain_unset = 1;
@@ -534,33 +564,56 @@ int vkr_render(const vkr_frame *f, int width, int height)
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0_env[slot], 2, eoffs);
             for (city = 0; city < 2; city++) { /* first the sky, then the ground and the buildings over it */
                 VkDescriptorSet ebound = VK_NULL_HANDLE;
+                int pjoin = city && g_batch_city;
                 if (city && !(g_env_pipe_z || make_pipeline(0, &g_env_pipe_z, 2))) break;
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, city ? g_env_pipe_z : g_env_pipe);
                 for (i = 0; i < f->ndraws; i++) {
                     const vkr_draw *d = &f->draws[i];
-                    const texture *t = &g_tex[(d->texture < MAX_TEXTURES && g_tex[d->texture].used) ? d->texture : 0];
-                    VkDescriptorSet set = t->set[((d->flags & VKR_CLAMP_U) ? 1 : 0) | ((d->flags & VKR_CLAMP_V) ? 2 : 0)];
+                    VkDescriptorSet set = tex_set(d);
                     uint32_t ls = (d->flags & VKR_LIT) && d->lights < VKR_MAX_LIGHTSETS ? d->lights : 0;
                     draw_push push;
                     if (d->pass != shadow_pass || !d->index_count || (d->flags & VKR_LINES)) continue;
                     if (city ? (d->kind != VKR_KIND_WORLD && d->kind != VKR_KIND_STATIC) : d->kind != VKR_KIND_SKY) continue;
+                    if ((g_test_skip_city & 4) && d->kind == VKR_KIND_WORLD) continue;
                     if (city && ((d->flags & VKR_BLEND_ADD) || ((d->flags & VKR_BLEND_ALPHA) && !(d->flags & VKR_ALPHATEST)))) continue;
                     if (city && g_cull && cull_face(d->bound, main_ubo.cam, g_env_fwd[face], g_env_right[face], g_env_up[face])) { g_tculled[1]++; continue; } /* not in this view's direction */
+                    if (pjoin && city_piece(d)) {
+                        pjoin = 0;
+                        if (batch_start(f)) {
+                            uint32_t j, g, key[35];
+                            for (j = i; j < f->ndraws; j++) {
+                                const vkr_draw *e = &f->draws[j];
+                                if (e->pass != shadow_pass || !city_piece(e) || ((e->flags & VKR_BLEND_ALPHA) && !(e->flags & VKR_ALPHATEST))) continue;
+                                if (g_cull && cull_face(e->bound, main_ubo.cam, g_env_fwd[face], g_env_right[face], g_env_up[face])) continue;
+                                key[0] = (e->flags & VKR_LIT) && e->lights < VKR_MAX_LIGHTSETS ? e->lights : 0;
+                                key[1] = tex_index(e) | (e->flags & (VKR_CLAMP_U | VKR_CLAMP_V)) << 16;
+                                probe_push(&push, e); memcpy(key + 2, &push, sizeof(push));
+                                batch_take(e, j, key, 2 + sizeof(push) / 4, 1);
+                            }
+                            if (batch_place(f, slot, 1))
+                                for (g = 0; g < g_b.ngroups; g++) {
+                                    const vkr_draw *r = &f->draws[g_bdraw[g_b.groups[g].first_item]];
+                                    VkDescriptorSet rs = tex_set(r);
+                                    uint32_t rl = g_b.groups[g].key[0];
+                                    if (rl != eset) {
+                                        eset = rl; eoffs[1] = (VKR_MAX_PASSES + rl) * UBO_STRIDE;
+                                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0_env[slot], 2, eoffs);
+                                        ebound = VK_NULL_HANDLE;
+                                    }
+                                    if (rs != ebound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &rs, 0, NULL); ebound = rs; }
+                                    probe_push(&push, r); push_draw(cmd, &push, 1);
+                                    vkCmdDrawIndexed(cmd, g_b.groups[g].count, 1, g_b.groups[g].first, 0, 0); g_tcalls[1]++;
+                                }
+                        }
+                    }
+                    if (city && g_batch_city && g_bmark && JOINED(i)) continue;
                     if (ls != eset) {
                         eset = ls; eoffs[1] = (VKR_MAX_PASSES + ls) * UBO_STRIDE;
                         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0_env[slot], 2, eoffs);
                         ebound = VK_NULL_HANDLE;
                     }
                     if (set != ebound) { vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL); ebound = set; }
-                    memset(&push, 0, sizeof(push));
-                    push_world(&push, d, 1);
-                    memcpy(push.diffuse, d->diffuse, 16);
-                    memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
-                    memcpy(push.emissive_flags, d->emissive, 12);
-                    push.depth[0] = 0.0f; push.depth[1] = 1.0f; push.depth[3] = (float)d->kind;
-                    /* blended cut-outs are drawn solid here: only their clearly solid parts (a faint layer over a wall would cover it) */
-                    if ((d->flags & VKR_BLEND_ALPHA) && push.ambient_ref[3] < 0.5f) push.ambient_ref[3] = 0.5f;
-                    push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) | ((d->flags & VKR_PLANT) ? 4096 : 0));
+                    probe_push(&push, d);
                     push_draw(cmd, &push, 1);
                     vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0); g_tcalls[1]++;
                 }
@@ -577,13 +630,12 @@ int vkr_render(const vkr_frame *f, int width, int height)
     vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
     vkCmdBindVertexBuffers(cmd, 0, 1, &g_vb[slot].buf, &zero);
     vkCmdBindIndexBuffer(cmd, g_ib[slot].buf, 0, VK_INDEX_TYPE_UINT32);
+    ms.cmd = cmd; ms.f = f; ms.pipes = pipes; ms.modern = modern; ms.slot = slot; ms.last_pipe = -1;
+    ms.nsets = nsets; ms.cur_set = 0xFFFFFFFFu; ms.last_layer = 0xFFFFFFFFu; ms.offs[0] = offs[0]; ms.offs[1] = offs[1]; ms.last_set = VK_NULL_HANDLE;
     for (i = 0; i < f->ndraws; i++) {
         const vkr_draw *d = &f->draws[i];
-        int key = pipeline_key(d->flags);
-        const texture *t = &g_tex[(d->texture < MAX_TEXTURES && g_tex[d->texture].used) ? d->texture : 0];
-        VkDescriptorSet set = t->set[((d->flags & VKR_CLAMP_U) ? 1 : 0) | ((d->flags & VKR_CLAMP_V) ? 2 : 0)];
-        draw_push push;
         if (!d->index_count || d->pass >= npasses) continue;
+        if ((g_test_skip_city & 1) && d->kind == VKR_KIND_WORLD) continue;
         /* our reflections take the place of the game's painted-on shine */
         if (modern && f->hide_shine && g_refl_fb && f->reflections > 0.0f && d->kind == VKR_KIND_VEHICLE &&
             (d->flags & VKR_BLEND_ADD) && !(d->flags & VKR_NO_ZWRITE)) { g_shine_hidden++; continue; }
@@ -612,42 +664,37 @@ int vkr_render(const vkr_frame *f, int width, int height)
             if (p->clear_depth) ca[na++] = (VkClearAttachment){ .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, .clearValue = { .depthStencil = { 1.0f, 0 } } };
             cr.rect = sc;
             if (na) vkCmdClearAttachments(cmd, na, ca, 1, &cr);
-            offs[0] = d->pass * UBO_STRIDE;
+            ms.offs[0] = d->pass * UBO_STRIDE;
             cur_pass = d->pass;
-            cur_set = 0xFFFFFFFFu;
+            ms.cur_set = 0xFFFFFFFFu;
         }
-        if ((d->flags & VKR_LIT) ? (d->lights != cur_set && d->lights < nsets) : cur_set == 0xFFFFFFFFu) { /* other lights (or a new pass) */
-            cur_set = (d->flags & VKR_LIT) ? d->lights : 0;
-            offs[1] = (VKR_MAX_PASSES + cur_set) * UBO_STRIDE;
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
-            g_tbinds[0]++;
+        if (mjoin && city_piece(d)) {
+            /* the city's pieces of this view, joined: drawn here, at the first one */
+            mjoin = 0;
+            if (batch_start(f)) {
+                uint32_t j, g, key[38], solid;
+                draw_push push;
+                for (j = i; j < f->ndraws; j++) {
+                    const vkr_draw *e = &f->draws[j];
+                    if (e->pass != d->pass || !city_piece(e)) continue;
+                    key[0] = (e->flags & VKR_BLEND_ALPHA) ? 1 : 0; /* see-through ones after all solid ones */
+                    key[1] = (uint32_t)pipeline_key(e->flags);
+                    key[2] = tex_index(e) | (e->flags & (VKR_CLAMP_U | VKR_CLAMP_V)) << 16;
+                    key[3] = e->layer;
+                    key[4] = (e->flags & VKR_LIT) ? e->lights : 0xFFFFFFFFu;
+                    key[5] = 0;
+                    main_push(&push, f, e, modern); memcpy(key + 6, &push, sizeof(push));
+                    batch_take(e, j, key, 6 + sizeof(push) / 4, 2);
+                }
+                if (batch_place(f, slot, 2))
+                    for (solid = 0; solid < 2; solid++)
+                        for (g = 0; g < g_b.ngroups; g++)
+                            if (g_b.groups[g].key[0] == solid)
+                                main_draw(&ms, &f->draws[g_bdraw[g_b.groups[g].first_item]], g_b.groups[g].first, g_b.groups[g].count);
+            }
         }
-        if (d->layer != last_layer) {
-            /* towards the viewer: a few steps of the depth buffer plus the depth change across one pixel,
-             * which is what separates two triangles of one plane at flat angles */
-            vkCmdSetDepthBias(cmd, -24.0f * (float)d->layer, 0.0f, -1.0f * (float)d->layer);
-            last_layer = d->layer; g_tbinds[1]++;
-        }
-        if (key != last_pipe) {
-            if (!pipes[key] && !make_pipeline(key, &pipes[key], modern)) continue;
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipes[key]);
-            last_pipe = key; g_tbinds[2]++;
-        }
-        if (set != last_set) {
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &set, 0, NULL);
-            last_set = set; g_tbinds[3]++;
-        }
-        push_world(&push, d, modern);
-        memcpy(push.diffuse, d->diffuse, 16);
-        memcpy(push.ambient_ref, d->ambient, 12); push.ambient_ref[3] = d->alpha_ref;
-        memcpy(push.emissive_flags, d->emissive, 12);
-        push.depth[0] = d->depth_min; push.depth[1] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; push.depth[2] = f->show_kinds ? (float)(d->kind + 1) : 0.0f; push.depth[3] = (float)d->kind;
-        push.emissive_flags[3] = (float)((d->flags & (VKR_LIT | VKR_TEXTURED | VKR_ALPHATEST)) | ((d->flags & VKR_FOG) ? 8 : 0) | ((d->flags & VKR_VERTEX_DIFFUSE) ? 16 : 0) |
-                                         ((d->flags & VKR_BLEND_ALPHA) ? 32 : 0) | ((d->flags & VKR_BLEND_ADD) ? 64 : 0) | (g_dual_blend ? 128 : 0) |
-                                         (d->material == VKR_MAT_WATER ? 256 : 0) | (d->material == VKR_MAT_LACQUER ? 512 : 0) | (d->material == VKR_MAT_GLASS ? 1024 : 0) | (d->material == VKR_MAT_GROUND ? 2048 : 0) | (d->material == VKR_MAT_PLANT || d->material == VKR_MAT_PALM ? 4096 : 0) | (d->material == VKR_MAT_PALM ? 8192 : 0));
-        if (g_test_twice != 2) push_draw(cmd, &push, 2); /* TestTwice=2: none (research 77: the ceiling) */
-        if (g_test_twice == 1) vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push); /* test aid: what one call costs */
-        vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0); g_tcalls[2]++;
+        if (g_batch_city && g_bmark && JOINED(i)) continue;
+        main_draw(&ms, d, d->first_index, d->index_count);
     }
     if (modern) { /* the scene is complete: bring it to the window's picture */
         vkCmdEndRenderPass(cmd);

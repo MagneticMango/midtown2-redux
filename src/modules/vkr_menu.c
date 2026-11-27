@@ -58,7 +58,24 @@ int menu_take_keys(unsigned char *keys, unsigned size)
     return taken;
 }
 
-static int selectable(const menu_item *it) { return it->kind != MENU_HEADING; }
+static int selectable(const menu_item *it) { return it->kind != MENU_HEADING && it->kind != MENU_COLUMN; }
+
+/* Which column and row of the panel an item is on: a MENU_COLUMN item starts a column (as its heading). */
+static void place(const menu_item *items, int i, int *col, int *row)
+{
+    int c = 0, r = 0, k;
+    for (k = 0; k <= i; k++) {
+        if (items[k].kind == MENU_COLUMN && k > 0) { c++; r = 0; }
+        if (k < i) r++;
+    }
+    *col = c; *row = r;
+}
+static void extent(const menu_item *items, int n, int *cols, int *rows)
+{
+    int i, c, r;
+    *cols = 1; *rows = 0;
+    for (i = 0; i < n; i++) { place(items, i, &c, &r); if (c + 1 > *cols) *cols = c + 1; if (r + 1 > *rows) *rows = r + 1; }
+}
 
 static int shown(const menu_item *it) /* a switch as 0 or 1; a value in percent, or in centimetres for one in metres */
 {
@@ -142,13 +159,15 @@ void menu_tick(menu_item *items, int n)
 }
 
 /* Where things are in a picture h pixels high: shared by the drawing and the mouse. */
-typedef struct { int s, line, wide, x0, y0, tall, first; } layout;
-static layout lay_out(int h, int n)
+typedef struct { int s, line, wide, x0, y0, tall, first, cols, col_wide; } layout;
+static layout lay_out(int h, const menu_item *items, int n)
 {
     layout l;
+    int rows;
+    extent(items, n, &l.cols, &rows);
     l.s = h >= 900 ? 2 : 1;
-    l.line = 10 * l.s; l.wide = 46 * 6 * l.s + 16 * l.s; l.x0 = 12 * l.s; l.y0 = 10 * l.s;
-    l.tall = (n + 4) * l.line + 10 * l.s;
+    l.line = 10 * l.s; l.col_wide = 46 * 6 * l.s + 16 * l.s; l.wide = l.col_wide * l.cols; l.x0 = 12 * l.s; l.y0 = 10 * l.s;
+    l.tall = (rows + 4) * l.line + 10 * l.s;
     if (l.tall > h - l.y0) l.tall = h - l.y0;
     l.first = l.y0 + 6 * l.s + l.line + 4 * l.s;
     return l;
@@ -158,7 +177,7 @@ void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left,
 {
     static int left_was, right_was;
     static unsigned held_since, last_step;
-    layout l = lay_out(h, n);
+    layout l = lay_out(h, items, n);
     unsigned now = menu_now();
     int click_l = left && !left_was, click_r = right && !right_was, i;
     (void)w;
@@ -168,8 +187,12 @@ void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left,
     if (click_l || click_r) held_since = last_step = now;
     else if ((left || right) && now - held_since > 500 && now - last_step > 70) { last_step = now; click_l = left; click_r = right && !left; } /* held: the value runs */
     if (mx < l.x0 || mx >= l.x0 + l.wide || my < l.first - l.s) return;
-    i = (my - (l.first - l.s)) / l.line;
-    if (i < 0 || i >= n || l.first + (i + 1) * l.line >= l.y0 + l.tall - l.line || !selectable(&items[i])) return;
+    {
+        int col = (mx - l.x0) / l.col_wide, row = (my - (l.first - l.s)) / l.line, c, r;
+        if (l.first + (row + 1) * l.line >= l.y0 + l.tall - l.line) return;
+        for (i = 0; i < n; i++) { place(items, i, &c, &r); if (c == col && r == row) break; }
+    }
+    if (i >= n || !selectable(&items[i])) return;
     g_line = i;
     if (!click_l && !click_r) return;
     if (items[i].kind == MENU_SAVE) { if (held_since == last_step) save_all(items, n); return; }
@@ -230,24 +253,27 @@ static void text(const canvas *c, int x, int y, const char *t, unsigned r, unsig
 
 void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const char *note, const char *status)
 {
-    layout l = lay_out(h, n);
+    layout l = lay_out(h, items, n);
     canvas c = { rgba, w, h, l.s };
-    int s = l.s, line = l.line, wide = l.wide, x0 = l.x0, y0 = l.y0, tall = l.tall, i, y;
+    int s = l.s, line = l.line, wide = l.wide, x0 = l.x0, y0 = l.y0, tall = l.tall, cw = l.col_wide, i, y, col, row, cx;
     if (!g_open || !rgba) return;
     fill(&c, x0, y0, x0 + wide, y0 + tall, 12, 16, 24, 255);
     text(&c, x0 + 8 * s, y0 + 6 * s, "MM2FIX GRAPHICS", 255, 210, 90);
     if (status) text(&c, x0 + wide - 8 * s - (int)strlen(status) * 6 * s, y0 + 6 * s, status, 150, 230, 150); /* the frame rate */
-    y = l.first;
-    for (i = 0; i < n && y + line < y0 + tall - line; i++, y += line) {
+    for (i = 0; i < n; i++) {
         const menu_item *it = &items[i];
         char value[24] = "";
-        if (it->kind == MENU_HEADING) { text(&c, x0 + 8 * s, y + s, it->label, 120, 170, 230); continue; }
-        if (i == g_line) fill(&c, x0 + 4 * s, y - s, x0 + wide - 4 * s, y + 8 * s, 40, 92, 165, 255);
+        place(items, i, &col, &row);
+        y = l.first + row * line; cx = x0 + col * cw;
+        if (y + line >= y0 + tall - line) continue;
+        if (it->kind == MENU_COLUMN) { text(&c, cx + 8 * s, y + s, it->label, 255, 210, 90); continue; }
+        if (it->kind == MENU_HEADING) { text(&c, cx + 8 * s, y + s, it->label, 120, 170, 230); continue; }
+        if (i == g_line) fill(&c, cx + 4 * s, y - s, cx + cw - 4 * s, y + 8 * s, 40, 92, 165, 255);
         if (it->kind == MENU_SAVE) snprintf(value, sizeof(value), "%s", g_saved_at && menu_now() - g_saved_at < 2500 ? "SAVED" : "ENTER OR CLICK");
         else if (it->kind == MENU_SWITCH) snprintf(value, sizeof(value), "%s", *(int *)it->value ? "ON" : "OFF");
         else snprintf(value, sizeof(value), "%d %s", (int)(*(float *)it->value * 100.0f + 0.5f), it->kind == MENU_CM ? "CM" : "%");
-        text(&c, x0 + 16 * s, y, it->label, 235, 235, 235);
-        text(&c, x0 + wide - 8 * s - (int)strlen(value) * 6 * s, y, value, 255, 255, 255);
+        text(&c, cx + 16 * s, y, it->label, 235, 235, 235);
+        text(&c, cx + cw - 8 * s - (int)strlen(value) * 6 * s, y, value, 255, 255, 255);
     }
     text(&c, x0 + 8 * s, y0 + tall - line - 2 * s, note ? note : "ARROWS OR MOUSE (LEFT + / RIGHT -)   F9: CLOSE", 150, 160, 175);
     if (g_mx >= 0 && g_my >= 0) { /* our own pointer: an arrow head with a dark edge */

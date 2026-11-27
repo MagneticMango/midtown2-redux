@@ -73,6 +73,57 @@ static int is_identity(const D3DMATRIX *m)
     return !memcmp(m, id, sizeof(id));
 }
 
+/* ---- where the game's city draws come from (research 83) ----
+ * [vkr] ReportSources=n: for n frames, every draw of the city (kind WORLD) is noted with
+ * the memory its vertices and indices come from and a sum over their bytes; at the next
+ * frame's start the notes are held against the frame before: how many draws come from
+ * the same memory with the same bytes, the same memory with other bytes, memory not seen
+ * before. Tells whether a piece of the city can be known again by where it comes from. */
+typedef struct { const void *src, *idx; DWORD nv, ni, stride; uint32_t sum; int blend; } source_note;
+#define MAX_SOURCE_NOTES 32768
+static source_note *g_src_cur, *g_src_prev; static int g_src_ncur, g_src_nprev;
+static int g_report_sources; /* frames left to report */
+static int g_test_skip_capture; /* test aid ([vkr] TestSkipCityCapture=1): the city's draws are dropped at the start of the capture (research 83: its ceiling) */
+static uint32_t bytes_sum(const BYTE *p, DWORD n, uint32_t h) { DWORD i; for (i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u; return h; }
+static int note_cmp(const void *a, const void *b)
+{
+    const source_note *x = a, *y = b;
+    if (x->src != y->src) return (ULONG_PTR)x->src < (ULONG_PTR)y->src ? -1 : 1;
+    if (x->idx != y->idx) return (ULONG_PTR)x->idx < (ULONG_PTR)y->idx ? -1 : 1;
+    return x->nv != y->nv ? (x->nv < y->nv ? -1 : 1) : x->ni != y->ni ? (x->ni < y->ni ? -1 : 1) : 0;
+}
+static void note_source(const BYTE *src, DWORD stride, DWORD nv, const WORD *idx, DWORD ni, int blend)
+{
+    source_note *n;
+    if (!g_src_cur && !(g_src_cur = calloc(MAX_SOURCE_NOTES, sizeof(*g_src_cur)))) return;
+    if (!g_src_prev && !(g_src_prev = calloc(MAX_SOURCE_NOTES, sizeof(*g_src_prev)))) return;
+    if (g_src_ncur >= MAX_SOURCE_NOTES || !src) return;
+    n = &g_src_cur[g_src_ncur++];
+    n->src = src; n->idx = idx; n->nv = nv; n->ni = ni; n->stride = stride; n->blend = blend;
+    n->sum = bytes_sum(src, nv * stride, 2166136261u);
+    if (idx) n->sum = bytes_sum((const BYTE *)idx, ni * 2, n->sum);
+}
+static void report_sources(void)
+{
+    int i, same = 0, other = 0, fresh = 0, bsame = 0, bother = 0, bfresh = 0, blended = 0, ptrs = 0;
+    if (!g_src_ncur) return;
+    qsort(g_src_cur, (size_t)g_src_ncur, sizeof(*g_src_cur), note_cmp);
+    for (i = 0; i < g_src_ncur; i++) {
+        const source_note *c = &g_src_cur[i], *p = g_src_nprev ? bsearch(c, g_src_prev, (size_t)g_src_nprev, sizeof(*c), note_cmp) : NULL;
+        if (!i || c->src != g_src_cur[i - 1].src) ptrs++;
+        if (c->blend) blended++;
+        if (!p) { if (c->blend) bfresh++; else fresh++; }
+        else if (p->sum == c->sum) { if (c->blend) bsame++; else same++; }
+        else { if (c->blend) bother++; else other++; }
+    }
+    if (g_src_nprev)
+        log_printf("vkr: city sources: %d draws (%d blended) from %d places in memory; against the frame before: same place and bytes %d (blended %d), same place other bytes %d (blended %d), place not seen %d (blended %d)",
+                   g_src_ncur, blended, ptrs, same, bsame, other, bother, fresh, bfresh);
+    { source_note *t = g_src_prev; g_src_prev = g_src_cur; g_src_cur = t; }
+    g_src_nprev = g_src_ncur; g_src_ncur = 0;
+    if (--g_report_sources <= 0) g_report_sources = 0;
+}
+
 static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD stride, const BYTE *src, DWORD nverts, const WORD *idx, DWORD nidx)
 {
     unsigned long long t0 = g_capture_timed ? fast_ticks() : 0;
@@ -96,6 +147,15 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         g_nplanes = 0; g_nboxes = 0; memset(g_plane_head, 0, sizeof(g_plane_head));
         g_piece_stamp++;
         base = first = 0;
+        if (g_report_sources > 0) report_sources();
+    }
+    if (g_report_sources > 0 || g_test_skip_capture) {
+        unsigned kind, object;
+        scene_current(&kind, &object);
+        if (kind == VKR_KIND_WORLD) {
+            if (g_report_sources > 0) note_source(src, stride, nverts, idx, nidx, s_rs[D3DRENDERSTATE_ALPHABLENDENABLE] != 0);
+            if (g_test_skip_capture) { st_skipped++; return; }
+        }
     }
     if (g_verify_frames > 0) verify_state(d);
     ntri = prim == D3DPT_TRIANGLELIST ? n / 3 : (prim == D3DPT_TRIANGLESTRIP || prim == D3DPT_TRIANGLEFAN) ? (n >= 3 ? n - 2 : 0) : 0;
