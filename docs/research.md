@@ -2970,6 +2970,145 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       4x). Automatic exposure at night sits at its limit (+0.6 stops), in effect a fixed
       lift there.
 
+88. **The sky and the haze, two enhanced options** (2026-11-27; `[vkr] Sky`, `SkyStrength`,
+    `[vkr] Haze`, `HazeStrength`, each off as shipped; AMD, the Golden Gate mark at 1280x960
+    capped at 60 fps; the owner waived the stills before building for this package and
+    reviews the result; pictures in `work/report/sky/`).
+    - What the game gives (reproduced; new statistics line "the game's light in the last
+      frame", runs `before-*` at the mark, logs in `work/report/sky/`): the light the frame
+      takes for the sun (the brightest travelling downward) and the haze colour of the road
+      view, by time and weather: noon travels -0.22 -0.84 -0.49, colour 0.95 0.90 1.00, haze
+      0.63 0.67 0.78; morning -0.58 -0.20 0.79, 0.90 0.90 0.80, haze 0.98 0.90 0.78; evening
+      0.86 -0.20 0.47, 1.00 0.95 0.80, haze 0.94 0.78 0.65; night -0.46 -0.38 0.80, 0.40 0.60
+      1.00 (the moon, blue), haze 0.08 0.08 0.16; cloudy -0.43 -0.84 -0.32, 1.00 1.00 1.00;
+      foggy -0.17 -0.99 0.00, 0.90 0.90 0.90; raining -0.43 -0.84 -0.32, 0.70 0.60 0.60. The
+      game's fog at the mark runs from 600 to 1,000 m. So neither the sun's height nor the
+      shadows' strength tells night from day: the moon travels 38 % downward (the morning
+      sun 20 %), and the sun shadows are drawn at full strength on a clear night (research 47
+      chose that; `fr.sun.w` is 0 only in rain, and in the reflection probe's views). The
+      light's colour does tell: white and bright by day, blue and dim at night. The seam
+      now carries that light whatever the shadows (`vkr_frame.sun_travel`, `sun_color`, and
+      `weather`).
+    - The game's sky (looked at in the archive, `tools/tex.py`; names read from the
+      pictures, hypothesis): one painted dome per weather and time (`sky_pn_f` clear noon,
+      `sky_pa_f`, `sky_pd_f` dusk, `sky_pm_f` night; `c`, `f`, `r` cloudy, foggy, rain),
+      clouds painted in. Kind "sky" of module scene.
+    - The sky (`src/vkr/sky.h`, mirrored in `modern.frag`; host test `test_sky.c`): the clear
+      sky is Preetham, Shirley and Smits' analytic daylight model (1999; brightness and
+      colour each a Perez function of the angle from the zenith and from the sun, turbidity
+      2.4), worked out per pixel of the game's sky draws. Where the game's sky is coloured
+      (its blue by day: colourfulness 0.55 to 0.75, measured) the model takes its place;
+      its clouds (bluish white and grey, below about 0.45) stay as painted. Its brightness
+      is tied to the game's: the clear horizon at right angles to the sun is 0.75 times as
+      bright as the view's haze colour. Within 17 degrees of the horizon the colour is the
+      haze colour's, at the model's brightness (Preetham's horizon is a little pink). The
+      game's own fog then fades the far city into the sky behind it in each direction (the
+      model's horizon is brighter towards the sun), not into one flat colour, so the far
+      end meets the sky without a step. The sun: a disc (0.4 degrees, 20 times the sky's
+      brightness at the sun) and a glow round it (falling to 1/e at 1.8 and 6.6 degrees),
+      half as strong through the game's painted clouds. Daylight comes from the light's
+      colour (`sky_daylight`): 1 at noon, morning and evening, 0 at night. Weather: clear
+      all of it, cloudy half of the blue and 30 % of the sun, fog and rain none: there the
+      game's own sky stays. The reflection probe draws its six views with the same shader
+      and the frame data of the road view, so reflections show the same sky (seen in the
+      test view `ReflShow=2`, run `sky4-probe`: the upward view shows the model's blue, the
+      glow round the sun and the dome's clouds); the disc is left out there (water, paint
+      and glass add their own glint). Every view but one looking straight down (the map)
+      gets the sky and the haze, the rear mirror's as well (not looked at).
+    - Three things changed after the first pictures (reproduced, runs `sky1-noon`,
+      `sky3-evening-sun`, `sky4-probe`): tied 1:1 to the haze colour and without a roll-off,
+      the sky looking towards the noon sun (the mark faces 18 degrees from its direction,
+      57 degrees below it) was nearly white, 0.75 0.82 0.96 in display values against the
+      game's 0.28 0.44 0.75. Now the brightness rolls off towards three times the tied
+      level, and the colour is 1.3 times as far from grey as the model's (choices of look,
+      not physics: Preetham's day sky is paler than a photograph of one). Facing the
+      evening sun, the model replaced the game's painted sunset with a pale glow; Preetham's
+      fit is weakest with a low sun. Now the model's share falls to nothing below about 10
+      degrees of sun (full from 30): morning and evening keep the game's dawn and dusk and
+      get the sun's disc and glow only, which sit inside the bright patch the painting has
+      there (`work/report/sky/evening-sun-*`). And the first colour limit for clouds (0.10 to
+      0.35) took the bluish clouds round the dome's top for sky (seen in the probe's upward
+      view); now 0.25 to 0.55.
+    - The haze (`modern.frag`, after everything else of a surface): light from a surface d
+      metres away keeps exp(-tau): Rayleigh's extinction at sea level (5.8, 13.5, 33.1 per
+      million metres for red, green, blue) plus the aerosols' (20 per million at sea level
+      on a clear day), the latter thinning with height over 600 m (the integral along the
+      path, `sky_haze_path`: the bay is hazier than the hills); both taken 8 times as thick
+      as real air (the game's far city is a kilometre away and its fog ends there; a real
+      view shows this much over several kilometres). In its place comes the air's light:
+      the model's clear sky just above the horizon in that direction (brighter and warmer
+      towards the sun, bluer away from it), by daylight and weather mixed with the game's
+      haze colour (at night, in fog and rain the haze colour alone). Light that is added
+      (glows) is only dimmed; reflections, lamps' light and the reflection pass's mirror
+      value are dimmed alike; the sky is not hazed, and only what the game fogs is (its
+      world). The first version hazed every draw of every view but the map, and the game's
+      pause panel, which it draws into the scene with a camera of its own (a second view,
+      no fogged draws), turned pale in fog (reproduced, `race -k Haze`, run
+      `test-haze-fog`: the panel 0.15 lighter in display values). Weather thickens it: cloudy 1.4, foggy
+      2.5, raining 2 times. At 100 %, from the camera at the mark, a surface 600 m away keeps
+      about 84 % of its light (blue 78 %), one 10 m away all but 0.3 % (host test). The
+      game's own linear fog still comes after and hides the far end as before.
+    - Seen (reproduced, `work/report/sky/<when>-four.png`: off, Sky, Haze, both, toggled in
+      one run each, standing at the mark, unpaused, the traffic differs; `<when>-off-both.png`
+      the two ends; judged by eye): by day (`day`) the sky towards the sun is a paler,
+      lilac-tinged blue with the game's white clouds kept, deeper blue facing away from the
+      sun (run `sky5-away`, towards the bridge); the hill and the far city are paler and
+      bluer with the haze, the street and the car as before. Facing the evening sun
+      (`evening-sun`) the painted sunset stays and the sun stands in it as a small white
+      disc in a soft glow; at the mark in the evening and in the morning (sun behind or to
+      the side) the sky is as before, the haze warm. At night, in fog and in rain the sky is
+      the game's; the haze dims the far lamps a little at night, greys the far end a little
+      more in fog and rain (the game's fog still hides it). Cloudy: the gaps between the
+      painted clouds take half of the model's blue.
+    - Tests: host `test_sky.c` (off gives all zeros; zenith darker and bluer than the
+      horizon; brighter near the sun; the tie to the haze colour; a low sun warms the
+      horizon under it; daylight from the logged lights, the moon is night; no blue and no
+      disc at night, in fog and rain; cloudy in between; the haze's transmittance at 600 m
+      and 10 m; the path thins with height; nothing undefined without a sun); the static
+      level checks that `modern.frag` writes out the same constants as `sky.h`. `race -k
+      Sky` (6 tests, passed; runs `test-sky-day`, `-away`, `-evening`, `-night`): paused by
+      day the sky above the pause panel changes by 0.224 in grey (the paused scene by itself
+      0.002); facing away from the noon sun (heading 222, towards the bridge) the model's
+      sky high up is 0.33 0.50 0.71 and just above the horizon 0.38 0.54 0.72 (the game's
+      0.19 0.39 0.77 and 0.24 0.41 0.74: the model is darker and bluer overhead too, but
+      paler than the game's painting); facing the evening sun the 80x80 pixels round it
+      are 0.83 against 0.66, the sky 18 degrees from it 0.506 against 0.515; at night the
+      sky stays black (0.0003 both). A first form of the overhead test used the paused view
+      towards the noon sun, where the sky 30 degrees from the sun is brighter high up than
+      at the horizon (0.57 0.65 0.80 against 0.54 0.61 0.77): that is the model's
+      circumsolar light, not a fault; the test now faces away. `race -k Haze` (4 tests,
+      passed; runs `test-haze-day`, `test-haze-fog`): the hillside of houses left of the
+      panel keeps 0.74 of its fine detail (0.0165 to 0.0123), the city through the panel
+      0.83, and both move towards the colour of the sky beside them; the car's back changes
+      by 0.005 in grey, the grass beside it by 0.012 (it sways by itself); in fog with sky
+      and haze on, the fogged far end changes by 0.007 and 0.004. ValidationEnhanced and ValidationEnhancedEach
+      (now with sky and haze switched on alone) clean, with Validation, ValidationOriginalLook,
+      TemporalSmoothing, CityJoined and Lens in the same run (21 tests); smoke (11) and static
+      (44) passed. Those run at night in rain,
+      where the sky's branch does not run (no share, no sun) and the haze does; neither adds
+      a pass, picture or descriptor, the frame data per view stays 1,024 bytes (the
+      values take `enh[5]` to `[11]`).
+    - Base untouched: with both off every value the shaders get is 0 and the new branch is
+      not entered (`fogc` is the haze colour, as before). `race -k Sky` switches the sky on and
+      off again in one paused scene: before and after 776 pixels apart by more than 2 %,
+      the paused scene by itself 668 (0.06 % of the picture).
+    - Cost (benches `base3-1280`, `sky-1280`, `haze-1280`, `skyhaze-1280` in
+      `work/report/bench/`, one after another, standing at the mark, 1280x960 capped at 60
+      fps): graphics card 27, 27, 27 and 26 % load (the reading moves by a point or two
+      between runs: no cost shows at this size); the processor's work per frame 7.6 to 7.9,
+      7.5 to 7.9, 7.5 to 7.6 and 7.5 to 7.6 ms, main pass 2.0 to 2.1 ms in all four,
+      "preparing" 0.21 to 0.23 ms (the sky's values are worked out once per view). The
+      haze adds per pixel a few exponentials and powers and the clear sky's three Perez
+      functions; its cost at larger sizes and on the Steam Deck is not measured.
+    - Owed and open: the owner's eye on every default (above all the sky at noon, which is
+      paler than the game's painted blue looking towards the sun, and the haze's strength);
+      the kit on the Nvidia machine (how we work 5); the cloud limit is a rule of thumb (a
+      saturated cloud would be replaced, a pale patch of painted sky kept); the haze has no
+      shadowed air (no light shafts) and its colour is the horizon's, also for a surface
+      seen above the horizon; London not looked at; the rear mirror's view not looked at;
+      the sky while driving and turning (only standing views were taken); the shaders'
+      variant without multisampling not run.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

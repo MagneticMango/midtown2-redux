@@ -50,6 +50,11 @@ static menu_item g_menu[] = {
     { "DEPTH OF FIELD STRENGTH", MENU_PERCENT, &g_dof_strength, "DepthOfFieldStrength", 10, 300 },
     { "LENS: VIGNETTE, FRINGES, GRAIN", MENU_SWITCH, &g_lens, "Lens", 0, 0 },
     { "LENS STRENGTH", MENU_PERCENT, &g_lens_strength, "LensStrength", 10, 300 },
+    { "SKY AND AIR", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "PHYSICAL SKY", MENU_SWITCH, &g_sky, "Sky", 0, 0 },
+    { "SKY STRENGTH", MENU_PERCENT, &g_sky_strength, "SkyStrength", 10, 100 },
+    { "DISTANCE HAZE", MENU_SWITCH, &g_haze, "Haze", 0, 0 },
+    { "HAZE STRENGTH", MENU_PERCENT, &g_haze_strength, "HazeStrength", 10, 300 },
 };
 
 /* The files mm2fix.<name> in the game folder switch the enhanced options (scripts/ctl.sh). */
@@ -57,6 +62,7 @@ static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
         { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur }, { "dof", "depth of field", &g_dof },
+        { "sky", "sky", &g_sky }, { "haze", "haze", &g_haze },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -128,6 +134,8 @@ static void read_settings(void)
     g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f;
     g_mblur = cfg_int("vkr", "MotionBlur", 0); g_mblur_strength = (float)cfg_int("vkr", "MotionBlurStrength", 50) / 100.0f;
     g_dof = cfg_int("vkr", "DepthOfField", 0); g_dof_strength = (float)cfg_int("vkr", "DepthOfFieldStrength", 30) / 100.0f;
+    g_sky = cfg_int("vkr", "Sky", 0); g_sky_strength = (float)cfg_int("vkr", "SkyStrength", 100) / 100.0f; /* enhanced options, research 88 */
+    g_haze = cfg_int("vkr", "Haze", 0); g_haze_strength = (float)cfg_int("vkr", "HazeStrength", 100) / 100.0f;
     g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */

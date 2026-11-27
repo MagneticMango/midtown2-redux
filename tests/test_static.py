@@ -274,6 +274,23 @@ class Shaders(unittest.TestCase):
             if f.name.startswith("vkr"):
                 self.assertNotRegex(f.read_text(), r"->world\[\d+\]\s*=[^=]", f.name)
 
+    def test_the_sky_mirrors_its_tested_logic(self):
+        """modern.frag works out the sky and the haze as src/vkr/sky.h does (research 88), which
+        the host test checks: the constants written out in both must be the same."""
+        head, frag = (ROOT / "src/vkr/sky.h").read_text(), (ROOT / "src/vkr/shaders/modern.frag").read_text()
+        sat = re.search(r"#define SKY_SATURATION ([\d.]+)f", head)[1]
+        self.assertIn(f"(rgb - Y) * {sat}, vec3(0.0)); // SKY_SATURATION", frag)
+        ray = re.search(r"sky_rayleigh\[3\] = \{ ([\d.e-]+)f, ([\d.e-]+)f, ([\d.e-]+)f \}", head).groups()
+        self.assertIn(f"vec3({ray[0]}, {ray[1]}, {ray[2]})", frag)
+        self.assertIn("if (ct < 0.02f) ct = 0.02f;", head)
+        self.assertIn("exp(k.y / max(ct, 0.02))", frag)
+        for m in ("3.2406, -0.9689, 0.0557, -1.5372, 1.8758, -0.2040, -0.4986, 0.0415, 1.0570",):
+            self.assertIn(m, frag)
+        for c in ("3.2406f * X - 1.5372f * Y - 0.4986f * Z", "-0.9689f * X + 1.8758f * Y + 0.0415f * Z", "0.0557f * X - 0.2040f * Y + 1.0570f * Z"):
+            self.assertIn(c, head)
+        self.assertIn("1.0 - smoothstep(0.0, 0.3, max(v.y, 0.0))", frag)
+        self.assertIn("1.0f - sky_smooth(0.0f, 0.3f,", head)
+
     def test_screen_differences_only_at_the_top_of_main(self):
         """dFdx, dFdy and fwidth of a value worked out inside a branch are undefined (research 61):
         they are taken once, before the first `if` of main."""

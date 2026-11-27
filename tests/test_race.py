@@ -972,7 +972,7 @@ class ValidationEnhancedEach(Validation):
     options, research 87); each option on for 4 s."""
     NAME = "test-validation-each"
     RAN = "(modern mode only)"                      # the toggles' log lines
-    TOGGLES = ("taa", "motionblur", "dof", "bloom", "exposure", "lens")
+    TOGGLES = ("taa", "motionblur", "dof", "bloom", "exposure", "lens", "sky", "haze")
 
     @classmethod
     def script(cls):
@@ -988,7 +988,7 @@ class ValidationEnhancedEach(Validation):
         return run
 
     def test_each_was_switched(self):
-        for what in ("temporal smoothing", "motion blur", "depth of field", "bloom", "automatic exposure", "lens"):
+        for what in ("temporal smoothing", "motion blur", "depth of field", "bloom", "automatic exposure", "lens", "sky", "haze"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
             self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
         self.assertIn("motion blur 1, depth of field 1, bloom 1, automatic exposure 1, lens 1", self.log)
@@ -1312,23 +1312,26 @@ GGB_CENTRE = "160x80+560+560"     # under the panel, around the picture's centre
 GGB_SKY = "360x80+420+8"          # sky above the panel
 
 
-def paused_at_ggb(name, ini, toggle, settle=3, extra=None):
+def paused_at_ggb(name, ini, toggle, settle=3, extra=None, enter_env=None):
     """A run that stands at the Golden Gate mark, paused, and takes the pictures off1, off2
-    (a second apart), switches `toggle` (scripts/ctl.sh), waits `settle` seconds and takes
-    on1, on2; then waits for statistics lines. Returns the run's folder and mm2fix.log."""
+    (a second apart), switches `toggle` (scripts/ctl.sh; several: a tuple), waits `settle`
+    seconds and takes on1, on2; then waits for statistics lines. `enter_env`: the time of day
+    and weather (scripts/enter-race.sh). Returns the run's folder and mm2fix.log."""
     ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
 
     def script(run):
         ctl(run, "warp", *GGB_WARP); time.sleep(8)
         ctl(run, "key", "Escape"); time.sleep(3)
         ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
-        ctl(run, toggle); time.sleep(settle)
+        for t in (toggle if isinstance(toggle, tuple) else (toggle,)):
+            ctl(run, t)
+        time.sleep(settle)
         ctl(run, "shot", "on1"); time.sleep(1); ctl(run, "shot", "on2")
         if extra:
             extra(run, ctl)
         time.sleep(22)                                   # two statistics lines with it on
 
-    drive(name, ini + "\n[warp]\nEnabled=1\n", 1, script=script)
+    drive(name, ini + "\n[warp]\nEnabled=1\n", 1, enter_env=enter_env, script=script)
     return run_dir(name), fixlog(name)
 
 
@@ -1545,6 +1548,162 @@ class DepthOfField(unittest.TestCase):
         self.assertIn("vkr: depth of field on", self.log)
         self.assertRegex(self.log, r"enhanced passes drawn in the last frame: .*depth of field 1")
         self.assertNotIn("EXCEPTION #", self.log)
+
+
+def colour_mean(png, box):
+    """The mean red, green and blue (0 to 1) of a part of a picture."""
+    r = subprocess.run(["magick", str(png), "-crop", box, "+repage", "-format", "%[fx:mean.r] %[fx:mean.g] %[fx:mean.b]", "info:"], capture_output=True, text=True)
+    return [float(x) for x in r.stdout.split()] if r.stdout.strip() else [float("nan")] * 3
+
+
+def blueness(rgb):
+    return rgb[2] / max(sum(rgb), 1e-6)
+
+
+# The same place facing the evening sun (heading 241: the sun travels 0.86 -0.20 0.47 in the
+# evening, research 88); where the sun stands on the picture, and sky far from it.
+GGB_EVENING_SUN = ("-1748.1", "25.3", "-756.5", "61")
+SUN_BOX = "80x80+592+222"
+SUN_FAR = "150x60+300+10"
+GGB_TOP = "500x40+500+0"          # sky high above the pause panel
+GGB_LOW_SKY = "200x40+1060+130"   # sky just above the hill on the right, near the horizon
+# The same place facing away from the noon sun (heading 222, towards the bridge): sky high up
+# and just above the horizon, clear of lamp posts, trees and traffic.
+GGB_AWAY = ("-1748.1", "25.3", "-756.5", "42")
+AWAY_HIGH, AWAY_LOW = "400x40+400+0", "400x30+400+150"
+
+
+class Sky(unittest.TestCase):
+    """The sky ([vkr] Sky, an enhanced option, research 88). At the Golden Gate mark by day,
+    paused, switched on in the same scene: the sky changes; switched off again the picture is
+    the one before (the base look is left alone). Facing away from the noon sun: high up the
+    sky is darker and bluer than just above the horizon (towards the sun, 30 degrees from it,
+    it is paler and brighter high up: physics, not a fault). Facing the evening sun: a bright
+    glow and disc where the sun is, the sky away from it as the game paints it. At night: the
+    sky stays the game's, dark."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = {}, {}
+
+        def back_off(run, ctl):
+            ctl(run, "sky"); time.sleep(3); ctl(run, "shot", "back1")
+
+        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-sky-day", shipped_ini(), "sky", extra=back_off)
+        cls.dir["night"], cls.log["night"] = paused_at_ggb("test-sky-night", shipped_ini(), "sky", enter_env={"MM2_TIME": "2"})
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+        def evening(run):   # not paused: the pause panel covers the sun
+            ctl(run, "warp", *GGB_EVENING_SUN); time.sleep(8)
+            ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
+            ctl(run, "sky"); time.sleep(2); ctl(run, "shot", "on1")
+            time.sleep(12)
+
+        drive("test-sky-evening", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, enter_env={"MM2_TIME": "1"}, script=evening)
+        cls.dir["evening"], cls.log["evening"] = run_dir("test-sky-evening"), fixlog("test-sky-evening")
+
+        def away(run):
+            ctl(run, "warp", *GGB_AWAY); time.sleep(8)
+            ctl(run, "shot", "off1"); ctl(run, "sky"); time.sleep(2); ctl(run, "shot", "on1")
+            time.sleep(12)
+
+        drive("test-sky-away", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=away)
+        cls.dir["away"], cls.log["away"] = run_dir("test-sky-away"), fixlog("test-sky-away")
+
+    def test_by_day_the_sky_changes(self):
+        d = self.dir["day"]
+        on, still = mean_diff(d / "on1.png", d / "off1.png", GGB_TOP), mean_diff(d / "off2.png", d / "off1.png", GGB_TOP)
+        self.assertGreater(on, 0.03, f"the sky high up changed by {on:.4f}")
+        self.assertGreater(on, 5 * still, f"switched on {on:.4f}, the paused scene by itself {still:.4f}")
+
+    def test_by_day_darker_and_bluer_overhead(self):
+        d = self.dir["away"]
+        top, low = colour_mean(d / "on1.png", AWAY_HIGH), colour_mean(d / "on1.png", AWAY_LOW)
+        self.assertGreater(mean_diff(d / "on1.png", d / "off1.png", AWAY_LOW), 0.02, "the sky above the horizon did not change")
+        self.assertLess(sum(top), 0.97 * sum(low), f"high up {top}, near the horizon {low}")
+        self.assertGreater(blueness(top), blueness(low) + 0.01, f"high up {top}, near the horizon {low}")
+
+    def test_off_again_as_before(self):
+        """Switched off again, the paused frame is the one before it was switched on, within the
+        paused scene's own noise (as CityJoined measures): the base look is not changed."""
+        d = self.dir["day"]
+        noise = pixels_apart(d / "off1.png", d / "off2.png")
+        apart = pixels_apart(d / "off2.png", d / "back1.png")
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"off before and after: {apart} pixels apart; the paused scene by itself {noise}")
+
+    def test_the_evening_sun(self):
+        d = self.dir["evening"]
+        sun, sun_off = crop_mean(d / "on1.png", SUN_BOX), crop_mean(d / "off1.png", SUN_BOX)
+        far, far_off, still = crop_mean(d / "on1.png", SUN_FAR), crop_mean(d / "off1.png", SUN_FAR), crop_mean(d / "off2.png", SUN_FAR)
+        self.assertGreater(sun, 1.08 * sun_off, f"where the sun is: {sun:.4f} with the sky, {sun_off:.4f} without")
+        self.assertLess(abs(far / far_off - 1), 0.02 + abs(still / far_off - 1), f"the sky away from the sun: {far:.4f} with, {far_off:.4f} without")
+
+    def test_the_night_stays_dark(self):
+        d = self.dir["night"]
+        on, off = crop_mean(d / "on1.png", GGB_TOP), crop_mean(d / "off1.png", GGB_TOP)
+        self.assertLess(on, 0.15, f"the night sky with the sky on: {on:.4f}")
+        self.assertLess(abs(on - off), 0.01, f"the night sky {on:.4f} with, {off:.4f} without")
+
+    def test_it_ran(self):
+        self.assertRegex(self.log["day"], r"vkr: sky on, haze off in the last frame: the model's share in the sky 1\.00, the sun's disc 1\.00")
+        self.assertRegex(self.log["evening"], r"vkr: sky on, haze off in the last frame: the model's share in the sky 0\.0\d, the sun's disc 1\.00")
+        self.assertRegex(self.log["night"], r"vkr: sky on, haze off in the last frame: the model's share in the sky 0\.00, the sun's disc 0\.00")
+        for when in self.log:
+            self.assertIn("vkr: sky on (modern mode only)", self.log[when])
+            self.assertNotIn("EXCEPTION #", self.log[when])
+
+
+GGB_CITY = ("250x110+0+150", "600x70+400+130")   # the hillside of houses left of the pause panel, and the city seen through it
+GGB_CITY_SKY = (GGB_LOW_SKY, "200x20+420+100")   # the sky beside each: outside the panel, and seen through it
+GGB_NEAR = ("400x60+440+870", "200x80+1060+860") # the car's back below the panel, the grass beside it
+
+
+class Haze(unittest.TestCase):
+    """The haze ([vkr] Haze, an enhanced option, research 88). At the Golden Gate mark by day,
+    paused, switched on in the same scene: the far city keeps less of its contrast and its
+    colour moves towards the sky's; the car and the ground near it stay as they were. In fog
+    (with the sky on as well), the game's own fog still hides the far end."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = {}, {}
+        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-haze-day", shipped_ini(), "haze")
+        cls.dir["fog"], cls.log["fog"] = paused_at_ggb("test-haze-fog", shipped_ini(), ("sky", "haze"), enter_env={"MM2_WEATHER": "2"})
+
+    def test_the_far_city_hazier(self):
+        d = self.dir["day"]
+        for box, sky_box in zip(GGB_CITY, GGB_CITY_SKY):
+            sky = colour_mean(d / "off1.png", sky_box)
+            with self.subTest(box=box):
+                on, off, again = (detail(d / f"{s}.png", box) for s in ("on1", "off1", "off2"))
+                self.assertLess(on, 0.9 * off, f"fine detail {on:.4f} with haze, {off:.4f} without ({again:.4f} a second later)")
+                c_on, c_off = colour_mean(d / "on1.png", box), colour_mean(d / "off1.png", box)
+                to_sky = lambda c: sum((a - b) ** 2 for a, b in zip(c, sky)) ** 0.5
+                self.assertLess(to_sky(c_on), 0.95 * to_sky(c_off), f"colour {c_on} with haze, {c_off} without; the sky {sky}")
+
+    def test_near_things_unchanged(self):
+        d = self.dir["day"]
+        for box in GGB_NEAR:
+            with self.subTest(box=box):
+                on, still = mean_diff(d / "on1.png", d / "off1.png", box), mean_diff(d / "off2.png", d / "off1.png", box)
+                self.assertLess(on, max(0.006, 2 * still), f"changed by {on:.4f} with haze; the paused scene by itself {still:.4f}")
+
+    def test_in_fog_the_far_end_stays_hidden(self):
+        d = self.dir["fog"]
+        for box in GGB_CITY:
+            with self.subTest(box=box):
+                on, off = detail(d / "on1.png", box), detail(d / "off1.png", box)
+                self.assertLess(on, 1.1 * off + 0.002, f"fine detail in the fog {on:.4f} with sky and haze, {off:.4f} without")
+                self.assertLess(mean_diff(d / "on1.png", d / "off1.png", box), 0.04, "the fogged far end changed colour")
+
+    def test_it_ran(self):
+        self.assertRegex(self.log["day"], r"vkr: sky off, haze on in the last frame: .*the haze's extinction 0\.000\d+ per metre")
+        self.assertRegex(self.log["fog"], r"vkr: sky on, haze on in the last frame: the model's share in the sky 0\.00, the sun's disc 0\.00")
+        for when in self.log:
+            self.assertIn("vkr: haze on (modern mode only)", self.log[when])
+            self.assertNotIn("EXCEPTION #", self.log[when])
 
 
 if __name__ == "__main__":

@@ -82,6 +82,7 @@ static LONGLONG st_tex_refused, st_tex_waiting; /* textures refused by the rende
 static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: temporal smoothing and its sharpening (research 86) */
 /* enhanced options, the camera effects (research 87): each a switch and a strength (vkr_settings.inc) */
 static int g_mblur, g_bloom, g_autoexp, g_lens, g_dof; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f, g_dof_strength = 0.3f;
+static int g_sky, g_haze; static float g_sky_strength = 1.0f, g_haze_strength = 1.0f; /* enhanced options: the sky and the haze (research 88) */
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
 static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */
@@ -245,15 +246,21 @@ static int present_frame(IDirectDrawSurface7 *rend)
         f_frame.shadow_distance = g_shadow_distance;
         for (k = 0; k < f_nsets && !f_sets[k].nlights; k++) {}
         if (g_modern && g_shadows && weather < 0 && !said) { said = 1; log_printf("vkr: no sun shadows: they need module scene ([scene] Enabled=1)"); }
-        if (g_shadows && k < f_nsets && weather >= 0) {
+        memset(f_frame.sun_travel, 0, 12); memset(f_frame.sun_color, 0, 12);
+        if (k < f_nsets) {
             const vkr_light *l = f_sets[k].lights;
             for (b = 0; b < f_sets[k].nlights; b++)
                 if (l[b].dir[1] < -0.05f && (best < 0 || l[b].color[0] + l[b].color[1] + l[b].color[2] > l[best].color[0] + l[best].color[1] + l[best].color[2])) best = b;
-            if (best >= 0) {
-                memcpy(f_frame.sun_dir, l[best].dir, 12);
-                f_frame.shadow_strength = g_shadow_strength * by_weather[weather];
-            }
+            if (best >= 0) { memcpy(f_frame.sun_travel, l[best].dir, 12); memcpy(f_frame.sun_color, l[best].color, 12); } /* (the sky's, whatever the shadows) */
         }
+        if (g_shadows && k < f_nsets && weather >= 0 && best >= 0) {
+            memcpy(f_frame.sun_dir, f_sets[k].lights[best].dir, 12);
+            f_frame.shadow_strength = g_shadow_strength * by_weather[weather];
+        }
+        /* the sky and the haze (research 88) need module scene: the sky's draws and the weather */
+        f_frame.weather = weather;
+        f_frame.sky = g_sky && weather >= 0 ? g_sky_strength : 0.0f;
+        f_frame.haze = g_haze && weather >= 0 ? g_haze_strength : 0.0f;
     }
     plant_extents();
     f_frame.taa = g_taa ? 1.0f : 0.0f; f_frame.taa_sharpen = g_taa_sharpen;
@@ -364,6 +371,19 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (double)f_passes[v].w * 100.0, (double)f_passes[v].h * 100.0, (double)f_passes[v].fog_start, (double)f_passes[v].fog_end,
                                (unsigned long)f_pass_fog[v].draws, (double)f_pass_fog[v].first[0], (double)f_pass_fog[v].first[1], (unsigned long)f_pass_fog[v].ranges);
             if (f_npasses) log_printf("vkr: views of the last frame: %s", line);
+        }
+        {   /* the game's own light and haze of the last frame: what the sky and the haze are made from (research 88) */
+            char line[600]; int at = 0; uint32_t k, b;
+            for (k = 0; k < f_nsets && !f_sets[k].nlights; k++) {}
+            if (k < f_nsets) {
+                at += snprintf(line + at, sizeof(line) - (size_t)at, "ambient %.2f %.2f %.2f", (double)f_sets[k].ambient[0], (double)f_sets[k].ambient[1], (double)f_sets[k].ambient[2]);
+                for (b = 0; b < (uint32_t)f_sets[k].nlights && b < 4; b++)
+                    at += snprintf(line + at, sizeof(line) - (size_t)at, "; light travelling %.2f %.2f %.2f, colour %.2f %.2f %.2f", (double)f_sets[k].lights[b].dir[0], (double)f_sets[k].lights[b].dir[1],
+                                   (double)f_sets[k].lights[b].dir[2], (double)f_sets[k].lights[b].color[0], (double)f_sets[k].lights[b].color[1], (double)f_sets[k].lights[b].color[2]);
+            } else at += snprintf(line + at, sizeof(line) - (size_t)at, "no lights");
+            for (k = 0; k < f_npasses && at < 500; k++)
+                at += snprintf(line + at, sizeof(line) - (size_t)at, "; view %u fog colour %.2f %.2f %.2f", (unsigned)k, (double)f_passes[k].fog_color[0], (double)f_passes[k].fog_color[1], (double)f_passes[k].fog_color[2]);
+            log_printf("vkr: the game's light in the last frame (weather %d): %s", scene_weather(), line);
         }
         if (st_tex_refused || st_tex_waiting) log_printf("vkr: TEXTURES REFUSED by the renderer since the last line: %lld (drawn white; uses while waiting to try again: %lld)", st_tex_refused, st_tex_waiting);
         st_tex_refused = st_tex_waiting = 0;
@@ -497,6 +517,13 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 log_printf("vkr: enhanced passes drawn in the last frame: motion vectors %d, temporal smoothing %d, motion blur %d, depth of field %d, bloom %d, automatic exposure %d, lens %d",
                            vkr_motion_drawn(), vkr_taa_drawn(), (e & VKR_ENH_MOTION_BLUR) != 0, (e & VKR_ENH_DOF) != 0, (e & VKR_ENH_BLOOM) != 0, (e & VKR_ENH_EXPOSURE) != 0, (e & VKR_ENH_LENS) != 0);
                 if (e & VKR_ENH_EXPOSURE) { float m, a, x; vkr_exposure_info(&m, &a, &x); log_printf("vkr: automatic exposure: the meter reads %.2f, the eye %.2f (log2 of the luminance), the picture times %.3f", (double)m, (double)a, (double)x); }
+            }
+            if (g_modern && (g_sky || g_haze)) {
+                float s, d, h, a;
+                vkr_sky_info(&s, &d, &h, &a);
+                log_printf("vkr: sky %s, haze %s in the last frame: the model's share in the sky %.2f, the sun's disc %.2f, the haze's extinction %.2g per metre, the model's share in the air's colour %.2f; the game's sun travels %.2f %.2f %.2f, colour %.2f %.2f %.2f; weather %d",
+                           g_sky ? "on" : "off", g_haze ? "on" : "off", (double)s, (double)d, (double)h, (double)a, (double)f_frame.sun_travel[0], (double)f_frame.sun_travel[1], (double)f_frame.sun_travel[2],
+                           (double)f_frame.sun_color[0], (double)f_frame.sun_color[1], (double)f_frame.sun_color[2], f_frame.weather);
             }
             if (g_motion_on) log_printf("vkr: motion vectors: %ld draws per frame moved, %ld jumps, %ld cuts", st_moved / st_frames, st_jumped, st_cuts);
             st_moved = st_jumped = st_cuts = 0;

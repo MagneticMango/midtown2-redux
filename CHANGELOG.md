@@ -34,6 +34,16 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   fringes of a pixel or two towards the edges and fine film grain, as a real camera
   gives (`[vkr] Lens`, `LensStrength`). A point or three more load on the graphics card
   at 1280x960 (about what the reading moves by between runs). [87]
+- **Physical sky** (an enhanced option, off as installed): by day the blue of the sky is
+  a clear sky worked out from the sun's height (deep blue overhead, pale and bright at
+  the horizon, brighter round the sun), and the sun shows as a disc with a glow, also low
+  in the morning and evening; the game's clouds and its dawn, dusk, night, fog and rain
+  skies stay, and the city's far end fades into the sky behind it. Reflections show the
+  same sky (`[vkr] Sky`, `SkyStrength`). [88]
+- **Distance haze** (an enhanced option, off as installed): far surfaces get paler and
+  bluer, warmer and brighter towards the sun, as through real air; thinner on the hills
+  than over the bay; the game's own fog still hides the end of the view (`[vkr] Haze`,
+  `HazeStrength`). [88]
 
 ### Changed
 

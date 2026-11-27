@@ -68,7 +68,11 @@ Modern look (experimental)
   AutoExposureStrength); depth of field (your car and the street around it sharp,
   the far distance gently softer; [vkr] DepthOfField, DepthOfFieldStrength); the lens
   (corners a little darker, colour fringes of a pixel or two towards the edges, fine
-  film grain; [vkr] Lens, LensStrength).
+  film grain; [vkr] Lens, LensStrength); a physical sky (by day a clear sky worked out
+  from the sun's height where the game's sky is blue, the sun's disc and glow; the
+  game's clouds, dawn, dusk, night, fog and rain skies stay; [vkr] Sky, SkyStrength);
+  distance haze (far surfaces paler and bluer, warmer towards the sun; [vkr] Haze,
+  HazeStrength).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats), and the city is drawn in a few
   hundred calls instead of thousands ([vkr] BatchCity); a texture the graphics card refuses is drawn

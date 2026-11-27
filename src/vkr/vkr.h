@@ -166,6 +166,12 @@ typedef struct {
     float auto_exposure;               /* automatic exposure: 1 = the full way towards the target brightness (within limits) */
     float lens;                        /* vignette, colour fringes towards the edges, film grain: 1 = the default amount */
     float dof;                         /* depth of field: 1 = the default largest blur of the far distance */
+    /* the sky and the haze (research 88): 0 = off */
+    float sky;                         /* a physically based clear sky in the sky's coloured parts (kind VKR_KIND_SKY): 1 = all of them */
+    float haze;                        /* aerial perspective: 1 = a clear day's haze */
+    float sun_travel[3], sun_color[3]; /* the light the frame takes for the sun (the brightest travelling downward), whatever the
+                                          shadows: the way it travels, its colour (display values); 0 0 0: none */
+    int weather;                       /* 0 clear, 1 cloudy, 2 foggy, 3 raining, -1 not known */
 } vkr_frame;
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);
@@ -222,6 +228,10 @@ unsigned vkr_enhanced_drawn(void);
 /* Automatic exposure: the light meter's last reading and the eye's state (log2 of the scene's
  * luminance), and the factor the picture is multiplied by (1 = none). */
 void vkr_exposure_info(float *measured, float *adapted, float *factor);
+/* The sky and the haze in the road view of the last frame (research 88): the model's share in
+ * the sky's clear parts (0 = the sky off or not by day), the sun's disc (0 = none), the haze's
+ * extinction at sea level per metre (0 = off), the model's share in the air's colour. */
+void vkr_sky_info(float *sky, float *sun, float *haze, float *air);
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

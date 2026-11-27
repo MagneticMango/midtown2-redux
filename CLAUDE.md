@@ -309,6 +309,19 @@ Things that will trip you:
   dof`; `dof.frag`: focus the nearest depth in the lower middle of the road view, sharp to
   four times that, a thin lens's circle beyond); `race -k DepthOfField`. `race -k ValidationEnhancedEach`
   switches each enhanced option on alone under the validation layer.
+  The sky (`[vkr] Sky`, `SkyStrength`; `scripts/ctl.sh <run> sky`; research 88) and the
+  haze (`[vkr] Haze`, `HazeStrength`; `scripts/ctl.sh <run> haze`) are worked out in
+  `modern.frag` (no pass of their own; also in the reflection probe's views) from
+  `frame_ubo.enh[5]` to `[11]`, filled by `src/vkr/sky.h` (Preetham's clear sky, its
+  brightness tied to the game's haze colour; host test `test_sky.c`; the static level
+  checks that the shader's copy of its constants matches). Daylight is told from the
+  colour of the light the frame takes for the sun (at night that is the moon, higher
+  than the morning sun; the seam's `sun_travel`, `sun_color`, set whatever the shadows).
+  With a low sun the game's dawn and dusk skies stay and only the sun's disc and glow
+  are added. The haze acts only on draws the game fogs: the pause panel is drawn into
+  the scene with a camera of its own and must stay out of it. The log line "vkr: sky on,
+  haze on in the last frame". `race -k Sky` (by day, facing the evening sun, at night),
+  `race -k Haze` (by day, in fog). unittest's `-k` takes one pattern each: `-k Sky -k Haze`.
   `scripts/bench.sh` also records the graphics card's load.
 - Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
   Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
@@ -418,7 +431,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

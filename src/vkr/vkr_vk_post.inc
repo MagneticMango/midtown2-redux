@@ -8,6 +8,8 @@
  * (exposure, tone curve) from there. The camera effects (research 87) follow in the same
  * chain: vkr_vk_post2.inc. */
 
+#include "sky.h" /* the sky and the haze (research 88) */
+
 #define VEL_FORMAT VK_FORMAT_R16G16_SFLOAT /* the ambient occlusion's format: its pass serves for this target too */
 static VkImage g_vel; static VkDeviceMemory g_vel_mem; /* (g_vel_view: vkr_vk.c) */
 static VkFramebuffer g_vel_fb;
@@ -22,6 +24,8 @@ static int g_taa_ready[2], g_taa_frames; /* the image has been written once; fra
 static int g_taa_drawn;
 int vkr_taa_drawn(void) { return g_taa_drawn; }
 int vkr_motion_drawn(void) { return g_motion_drawn; }
+static float g_sky_info[4]; /* the road view's sky and haze in the last frame (sky.h): the sky's share, the sun's, the haze's extinction, the model's share in the air's colour */
+void vkr_sky_info(float *sky, float *sun, float *haze, float *air) { *sky = g_sky_info[0]; *sun = g_sky_info[1]; *haze = g_sky_info[2]; *air = g_sky_info[3]; }
 typedef struct { float world[16], prev[16]; } motion_push;
 _Static_assert(sizeof(motion_push) <= sizeof(draw_push), "the motion pass's block must fit the layout's push range");
 
@@ -130,6 +134,9 @@ static void enh_ubo(frame_ubo *u, const vkr_frame *f, const vkr_pass *p, int roa
     u->taa[1] = taa ? f->taa_sharpen * 0.6f : 0.0f;
     u->taa[2] = taa && g_taa_frames > 0 && p->prev_valid ? 1.0f : 0.0f;
     cam_ubo(u, f, road_view, modern);
+    /* the sky and the haze (research 88): in every view but one looking straight down (the map) */
+    if (modern && fabsf(p->view[6]) < 0.95f) sky_values(f->sky, f->haze, f->sun_travel, f->sun_color, f->weather, u->fogcolor, &u->enh[5]);
+    if (road_view) { g_sky_info[0] = u->enh[5][3]; g_sky_info[1] = u->enh[10][2]; g_sky_info[2] = u->enh[11][0]; g_sky_info[3] = u->enh[10][3]; }
 }
 
 /* After the motion pass: the scene composed, smoothed, then the camera effects
