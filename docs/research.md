@@ -2895,6 +2895,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       warp in the same run (after driving) left the car facing elsewhere; the test uses two
       runs. And twice a picture came from the window with its frame (1328x1008, possibly
       seconds old) instead of the compositor; the test takes it again and checks the size.
+      In a later run (`test-mblur-blur`, 07:03) gamescope wrote no picture for three
+      requests in a row (5 s each, no late file in /tmp) while the car drove on and
+      crashed; the cause is not known (reproduced once, hypothesis: the compositor's
+      screenshot stalls under some condition while a key is held). The class now fails
+      as "NOT RUN" when the drive has no picture from the compositor.
     - Cost (bench `mblur-1280`, standing at the mark: the pass runs, most pixels leave at
       once): graphics card 27 %, the processor's work 8.1 to 8.3 ms per frame, "passes
       after" 0.13 to 0.16 ms (the motion vectors' pass, as with temporal smoothing). Its
@@ -2928,17 +2933,28 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       class, `ValidationEnhancedEach`, switches each option on alone for 4 s, then all of
       them (the states between, where a picture a shader names may not have been written).
       Its first runs failed on one message, `VUID-vkCmdDraw-None-09600` (an image read in
-      the layout of one never written), and that turned out older than this package
-      (reproduced; evidence in `work/report/camfx/validation-*`): it comes during the race
-      load with every enhanced option off, also with the DLL of a4e9e3b (before this
-      package), at the Golden Gate mark and at the race start alike; the image differs
-      from run to run (made while the race loads: a texture, by its timing; not
-      established). With the layer's limit of ten messages a kind lifted (run
-      `valtoggle`), it named one image 540 times during the load and twice more right
-      after, and nothing else while each option was switched on alone or all together.
-      Today's base `Validation` runs did not show it: it does not come every time
-      (hypothesis: it depends on how the load's frames fall). The class is left strict;
-      the cause is open (listed in the README's "Next").
+      the layout of one never written), which is older than this package (reproduced;
+      evidence in `work/report/camfx/validation-*`): it came with every enhanced option
+      off, also with the DLL of a4e9e3b. With the layer's limit of ten messages a kind
+      lifted (run `valtoggle`) it came once a frame, from the race on until the moment
+      the first enhanced option drew motion vectors, and never after; nothing else came
+      while each option was on alone or all together. The cause: since research 84 the
+      plain final pass names the motion target (for the `MotionShow` test view), which no
+      pass writes while every enhanced option is off. The last clean base `Validation`
+      run was at 03:51, before research 84 (04:10); `ValidationEnhanced` never saw it
+      (its options draw motion vectors from the start). Fixed: the test view moved into
+      the chain's final pass (`post.frag` FINAL; `MotionShow` now runs the chain), so the
+      plain final pass names what it named before research 84. On the way two wrong
+      guesses (the warp, a texture of the load) were ruled out by runs.
+    - All of them together with temporal smoothing (bench `allcam-1280`): graphics card 31 %
+      against 26 % for the kit's settings in the same hour (`base2-1280`; `now-1280` read
+      24 % in the morning: the load moves by about two points between runs, so the single
+      effects' 25 to 29 % are near that spread), the processor's work 8.3 to 8.6 ms per
+      frame against 7.8 to 8.1, "passes after" 0.17 to 0.19 ms. Stills for the owner
+      (standing at the mark, all on and then all off; the traffic differs):
+      `work/report/camfx/all-day-off-on.png`, `all-night-off-on.png`; each effect's
+      pictures beside them. Owed: the owner's eye on every default, and the kit on the
+      Nvidia machine (how we work 5; the validation layer is clean here).
 
 ### Reported, not yet reproduced
 

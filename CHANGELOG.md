@@ -304,6 +304,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Fixes to our own code
 
+- **The modern look's last pass named a picture it never drew** (since the motion
+  vectors, finding 84): with no enhanced option on, the Vulkan validation layer objected
+  in every frame; nothing showed on screen. The motion vectors' test view moved into the
+  enhanced options' own final pass. [87]
 - **The game ending with "FindHeap" while the new renderer was on** (three times in play
   tests): our code followed pointers of the game's into memory that could not be read.
   Every such read now goes through a guarded copy that fails instead of faulting, and a

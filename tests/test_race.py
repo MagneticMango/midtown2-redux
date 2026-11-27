@@ -1494,15 +1494,12 @@ class MotionBlur(unittest.TestCase):
             name = f"test-mblur-{which}"
             drive(name, shipped_ini().replace("\nMotionBlur=0\n", f"\nMotionBlur={on}\n") + "\n[warp]\nEnabled=1\n", 1, script=script)
             cls.dir[which], cls.log[which] = run_dir(name), fixlog(name)
+            sizes = (cls.dir[which] / "sizes.txt").read_text().split()
+            if sizes[-1:] != ["1280x960"]:   # (the compositor gave no picture of the drive: the window's is seconds old, the car has driven on)
+                raise AssertionError(f"NOT RUN: no picture from the compositor while driving ({which}: {' '.join(sizes)})")
 
     def pic(self, which):
         return self.dir[which] / "drive.png"
-
-    def test_the_pictures_are_the_compositors(self):
-        """(Not a picture of the window with its frame, which can be seconds old.)"""
-        for which in ("blur", "sharp"):
-            size = subprocess.run(["magick", "identify", "-format", "%wx%h", str(self.pic(which))], capture_output=True, text=True).stdout
-            self.assertEqual(size, "1280x960", f"{which}: {(self.dir[which] / 'sizes.txt').read_text()}")
 
     def test_the_ground_blurred(self):
         for box in self.GROUND:

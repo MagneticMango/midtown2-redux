@@ -144,7 +144,7 @@ static VkDescriptorSet enh_chain(VkCommandBuffer cmd, const vkr_frame *f, int sl
     uint32_t offs[2] = { view * UBO_STRIDE, VKR_MAX_PASSES * UBO_STRIDE };
     int other = slot ^ 1, taa = f->taa > 0.0f && f->motion && g_motion_drawn;
     g_taa_drawn = 0; g_enh_drawn = 0;
-    if (!(taa || cam_wanted(f)) || !g_comp_fb ||
+    if (!(taa || cam_wanted(f) || f->motion_show) || !g_comp_fb || /* (the motion vectors' test view is shown by the chain's final pass) */
         !(g_compose_pipe || make_cover_pipeline(5, &g_compose_pipe)) || !(g_taa_pipe || make_cover_pipeline(6, &g_taa_pipe)) ||
         !(g_final_pipe || make_cover_pipeline(7, &g_final_pipe))) { g_taa_frames = 0; return VK_NULL_HANDLE; }
     cam_prime(cmd);

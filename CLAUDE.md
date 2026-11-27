@@ -283,7 +283,9 @@ Things that will trip you:
   "Enhanced options" column (`MENU_COLUMN`), off by default. Their passes after the
   scene live in `src/vkr/vkr_vk_post.inc`. Motion vectors (research 84) are worked out
   only while one of them needs it; `[vkr] MotionShow=1` is their test view (red across,
-  green up and down, magenta not known; `race -k MotionVectors`). Temporal smoothing
+  green up and down, magenta not known; `race -k MotionVectors`; shown by the chain's
+  final pass: the plain one must not name a picture that a frame without enhanced
+  options leaves unwritten, research 87). Temporal smoothing
   (`[vkr] Taa`, `TaaSharpen`; `scripts/ctl.sh <run> taa`; research 86) runs the chain
   compose, smoothing, final (`post.frag` compiled three times); `race -k
   TemporalSmoothing`, `-k ValidationEnhanced` (the layer with every enhanced option on).
