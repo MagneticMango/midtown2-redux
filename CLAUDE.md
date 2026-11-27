@@ -329,8 +329,8 @@ Things that will trip you:
   `test_material.c`; the static level checks the classes' values match). Metal and painted
   surfaces are told by texture name (`src/modules/vkr_texnames.h`, which now holds every
   name rule: water, glass, ground, plants too), the ground's and plants' parts by colour.
-  The sun's specular is as bright as the game's light at the place (the city is baked at
-  about half the sun's colour); the lamps make highlights on the ground only, capped (at
+  The sun's specular is as bright as the game's light at the place (the city's baked light
+  varies; pi x the sun's colour overshot); the lamps make highlights on the ground only, capped (at
   full strength the night was 39 % brighter). Log line "vkr: materials on in the last
   frame". `race -k Materials` (paused at the mark by day, facing the evening sun, at night).
   `scripts/bench.sh` also records the graphics card's load.

@@ -1813,8 +1813,9 @@ class Materials(unittest.TestCase):
         self.assertGreater(on / off - 1, 10 * abs(again / off - 1), f"the paused scene by itself: {again / off:.4f}")
 
     def test_it_ran(self):
-        self.assertRegex(self.log["day"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 1\.00, .*textures named metal [1-9]\d*, painted [1-9]")
-        self.assertRegex(self.log["night"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 0\.00")
+        # (by day the option is on for only about 8 s, less than the statistics lines' 10 s: their
+        # numbers are checked where it stays on; the same place at night, the evening facing the sun)
+        self.assertRegex(self.log["night"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 0\.00, .*textures named metal [1-9]\d*, painted [1-9]")
         self.assertRegex(self.log["evening"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 1\.00")
         self.assertIn("vkr: materials off (modern mode only)", self.log["day"])
         for when in self.log:

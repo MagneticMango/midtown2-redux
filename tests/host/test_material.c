@@ -142,7 +142,8 @@ int main(void)
             { "s_rustmetalpole", VKR_MAT_NONE, VKR_MAT_NONE }, { "s_jersey_rail", VKR_MAT_NONE, VKR_MAT_NONE }, { "s_conc_rail", VKR_MAT_NONE, VKR_MAT_NONE },
             { "p_stop2_f", VKR_MAT_NONE, VKR_MAT_PAINTED }, { "p_parkmeter_f", VKR_MAT_NONE, VKR_MAT_PAINTED }, { "s_stoplight_f", VKR_MAT_NONE, VKR_MAT_PAINTED },
             { "pl_ggbridge_rail_f", VKR_MAT_NONE, VKR_MAT_PAINTED }, { "p_banner03", VKR_MAT_NONE, VKR_MAT_NONE }, { "p_cardbord_f", VKR_MAT_NONE, VKR_MAT_NONE },
-            { "sf_wall_brick03_blkfence_2_l", VKR_MAT_NONE, VKR_MAT_NONE }, { "sw_stc_redbrick_nonbay_f", VKR_MAT_NONE, VKR_MAT_NONE },
+            { "sf_wall_brick03_blkfence_2_l", VKR_MAT_NONE, VKR_MAT_NONE }, { "nf_gdelli_sign_f", VKR_MAT_NONE, VKR_MAT_PAINTED },
+            { "cl_chinagatesign_f", VKR_MAT_NONE, VKR_MAT_PAINTED }, { "p_lightpost_thames_card_l", VKR_MAT_NONE, VKR_MAT_METAL }, { "sw_stc_redbrick_nonbay_f", VKR_MAT_NONE, VKR_MAT_NONE },
             { "vppanozblue_bk", VKR_MAT_NONE, VKR_MAT_NONE }, { "vataxisign1", VKR_MAT_NONE, VKR_MAT_NONE }, { "va_cablecar_whl", VKR_MAT_NONE, VKR_MAT_NONE },
             { "", VKR_MAT_NONE, VKR_MAT_NONE },
         };

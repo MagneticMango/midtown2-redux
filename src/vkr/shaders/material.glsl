@@ -102,7 +102,7 @@ void mat_shade(inout vec3 c, inout vec3 lamps, int flags, vec3 albedo, vec2 uv, 
     float take = 0.0, take_sun = 0.0; // what the specular takes from the diffuse light: of the surroundings' (by the view), of the sun's (by the light)
     if (fr.mat[2].w > 0.0 && fr.mat[0].y > 0.0) {
         // The sun's light here: as bright as the game lights this place (light: display values;
-        // the city's light is baked at about half the sun's colour), in the sun's colour.
+        // the city's baked light varies from place to place), in the sun's colour.
         spec += fr.mat[1].rgb * pow(clamp(light, 0.0, 1.0), 2.2) * mat_spec(n, v, fr.mat[2].xyz, rough, f0) * sunvis;
         // what of the sun's light goes into the specular (in all directions) is not there for the diffuse light
         float nl = dot(n, fr.mat[2].xyz);

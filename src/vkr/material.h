@@ -6,18 +6,20 @@
  * they get a microfacet specular: GGX (Trowbridge-Reitz) distribution, Smith's
  * height-correlated masking, Schlick's Fresnel. For the sun: its colour as the frame takes it
  * (the brightest light travelling downward, research 88), as bright as the game lights the
- * place (the pixel's colour over its picture's, in linear light: irradiance pi x that, so
- * that a white diffuse surface in the same light shows what the game shows; the game bakes
- * the city's light at about half the sun's colour, research 89). For the
+ * place (the city's vertex light, a lit object's light over its colour; in linear light:
+ * irradiance pi x that, so that a white diffuse surface in the same light shows what the
+ * game shows; the city's baked light varies, near the sun's colour on the open ground at
+ * the Golden Gate mark and 0.5 to 0.8 of it on the buildings there, seen in a test view,
+ * research 89). For the
  * surroundings: the reflection probe, blurred by roughness (taps in a cone; the probe has no
  * smaller levels), times the specular's directional albedo (Karis' fit to the split-sum
  * table, "Physically Based Shading on Mobile", 2014). What the specular takes is taken from the
  * diffuse light (energy kept, as Kelemen and Szirmay-Kalos couple the two): the diffuse is
  * multiplied by 1 - that albedo at the angle of view (where the surroundings are reflected;
  * metal: by nothing, it has no diffuse) and by 1 - the albedo at the sun's angle times the
- * sun's share (what of the sunlight goes into the specular is not scattered). Without the
- * second the sun's specular alone made the picture 2 to 5 % brighter at the Golden Gate mark
- * whichever way one looked (research 89).
+ * sun's share (what of the sunlight goes into the specular is not scattered; added to keep
+ * energy: at the Golden Gate mark it changed the picture's mean by less than 0.1 %, the
+ * sun's sheen there lying in directions it averages over, research 89).
  *
  * The lamps (lights at places, research 50) make highlights on the ground only, at half the
  * model's strength and never more than 0.3 times the lamps' own diffuse light at the place:

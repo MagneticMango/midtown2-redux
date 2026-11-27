@@ -12,7 +12,9 @@
  * A vehicle's textures (v...) are never metal or painted: a car's own material comes from
  * the draw (lacquer for the detailed car, research 49). Rusty metal is left as it is
  * (rough, as stone); so are concrete rails (jersey barriers), the rails in a road (ground)
- * and walls whose names mention a sign or a fence in front of brick. */
+ * and walls whose names mention a fence in front of brick. Names with "sign" are real signs
+ * (looked at in the archive: road signs, the gate in Chinatown, the wharf's, Ghirardelli's
+ * lettering, London's metro and castle signs). */
 #ifndef VKR_TEXNAMES_H
 #define VKR_TEXNAMES_H
 #include <string.h>

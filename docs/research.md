@@ -3166,7 +3166,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       props (p_...) but banners, cardboard, fruit, flowers, wood and trees, and signs,
       signals, meters, mail and news boxes, telephones, bollards, fences, dumpsters, bins,
       the Golden Gate bridge's steel and trusses; never a vehicle's (v...), rust, concrete
-      or brick. Over the archive's 3,665 names that gives 18 metal and 87 painted ones (the
+      or brick (sign-named textures are real signs: the gate in Chinatown, the wharf's, the
+      lettering on Ghirardelli's, London's metro and castle signs, looked at in the archive). Over the archive's 3,665 names that gives 18 metal and 87 painted ones (the
       list in `work/report/materials/`, game data); at the mark 4 and 19 to 20 are drawn.
       The detailed car stays lacquer whatever its texture's name. On the ground and on
       plants the class follows the picture's colour at the place, blended (no step): asphalt
@@ -3177,14 +3178,19 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       object's own normals (round poles), else the face's.
     - What changed after the first pictures (reproduced, runs `mat-day` to `mat-day4`,
       `mat-h222*`, `mat-night*`; pictures overwritten as they were taken, the numbers kept
-      here): the sun at pi x its colour made every rough surface facing it grey with sheen
-      (the whole picture 17 % brighter, the lawn pale): the game bakes the city's light at
-      about half the sun's colour, so the sun's specular now follows the game's light at the
-      place; and pi was counted twice (the light passed in must be a white diffuse
-      surface's, the specular holds the pi). The grass blades' tint made that light look
-      brighter on lawns: it is now taken before the picture and the ground's detail. Without
-      the sun's share taken from the diffuse light the picture was 2 to 5 % brighter
-      whichever way one looked (facing away from the sun too: the sun's back-lobe on walls).
+      here): the first build made every rough surface facing the sun grey with sheen (the
+      whole picture 17 % brighter, the lawn pale), with three faults at once, not separated
+      by runs: the sun at pi x its colour, pi counted twice (the light passed in must be a
+      white diffuse surface's, the specular holds the pi), grass at 40 % of the specular.
+      Now the sun's specular follows the game's light at the place (the city's baked light
+      varies: in a test view near the sun's colour on the open ground at the mark, 0.5 to 0.8
+      of it on the buildings). The grass blades' tint made that light look brighter on
+      lawns: it is now taken before the picture and the ground's detail. With the sun's
+      specular the picture was 2 to 5 % brighter whichever way one looked (facing away from
+      the sun too: the sun's back-lobe on walls); the sun's share taken from the diffuse
+      light was added to keep energy, and at the mark it changed the picture's mean by less
+      than 0.1 % (hypothesis from the numbers: the sheen there lies in directions the
+      coupling averages over).
       Street metal fully metallic mirrored the sunlit lawn in a lamp's arm, dark green (the
       probe is taken at the camera, not at the arm): metalness 0.5. The lamps' highlights
       on every surface at full strength made the night 39 % brighter and the metal poles
@@ -3206,8 +3212,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       to stay within a few percent, and the shares of grass and lamps above were chosen
       with that in view as well as by eye; the owner dropped that requirement on
       2026-11-27, the effects are meant to change the picture, as long as nothing burns out
-      or turns murky. The values were kept: the full-share grass looked washed out and grey,
-      the full-strength lamps burnt the poles white; grey, the whole picture, final build, runs
+      or turns murky. Grass at 5 % of the specular, asphalt at roughness 0.76 and concrete at
+      0.82 were set under the dropped limit and have not been judged again by eye since (the
+      grass's share did not move the box the change was meant for, which was mostly road);
+      the lamps' limit stays for another reason, at full strength they burnt the poles white
+      (run `mat-night`, the pair in `work/report/materials/night-first-version-off-on.png`).
+      Grey, the whole picture, final build, runs
       `mat-fin-*`, unpaused and paused): facing nearly into the noon sun (the mark's view,
       18 degrees from it) 3.7 % brighter standing, 2.8 % paused; facing away from it 1.0
       and 0.8 %; facing the evening sun 1.8 and 1.4 %; at night 4.8 % standing (the passing
@@ -3226,7 +3236,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       ahead (under the panel) 1.177 times as bright; at night the whole 1.019. Nothing
       burns out: by day and at night no more than 0.3 % of the picture may turn white that
       was not (0 here; the first night version, lamps' highlights everywhere at full
-      strength, turned 0.8 % of it white: run `mat-night`). An earlier run of the class
+      strength, turned 0.8 % of it white: run `mat-night`). The statistics lines are checked
+      in the night and evening runs (by day the option is on for only about 8 s). An earlier run of the class
       with the evening limit at 1.1 measured 1.106 there (the traffic differs from run to
       run); the limit is now 1.06. Without the option the asphalt, pole and evening tests fail.
       `race -k ValidationEnhancedEach` (the layer with each enhanced option on alone, the
