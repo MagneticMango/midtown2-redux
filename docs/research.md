@@ -3411,6 +3411,14 @@ What is needed to pin it down:
 - What differs in the RIP's audio archives compared with the CD's.
 - Launching through `wine explorer /desktop=...` did not start the game in two runs, while
   setting the virtual desktop in the registry did. Cause unknown.
+- The nested gamescope window sometimes comes up at 1328x1008 instead of the 1280x960 it is
+  given (`-W/-H/-w/-h`), on a GNOME (Wayland) desktop: 3 of about 40 runs on 2026-11-27,
+  all after 13:00 (runs `cfgA`, `test-display`, `test-mblur-sharp`; pictures and logs in
+  `work/report/gs-window-size/`). The game's picture inside is right, scaled into the
+  larger output, so race classes that compare the compositor's pictures fail
+  (`DisplayAndHud`: the size; `MotionBlur`: "NOT RUN"); each passed when run again.
+  Hypothesis: the desktop resizes the window as it maps it. Not from our code (the game
+  window inside stays 1280x960).
 
 ## Assets: keeping the originals as reference
 
