@@ -29,6 +29,14 @@ static void write_scene_views(void)
         /* the probe's set does not name the motion target: the motion pass draws into it with that set bound */
         vi.imageView = g_hdr_view; wv.dstSet = g_set0_env[i];
         vkUpdateDescriptorSets(g_dev, 1, &wv, 0, NULL);
+        {   /* the last frame's smoothed picture: the frame in slot i draws into image i and reads the other (research 86) */
+            VkDescriptorImageInfo hi = { g_env_sampler, g_taa_view[i ^ 1] ? g_taa_view[i ^ 1] : g_hdr_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+            VkWriteDescriptorSet wh = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 9, .descriptorCount = 1,
+                  .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &hi };
+            vkUpdateDescriptorSets(g_dev, 1, &wh, 0, NULL);
+            hi.imageView = g_hdr_view; wh.dstSet = g_set0_env[i];
+            vkUpdateDescriptorSets(g_dev, 1, &wh, 0, NULL);
+        }
     }
 }
 
@@ -327,18 +335,19 @@ static int make_env_map(void)
 
 /* A pipeline that covers the picture without vertex data, in the window's pass: the 2D
  * layer's bands (post = 0) or the modern mode's last step (post = 1). */
-/* post: 0 the 2D layer, 1 the final pass, 2 the ambient occlusion pass, 3 the reflection pass, 4 the camera's motion (vkr_vk_post.inc) */
+/* post: 0 the 2D layer, 1 the final pass, 2 the ambient occlusion pass, 3 the reflection pass; the enhanced options'
+ * (vkr_vk_post.inc): 4 the camera's motion, 5 the scene composed, 6 temporal smoothing, 7 their final pass */
 static int make_cover_pipeline(int post, VkPipeline *out)
 {
     VkPipelineShaderStageCreateInfo stages[2] = {
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = post ? g_post_vs : g_ov_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post == 4 ? g_mcam_fs : post == 3 ? g_refl_fs : post == 2 ? g_ao_fs : post ? g_post_fs : g_ov_fs, .pName = "main" } };
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post == 7 ? g_final_fs : post == 6 ? g_taa_fs : post == 5 ? g_compose_fs : post == 4 ? g_mcam_fs : post == 3 ? g_refl_fs : post == 2 ? g_ao_fs : post ? g_post_fs : g_ov_fs, .pName = "main" } };
     VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = post ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
     VkPipelineRasterizationStateCreateInfo rs = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .polygonMode = VK_POLYGON_MODE_FILL, .cullMode = VK_CULL_MODE_NONE, .lineWidth = 1.0f };
-    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = post >= 2 ? VK_SAMPLE_COUNT_1_BIT : g_samples };
+    VkPipelineMultisampleStateCreateInfo ms = { .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = post >= 2 && post <= 6 ? VK_SAMPLE_COUNT_1_BIT : g_samples };
     VkPipelineDepthStencilStateCreateInfo ds = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
     VkPipelineColorBlendAttachmentState att = { .colorWriteMask = 0xF };
     VkPipelineColorBlendStateCreateInfo cb = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &att };
@@ -346,7 +355,7 @@ static int make_cover_pipeline(int post, VkPipeline *out)
     VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
     VkGraphicsPipelineCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
         .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
-        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = post == 3 ? g_refl_pass : post >= 2 ? g_ao_pass : g_pass };
+        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = post == 3 || post == 5 || post == 6 ? g_refl_pass : post == 2 || post == 4 ? g_ao_pass : g_pass };
     if (post == 4) att.colorWriteMask = 0x3;
     CHECK(vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, out));
     return 1;

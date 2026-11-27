@@ -39,6 +39,9 @@
 #include "motion_vert.h"
 #include "motion_frag.h"
 #include "motion_ms_frag.h"
+#include "post_compose_frag.h"
+#include "post_final_frag.h"
+#include "taa_frag.h"
 
 #define VK_FUNCS(X) \
     X(CreateInstance) X(DestroyInstance) X(EnumeratePhysicalDevices) X(GetPhysicalDeviceProperties) X(GetPhysicalDeviceFeatures) \
@@ -68,10 +71,12 @@ VK_FUNCS(X)
 typedef struct { VkBuffer buf; VkDeviceMemory mem; void *map; VkDeviceSize size; } buffer;
 typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptorSet set[4]; int used, w, h; uint32_t born; int shared; texmem_piece piece; } texture; /* mem is null and `shared` set when the image lives in a piece of a shared block */
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4], ground[4], plants[4], test[4];
-                 float prevviewproj[16], motion[4]; /* the last frame's camera of this view; motion: x = 1 it is known, y = 1 the test view */ } frame_ubo;
+                 float prevviewproj[16], motion[4]; /* the last frame's camera of this view; motion: x = 1 it is known, y = 1 the test view, zw = this frame's jitter (clip space) */
+                 float taa[4];      /* x = the history's share, y = sharpening, z = 1: the history is there */
+                 float enh[12][4];  /* the enhanced options' values to come (research 86 on) */ } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
-#define UBO_STRIDE 512u /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
+#define UBO_STRIDE 1024u /* (512 until research 86) */ /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
 #define LOCAL_OFFSET (UBO_STRIDE * (VKR_MAX_PASSES + VKR_MAX_LIGHTSETS + 6))
 static int g_local_drawn;
 int vkr_local_drawn(void) { return g_local_drawn; }
@@ -307,8 +312,8 @@ static int make_image_in(VkImage *img, VkDeviceMemory *mem, VkImageView *view, u
 }
 
 /* the enhanced options' passes (vkr_vk_post.inc): what the parts before it need of them */
-static VkImageView g_vel_view;
-static VkShaderModule g_mcam_fs;
+static VkImageView g_vel_view, g_taa_view[2];
+static VkShaderModule g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs;
 static int enh_shaders(void);
 static int enh_images(void);
 static void enh_destroy_images(void);
@@ -603,7 +608,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         }
     }
     {
-        VkDescriptorSetLayoutBinding b0[9] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
+        VkDescriptorSetLayoutBinding b0[10] = { { 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
                                                { 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
                                                { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the shadow map */
                                                { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the scene's depth */
@@ -611,10 +616,11 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
                                                { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the reflections */
                                                { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the sky map */
                                                { 7, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },           /* the lights at places */
-                                               { 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };  /* the motion vectors (research 84) */
+                                               { 8, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },   /* the motion vectors (research 84) */
+                                               { 9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } };  /* the last frame's smoothed picture (research 86) */
         VkDescriptorSetLayoutBinding b1[2] = { { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL },
                                                { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL } }; /* the texture's detail map */
-        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 9, .pBindings = b0 };
+        VkDescriptorSetLayoutCreateInfo l0 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 10, .pBindings = b0 };
         VkDescriptorSetLayoutCreateInfo l1 = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 2, .pBindings = b1 };
         VkDescriptorSetLayout sets[2];
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
@@ -623,7 +629,7 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkDescriptorPoolSize sizes[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 8 + 64 + SLOTS * 10 },
                                           { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SLOTS * 2 } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-            .maxSets = SLOTS * 2 + MAX_TEXTURES * 4 + 4, .poolSizeCount = 3, .pPoolSizes = sizes };
+            .maxSets = SLOTS * 2 + MAX_TEXTURES * 4 + 12, .poolSizeCount = 3, .pPoolSizes = sizes };
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
         VkShaderModuleCreateInfo fs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_frag), .pCode = orig_frag };
         CHECK(vkCreateDescriptorSetLayout(g_dev, &l0, NULL, &g_set0_layout));

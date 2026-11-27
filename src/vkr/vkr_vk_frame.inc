@@ -228,6 +228,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
     uint32_t npasses = f->npasses < VKR_MAX_PASSES ? f->npasses : VKR_MAX_PASSES, cur_pass = 0xFFFFFFFFu;
     main_state ms;
     int mjoin = g_batch_city;
+    VkDescriptorSet final_set = VK_NULL_HANDLE; /* the enhanced options' picture for the final pass, if they made one */
     g_serial++;
     if (!g_started || width <= 0 || height <= 0) return 0;
     {
@@ -364,9 +365,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
         } else {
             ubo.sun[3] = 0.0f;
         }
-        if (f->motion && p->prev_valid) { mul4(p->prev_view, p->prev_proj, ubo.prevviewproj); ubo.motion[0] = 1.0f; }
-        else { memcpy(ubo.prevviewproj, ubo.viewproj, 64); ubo.motion[0] = 0.0f; }
-        ubo.motion[1] = f->motion_show ? 1.0f : 0.0f;
+        enh_ubo(&ubo, f, p, i == shadow_pass, modern); /* (vkr_vk_post.inc) */
         memcpy((uint8_t *)g_ub[slot].map + i * UBO_STRIDE, &ubo, sizeof(ubo));
         if (i == shadow_pass) main_ubo = ubo;
     }
@@ -736,19 +735,19 @@ int vkr_render(const vkr_frame *f, int width, int height)
             vkCmdEndRenderPass(cmd);
             g_refl_drawn = f->reflections > 0.0f;
         }
-        if (modern) enh_motion(cmd, f, slot, shadow_pass, main_ubo.cam); /* (vkr_vk_post.inc) */
+        if (modern) { enh_motion(cmd, f, slot, shadow_pass, main_ubo.cam); final_set = enh_chain(cmd, f, slot, shadow_pass); } /* (vkr_vk_post.inc) */
         rb.renderPass = g_low_on ? g_pass_low : g_pass;
         rb.framebuffer = g_low_on ? g_low_fb : g_fbs[image];
         vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
-        if (g_post_pipe || make_cover_pipeline(1, &g_post_pipe)) {
+        if (final_set ? g_final_pipe != VK_NULL_HANDLE : (g_post_pipe || make_cover_pipeline(1, &g_post_pipe))) {
             offs[0] = shadow_pass * UBO_STRIDE; offs[1] = VKR_MAX_PASSES * UBO_STRIDE;
             vp = (VkViewport){ 0, (float)g_extent.height, (float)g_extent.width, -(float)g_extent.height, 0.0f, 1.0f };
             sc = (VkRect2D){ { 0, 0 }, g_extent };
             vkCmdSetViewport(cmd, 0, 1, &vp);
             vkCmdSetScissor(cmd, 0, 1, &sc);
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_post_pipe);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, final_set ? g_final_pipe : g_post_pipe);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &g_hdr_set, 0, NULL);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, final_set ? &final_set : &g_hdr_set, 0, NULL);
             vkCmdDraw(cmd, 3, 1, 0, 0);
         }
     }

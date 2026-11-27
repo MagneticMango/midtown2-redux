@@ -12,7 +12,7 @@ mkdir -p "$ROOT/build"
 cd "$ROOT/src"
 # Shaders of our renderer (src/vkr): GLSL -> SPIR-V, as C arrays the DLL carries.
 mkdir -p "$ROOT/build/gen"
-for sh in orig.vert orig.frag overlay.vert overlay.frag modern.vert modern.frag post.vert post.frag shadow.vert shadow.frag ao.frag refl.frag motion_cam.frag motion.vert motion.frag; do
+for sh in orig.vert orig.frag overlay.vert overlay.frag modern.vert modern.frag post.vert post.frag shadow.vert shadow.frag ao.frag refl.frag motion_cam.frag motion.vert motion.frag taa.frag; do
   name=$(echo "$sh" | tr . _)
   glslangValidator -V --quiet --vn "$name" -o "$ROOT/build/gen/$name.h" "vkr/shaders/$sh"
 done
@@ -21,6 +21,9 @@ glslangValidator -V --quiet -DMSAA --vn ao_ms_frag -o "$ROOT/build/gen/ao_ms_fra
 glslangValidator -V --quiet -DMSAA --vn refl_ms_frag -o "$ROOT/build/gen/refl_ms_frag.h" vkr/shaders/refl.frag
 glslangValidator -V --quiet -DMSAA --vn motion_cam_ms_frag -o "$ROOT/build/gen/motion_cam_ms_frag.h" vkr/shaders/motion_cam.frag
 glslangValidator -V --quiet -DMSAA --vn motion_ms_frag -o "$ROOT/build/gen/motion_ms_frag.h" vkr/shaders/motion.frag
+# the final pass split for the enhanced options' passes between (research 86)
+glslangValidator -V --quiet -DCOMPOSE --vn post_compose_frag -o "$ROOT/build/gen/post_compose_frag.h" vkr/shaders/post.frag
+glslangValidator -V --quiet -DFINAL --vn post_final_frag -o "$ROOT/build/gen/post_final_frag.h" vkr/shaders/post.frag
 $CC $CFLAGS -I"$VULKAN_HEADERS" -I"$ROOT/build/gen" -shared -o "$ROOT/build/mm2fix.dll" core/*.c modules/*.c vkr/*.c mapgen/*.c -lgdi32 -Wl,--enable-stdcall-fixup
 $CC $CFLAGS -mwindows -o "$ROOT/build/mm2launch.exe" launcher/launcher.c
 $CC $CFLAGS -shared -o "$ROOT/build/dinput.dll" proxy/dinput.c proxy/dinput.def -Wl,--enable-stdcall-fixup

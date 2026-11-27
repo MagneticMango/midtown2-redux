@@ -1,8 +1,11 @@
-/* Part of vkr_vk.c (included there, shares its state): the enhanced options' passes after
- * the scene (research 84 on). Each is drawn only while its option is on; with all of them
- * off a frame is drawn exactly as before. So far: motion vectors, how far each pixel moved
- * on the picture since the last frame (the camera's motion from the scene's depth, then
- * the objects that moved drawn over it). */
+/* Part of vkr_vk.c (included by vkr_vk_frame.inc, shares its state): the enhanced options'
+ * passes after the scene (research 84 on). Each is drawn only while its option is on; with
+ * all of them off a frame is drawn exactly as before. So far: motion vectors, how far each
+ * pixel moved on the picture since the last frame (the camera's motion from the scene's
+ * depth, then the objects that moved drawn over it); temporal smoothing (research 86): the
+ * scene composed with its occlusion and reflections into a picture of its own, smoothed
+ * with the last frames' into one of two pictures used in turn, and the final pass
+ * (exposure, tone curve) from there. */
 
 #define VEL_FORMAT VK_FORMAT_R16G16_SFLOAT /* the ambient occlusion's format: its pass serves for this target too */
 static VkImage g_vel; static VkDeviceMemory g_vel_mem; /* (g_vel_view: vkr_vk.c) */
@@ -10,6 +13,13 @@ static VkFramebuffer g_vel_fb;
 static VkShaderModule g_mobj_vs, g_mobj_fs; /* (g_mcam_fs: vkr_vk.c) */
 static VkPipeline g_mcam_pipe, g_mobj_pipe;
 static int g_motion_drawn; /* the last frame had motion vectors */
+static VkImage g_comp, g_taa_img[2]; static VkDeviceMemory g_comp_mem, g_taa_mem[2]; static VkImageView g_comp_view; /* (g_taa_view: vkr_vk.c) */
+static VkFramebuffer g_comp_fb, g_taa_fb[2];
+static VkDescriptorSet g_comp_set, g_taa_set[2]; /* set 1 for the pass that reads that picture */
+static VkPipeline g_compose_pipe, g_taa_pipe, g_final_pipe;
+static int g_taa_ready[2], g_taa_frames; /* the image has been written once; frames of history behind the next frame */
+static int g_taa_drawn;
+int vkr_taa_drawn(void) { return g_taa_drawn; }
 int vkr_motion_drawn(void) { return g_motion_drawn; }
 typedef struct { float world[16], prev[16]; } motion_push;
 _Static_assert(sizeof(motion_push) <= sizeof(draw_push), "the motion pass's block must fit the layout's push range");
@@ -24,6 +34,32 @@ static int enh_shaders(void)
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mobj_fs));
     m.codeSize = sizeof(motion_vert); m.pCode = motion_vert;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mobj_vs));
+    m.codeSize = sizeof(post_compose_frag); m.pCode = post_compose_frag;
+    CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_compose_fs));
+    m.codeSize = sizeof(post_final_frag); m.pCode = post_final_frag;
+    CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_final_fs));
+    m.codeSize = sizeof(taa_frag); m.pCode = taa_frag;
+    CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_taa_fs));
+    return 1;
+}
+
+/* A picture of the scene's format and size, a pass to draw into it (the reflection pass's
+ * shape), and set 1 naming it for the pass after. */
+static int enh_picture(VkImage *img, VkDeviceMemory *mem, VkImageView *view, VkFramebuffer *fb, VkDescriptorSet *set)
+{
+    VkFramebufferCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = g_refl_pass, .attachmentCount = 1,
+        .pAttachments = view, .width = g_extent.width, .height = g_extent.height, .layers = 1 };
+    VkDescriptorSetAllocateInfo dai = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_pool, .descriptorSetCount = 1, .pSetLayouts = &g_set1_layout };
+    VkDescriptorImageInfo ii[2] = { { g_ov_sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }, { g_ov_sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL } };
+    VkWriteDescriptorSet wr = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 0, .descriptorCount = 2,
+        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = ii };
+    if (!make_image(img, mem, view, g_extent.width, g_extent.height, 1, VK_SAMPLE_COUNT_1_BIT, HDR_FORMAT,
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
+    CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, fb));
+    if (!*set) CHECK(vkAllocateDescriptorSets(g_dev, &dai, set));
+    ii[0].imageView = ii[1].imageView = *view; /* (binding 1, the detail map, is not read by these passes) */
+    wr.dstSet = *set;
+    vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     return 1;
 }
 
@@ -36,6 +72,10 @@ static int enh_images(void)
     if (!make_image(&g_vel, &g_vel_mem, &g_vel_view, g_extent.width, g_extent.height, 1, VK_SAMPLE_COUNT_1_BIT, VEL_FORMAT,
                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
     CHECK(vkCreateFramebuffer(g_dev, &fi, NULL, &g_vel_fb));
+    if (g_refl_pass && (!enh_picture(&g_comp, &g_comp_mem, &g_comp_view, &g_comp_fb, &g_comp_set) ||
+                        !enh_picture(&g_taa_img[0], &g_taa_mem[0], &g_taa_view[0], &g_taa_fb[0], &g_taa_set[0]) ||
+                        !enh_picture(&g_taa_img[1], &g_taa_mem[1], &g_taa_view[1], &g_taa_fb[1], &g_taa_set[1]))) return 0;
+    g_taa_ready[0] = g_taa_ready[1] = 0; g_taa_frames = 0;
     return 1;
 }
 static void enh_destroy_images(void)
@@ -43,6 +83,87 @@ static void enh_destroy_images(void)
     if (g_vel_fb) vkDestroyFramebuffer(g_dev, g_vel_fb, NULL);
     if (g_vel_view) { vkDestroyImageView(g_dev, g_vel_view, NULL); vkDestroyImage(g_dev, g_vel, NULL); vkFreeMemory(g_dev, g_vel_mem, NULL); }
     g_vel_fb = VK_NULL_HANDLE; g_vel_view = VK_NULL_HANDLE;
+    if (g_comp_fb) vkDestroyFramebuffer(g_dev, g_comp_fb, NULL);
+    if (g_comp_view) { vkDestroyImageView(g_dev, g_comp_view, NULL); vkDestroyImage(g_dev, g_comp, NULL); vkFreeMemory(g_dev, g_comp_mem, NULL); }
+    g_comp_fb = VK_NULL_HANDLE; g_comp_view = VK_NULL_HANDLE;
+    {
+        int k;
+        for (k = 0; k < 2; k++) {
+            if (g_taa_fb[k]) vkDestroyFramebuffer(g_dev, g_taa_fb[k], NULL);
+            if (g_taa_view[k]) { vkDestroyImageView(g_dev, g_taa_view[k], NULL); vkDestroyImage(g_dev, g_taa_img[k], NULL); vkFreeMemory(g_dev, g_taa_mem[k], NULL); }
+            g_taa_fb[k] = VK_NULL_HANDLE; g_taa_view[k] = VK_NULL_HANDLE;
+        }
+    }
+}
+
+/* The halves of a pixel the road view's camera is shifted by in frame n: the Halton
+ * points of bases 2 and 3 (eight of them, then again). */
+static float halton(unsigned n, unsigned base) { float f = 1.0f, r = 0.0f; for (; n; n /= base) { f /= (float)base; r += f * (float)(n % base); } return r; }
+
+/* The enhanced options' values in one view's frame data (from vkr_render's loop over the views). */
+static void enh_ubo(frame_ubo *u, const vkr_frame *f, const vkr_pass *p, int road_view, int modern)
+{
+    int taa = modern && road_view && f->taa > 0.0f && f->motion && g_taa_fb[0];
+    if (f->motion && p->prev_valid) { mul4(p->prev_view, p->prev_proj, u->prevviewproj); u->motion[0] = 1.0f; }
+    else { memcpy(u->prevviewproj, u->viewproj, 64); u->motion[0] = 0.0f; }
+    u->motion[1] = f->motion_show ? 1.0f : 0.0f;
+    u->motion[2] = u->motion[3] = 0.0f;
+    if (taa) {
+        /* shifted by a fraction of a pixel in clip space: x' = x + jx w (row vectors: the first two columns gain jx, jy times the fourth) */
+        unsigned n = g_serial % 8u + 1u;
+        float jx = (halton(n, 2) - 0.5f) * 2.0f / ((float)g_extent.width * (p->w > 0.0f ? p->w : 1.0f));
+        float jy = (halton(n, 3) - 0.5f) * 2.0f / ((float)g_extent.height * (p->h > 0.0f ? p->h : 1.0f));
+        int r;
+        for (r = 0; r < 4; r++) { u->viewproj[r * 4] += jx * u->viewproj[r * 4 + 3]; u->viewproj[r * 4 + 1] += jy * u->viewproj[r * 4 + 3]; }
+        u->motion[2] = jx; u->motion[3] = jy;
+    }
+    u->taa[0] = 0.9f * (f->taa < 1.0f ? f->taa : 1.0f);
+    u->taa[1] = taa ? f->taa_sharpen * 0.6f : 0.0f;
+    u->taa[2] = taa && g_taa_frames > 0 && p->prev_valid ? 1.0f : 0.0f;
+}
+
+/* After the motion pass: the scene composed and smoothed. Returns set 1 for the final
+ * pass (the picture to show), or VK_NULL_HANDLE when no enhanced option needs this chain:
+ * then the final pass is drawn as before, from the scene. */
+static VkDescriptorSet enh_chain(VkCommandBuffer cmd, const vkr_frame *f, int slot, uint32_t view)
+{
+    VkRenderPassBeginInfo rb = { .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = g_refl_pass, .renderArea = { { 0, 0 }, g_extent } };
+    VkViewport vp = { 0, 0, (float)g_extent.width, (float)g_extent.height, 0.0f, 1.0f };
+    VkRect2D sc = { { 0, 0 }, g_extent };
+    uint32_t offs[2] = { view * UBO_STRIDE, VKR_MAX_PASSES * UBO_STRIDE };
+    int other = slot ^ 1;
+    g_taa_drawn = 0;
+    if (!(f->taa > 0.0f && f->motion && g_motion_drawn) || !g_comp_fb ||
+        !(g_compose_pipe || make_cover_pipeline(5, &g_compose_pipe)) || !(g_taa_pipe || make_cover_pipeline(6, &g_taa_pipe)) ||
+        !(g_final_pipe || make_cover_pipeline(7, &g_final_pipe))) { g_taa_frames = 0; return VK_NULL_HANDLE; }
+    if (!g_taa_ready[other]) { /* the history the pass reads must have been written once (its layout), even when it is not used */
+        rb.framebuffer = g_taa_fb[other];
+        vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdEndRenderPass(cmd);
+        g_taa_ready[other] = 1;
+    }
+    /* the scene with its occlusion and reflections, in linear light */
+    rb.framebuffer = g_comp_fb;
+    vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdSetViewport(cmd, 0, 1, &vp); vkCmdSetScissor(cmd, 0, 1, &sc);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_compose_pipe);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &g_hdr_set, 0, NULL);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRenderPass(cmd);
+    /* smoothed with the last frames' picture into this slot's picture */
+    rb.framebuffer = g_taa_fb[slot];
+    vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdSetViewport(cmd, 0, 1, &vp); vkCmdSetScissor(cmd, 0, 1, &sc);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_taa_pipe);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 0, 1, &g_set0[slot], 2, offs);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_layout, 1, 1, &g_comp_set, 0, NULL);
+    vkCmdDraw(cmd, 3, 1, 0, 0);
+    vkCmdEndRenderPass(cmd);
+    g_taa_ready[slot] = 1;
+    g_taa_frames++;
+    g_taa_drawn = 1;
+    return g_taa_set[slot];
 }
 
 /* The objects' pipeline: positions only, both sides, no depth attachment (the depth test is
@@ -103,9 +224,14 @@ static void enh_motion(VkCommandBuffer cmd, const vkr_frame *f, int slot, uint32
         for (i = 0; i < f->ndraws; i++) {
             const vkr_draw *d = &f->draws[i];
             motion_push push;
-            if (!d->prev || d->prev > f->nprev_worlds || d->pass != view || !d->index_count || (d->flags & VKR_LINES)) continue;
+            static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+            /* a person drawn with its vertices already in the world (near ones, animated): its motion
+             * cannot be followed; marked as not known, so that nothing is taken from earlier frames there */
+            int unknown = !d->prev && d->kind == VKR_KIND_PEDESTRIAN && !memcmp(d->world, ident, 64);
+            if ((!d->prev && !unknown) || d->prev > f->nprev_worlds || d->pass != view || !d->index_count || (d->flags & VKR_LINES)) continue;
             memcpy(push.world, d->world, 64);
-            memcpy(push.prev, f->prev_worlds[d->prev - 1], 64);
+            memcpy(push.prev, unknown ? d->world : f->prev_worlds[d->prev - 1], 64);
+            if (unknown) push.prev[15] = -1.0f; /* (motion.vert: not known) */
             push.prev[3] = d->depth_min; push.prev[7] = d->depth_max > d->depth_min ? d->depth_max : 1.0f; /* (read and cleared by motion.vert) */
             vkCmdPushConstants(cmd, g_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
             vkCmdDrawIndexed(cmd, d->index_count, 1, d->first_index, 0, 0);

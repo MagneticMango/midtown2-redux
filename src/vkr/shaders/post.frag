@@ -2,6 +2,9 @@
 // From the linear picture with headroom to what the screen shows: exposure, a shoulder
 // that bends everything above the knee into the range below white instead of cutting it
 // off, then display values. Below the knee the picture is left exactly as it is.
+// Compiled three times (research 86): as it is (the modern look); with COMPOSE the scene
+// with occlusion and reflections only, in linear light, for the enhanced options' passes;
+// with FINAL from their result to the screen (exposure, tone curve, sharpening).
 layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
     vec4 fogcolor;
@@ -22,6 +25,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 test;         // x = 1: show pixels whose colour is not a number or infinite as magenta (a test aid)
     mat4 prevviewproj;
     vec4 motion;       // y = 1: show the motion vectors (a test view, research 84)
+    vec4 taa;          // y = sharpening of the smoothed picture (FINAL)
 } fr;
 layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
 layout(set = 0, binding = 5) uniform sampler2D reflmap; // the light reflections add
@@ -35,11 +39,25 @@ void main()
     const float knee = 0.85;
     vec3 c = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb;
     if (fr.test.x > 0.0 && (any(isnan(c)) || any(isinf(c)))) { outc = vec4(1.0, 0.0, 1.0, 1.0); return; } // test aid
+#ifndef COMPOSE
     if (fr.motion.y > 0.5) { // test view: red across, green up and down (full at a twentieth of the picture), magenta not known
         vec2 m = texelFetch(motionmap, ivec2(gl_FragCoord.xy), 0).rg;
         outc = m.x > 50.0 ? vec4(1.0, 0.0, 1.0, 1.0) : vec4(min(abs(m) * 20.0, vec2(1.0)), 0.08, 1.0);
         return;
     }
+#endif
+#ifdef FINAL
+    if (fr.taa.y > 0.0) {
+        // Sharpening after temporal smoothing, which softens: the pixel pushed away from the
+        // mean of its four neighbours, in a range where bright light does not ring.
+        ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(scene, 0) - 1;
+        vec3 n = texelFetch(scene, clamp(at + ivec2(1, 0), ivec2(0), last), 0).rgb + texelFetch(scene, clamp(at - ivec2(1, 0), ivec2(0), last), 0).rgb
+               + texelFetch(scene, clamp(at + ivec2(0, 1), ivec2(0), last), 0).rgb + texelFetch(scene, clamp(at - ivec2(0, 1), ivec2(0), last), 0).rgb;
+        vec3 t = c / (1.0 + c), tn = n * 0.25 / (1.0 + n * 0.25);
+        t = clamp(t + (t - tn) * fr.taa.y, vec3(0.0), vec3(0.999));
+        c = t / (1.0 - t);
+    }
+#else
     if (fr.ao.y > 0.0) {
         // Ambient occlusion: the mean over 4x4 pixels (which takes out the pattern it was
         // sampled with), counting only neighbours at about the same distance.
@@ -77,6 +95,11 @@ void main()
         else if (fr.misc.y > 1.5) c = mirrored; // test view: the reflections alone
         else c += mirrored;
     }
+#endif
+#ifdef COMPOSE
+    outc = vec4(c, 1.0);
+    return;
+#endif
     c *= fr.fogrange.w;
     vec3 over = max(c - knee, vec3(0.0)) / (1.0 - knee);
     c = mix(c, knee + (1.0 - knee) * (1.0 - exp(-over)), step(vec3(knee), c));

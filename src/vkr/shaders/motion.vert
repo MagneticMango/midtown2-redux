@@ -31,6 +31,7 @@ layout(push_constant) uniform Draw {
 layout(location = 0) in vec3 pos;
 layout(location = 0) out vec4 vnow;
 layout(location = 1) out vec4 vwas;
+layout(location = 2) flat out float vunknown; // 1: its motion cannot be followed (a person drawn in the world's coordinates)
 
 invariant gl_Position;
 
@@ -39,6 +40,8 @@ void main()
     mat4 prev = dr.prev;
     float dmin = prev[0].w, dmax = prev[1].w;
     prev[0].w = 0.0; prev[1].w = 0.0;
+    vunknown = prev[3].w < 0.0 ? 1.0 : 0.0;
+    prev[3].w = 1.0;
     vnow = fr.viewproj * (dr.world * vec4(pos, 1.0));
     vwas = fr.prevviewproj * (prev * vec4(pos, 1.0));
     gl_Position = vnow;

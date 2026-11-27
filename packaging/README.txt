@@ -58,6 +58,9 @@ Modern look (experimental)
   red ([vkr] TailLights).
   Ordinary traffic behind you lights the road as well ([vkr] TrafficBehind).
   Headlight beams fade softly at their sides ([vkr] SoftBeams).
+  The F9 menu's second column, "Enhanced options", has effects beyond the modern look,
+  each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
+  [vkr] Taa, TaaSharpen).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats), and the city is drawn in a few
   hundred calls instead of thousands ([vkr] BatchCity); a texture the graphics card refuses is drawn

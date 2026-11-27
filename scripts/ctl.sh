@@ -56,6 +56,7 @@ case "$CMD" in
   traffic) : > "$RUN/game/mm2fix.traffic" ;;   # module vkr, modern mode: lights of traffic not drawn on or off (research 78)
   ao) : > "$RUN/game/mm2fix.ao" ;;             # module vkr, modern mode: ambient occlusion on or off
   shadows) : > "$RUN/game/mm2fix.shadows" ;;   # module vkr, modern mode: sun shadows on or off
+  taa) : > "$RUN/game/mm2fix.taa" ;;           # module vkr, enhanced option: temporal smoothing on or off (research 86)
   batch) : > "$RUN/game/mm2fix.batch" ;;       # module vkr: the city's draws joined or one by one (research 83; the picture must not change)
   mark) : > "$RUN/game/mm2fix.mark" ;;   # module where: log the position and dump the frame to game/mm2fix.markN.frame
   fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;

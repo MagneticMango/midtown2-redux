@@ -25,7 +25,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 plants;
     vec4 test;
     mat4 prevviewproj; // the last frame's camera of this view
-    vec4 motion;       // x = 1: the last frame's camera is known (no cut)
+    vec4 motion;       // x = 1: the last frame's camera is known (no cut); zw = this frame's shift (temporal smoothing), clip space
 } fr;
 #ifdef MSAA
 layout(set = 0, binding = 3) uniform sampler2DMS depthmap;
@@ -45,7 +45,7 @@ void main()
     bool other_view = fr.rect.z > 0.0 && uv.x >= fr.rect.x && uv.y >= fr.rect.y && uv.x < fr.rect.x + fr.rect.z && uv.y < fr.rect.y + fr.rect.w;
     if (fr.motion.x < 0.5 || other_view) { outc = vec2(100.0); return; }
     float d = texelFetch(depthmap, ivec2(gl_FragCoord.xy), 0).r;
-    vec2 ndc = (uv - fr.vp.xy) / fr.vp.zw * 2.0 - 1.0; // y down, as in ao.frag
+    vec2 ndc = (uv - fr.vp.xy) / fr.vp.zw * 2.0 - 1.0 - vec2(fr.motion.z, -fr.motion.w); // y down, as in ao.frag; without this frame's shift
     vec3 v;                                             // the surface, seen from the camera: x right, y up, z into the picture
     vec4 at;
     if (d >= 0.99999) {
@@ -58,5 +58,5 @@ void main()
     at = fr.prevviewproj * vec4(fr.cam.xyz + vec3(dot(fr.viewrot[0].xyz, v), dot(fr.viewrot[1].xyz, v), dot(fr.viewrot[2].xyz, v)), 1.0);
     if (at.w <= 1.0e-4) { outc = vec2(100.0); return; } // behind the last frame's camera
     vec2 was = vec2(0.5 + 0.5 * at.x / at.w, 0.5 - 0.5 * at.y / at.w) * fr.vp.zw + fr.vp.xy;
-    outc = uv - was;
+    outc = (ndc * vec2(0.5, 0.5) + 0.5) * fr.vp.zw + fr.vp.xy - was; // (where it would be unshifted, minus where it was)
 }

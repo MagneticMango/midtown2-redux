@@ -14,7 +14,7 @@ static int g_motion_show;      /* [vkr] MotionShow=1: the test view (diagnostic)
 static int g_motion_on;        /* the last frame had motion worked out: its sets and cameras are this frame's past */
 static LONG st_moved, st_jumped, st_cuts; /* per statistics line: draws that moved, jumped; views cut */
 
-static int motion_wanted(void) { return g_motion_show; }
+static int motion_wanted(void) { return g_motion_show || g_taa; }
 
 static void camera_of(const float *view, float *cam, float *fwd)
 {

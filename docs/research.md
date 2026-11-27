@@ -2760,6 +2760,44 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       remains of size in our part; the game's own drawing (about 1.5 ms) and Wine's
       crossings are outside it.
 
+86. **Temporal smoothing, the first enhanced option** (2026-11-27; `[vkr] Taa`, off as
+    shipped, the F9 menu's new "Enhanced options" column; AMD; runs `taa1`, `taacmp`,
+    `test-taa`, bench `taa-1280` against `now-1280` in `work/report/bench/`).
+    - The chain (`vkr_vk_post.inc`): with an enhanced option on, the final pass is split
+      (`post.frag` compiled three times): the scene with its occlusion and reflections is
+      composed into a picture in linear light (COMPOSE); temporal smoothing makes the
+      picture to show from it (`taa.frag`); the final pass (FINAL) brings that to the
+      screen with exposure, the tone curve and sharpening. With every enhanced option off
+      the frame is drawn exactly as before.
+    - Temporal smoothing: the road view's camera is shifted by a fraction of a pixel each
+      frame (the Halton points of bases 2 and 3, eight in turn; the motion vectors take the
+      shift out again); each pixel is this frame's sample mixed with the last result
+      (share 0.9, less with fast motion), fetched where the motion vectors say the surface
+      was, kept within mean +- 1.25 sigma of this frame's 3x3 neighbourhood (luma and
+      chroma) so that what was uncovered leaves no trail, mixed with bright pixels counted
+      less. Two result pictures used in turn (the frame of slot i writes picture i and
+      reads the other). Then sharpening against the four neighbours (`[vkr] TaaSharpen`,
+      50 %).
+    - People near the camera are drawn with their vertices already in the world and
+      animated: their motion cannot be followed, and a walking person left a faint trail
+      (seen, run `taa1`). The motion pass now marks such draws "not known": nothing is
+      taken from earlier frames there.
+    - Seen (reproduced, paused at the Golden Gate mark, toggled in the same scene): the
+      smoothed picture is 0.27 to 0.31 % of pixels apart from the plain one, at edges and
+      thin structures (a sign's lattice is smoother), against 0.01 to 0.1 % for the paused
+      scene by itself. Whether it is steadier cannot be told from a paused scene: the
+      shifted samples keep a few edge pixels moving (288 changing pixels with smoothing,
+      132 without, in one run; 650 and 1,379 in another). Driving on at 32 mph the picture
+      showed no trails. The owner's eye is owed.
+    - Cost at the mark, 1280x960, capped at 60 fps: graphics card 24 to 26 % load; the
+      processor's work per frame 7.9 to 8.3 ms to 8.4 to 8.7 ms (the motion vectors'
+      matching and pass, "passes after" 0.02 to 0.15 ms).
+    - Tests: `race -k TemporalSmoothing` (it ran; the picture changes at its edges by more
+      than the scene's noise and by less than 1.5 % of pixels), `-k ValidationEnhanced`
+      (the validation layer with every enhanced option on: clean), and the static level
+      checks that every enhanced switch ships off. The frame data per view grew to 1,024
+      bytes (room for the options to come).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

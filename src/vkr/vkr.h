@@ -158,6 +158,8 @@ typedef struct {
     int motion;                        /* work out how far each pixel moved since the last frame (passes' prev_*, draws' prev) */
     const float (*prev_worlds)[16]; uint32_t nprev_worlds; /* where draws that moved stood in the last frame */
     int motion_show;                   /* test view: the motion as colour (red across, green up and down) */
+    float taa;                         /* temporal smoothing (research 86): 0 = off, 1 = on; needs `motion` */
+    float taa_sharpen;                 /* 0 = none, 1 = full: sharpening of the smoothed picture */
 } vkr_frame;
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);
@@ -206,6 +208,8 @@ int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
 int vkr_refl_drawn(void); /* the last frame had reflections */
 int vkr_shine_hidden(void); /* draws of the game's shine left out of the last frame */
 int vkr_env_drawn(void); /* the last frame had the sky map */
+int vkr_motion_drawn(void); /* the last frame had motion vectors (research 84) */
+int vkr_taa_drawn(void); /* the last frame was smoothed with the earlier ones (research 86) */
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

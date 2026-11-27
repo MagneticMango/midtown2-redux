@@ -934,6 +934,72 @@ class Validation(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+def enhanced_keys():
+    """The settings of the F9 menu's Enhanced options column (vkr.c: the lines after its MENU_COLUMN)."""
+    text = (ROOT / "src/modules/vkr.c").read_text()
+    after = text[text.index('MENU_COLUMN'):]
+    return re.findall(r'\{ "[^"]+", MENU_(SWITCH|PERCENT|CM), &\w+, "(\w+)"', after[:after.index("};")])
+
+
+def enhanced_all_on(ini):
+    """The ini with every enhanced option switched on (its switches; values as shipped)."""
+    on = "".join(f"{key}=1\n" for kind, key in enhanced_keys() if kind == "SWITCH")
+    return ini.replace("[vkr]\n", "[vkr]\n" + on, 1)
+
+
+class ValidationEnhanced(Validation):
+    """The same with every enhanced option on (research 86 on): their passes after the scene
+    are under the layer too."""
+    NAME = "test-validation-enh"
+    RAN = "temporal smoothing 1"
+
+    @staticmethod
+    def ini():
+        return enhanced_all_on(Validation.ini())
+
+
+class TemporalSmoothing(unittest.TestCase):
+    """Temporal smoothing ([vkr] Taa, an enhanced option, research 86) at the Golden Gate
+    mark, paused, switched on and off in the same scene: the picture changes at its edges by
+    more than the paused scene changes by itself, and otherwise stays the same (no
+    darkening, no smear: few pixels apart)."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("\nTaa=0\n", "\nTaa=1\n") + "\n[warp]\nEnabled=1\n"
+        ctl = lambda name, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), name, *a], capture_output=True)
+
+        def script(name):
+            ctl(name, "warp", *GGB_WARP); time.sleep(8)
+            ctl(name, "key", "Escape"); time.sleep(3)
+            ctl(name, "shot", "on1"); time.sleep(1); ctl(name, "shot", "on2")
+            time.sleep(12)
+            ctl(name, "taa"); time.sleep(2); ctl(name, "shot", "off1"); time.sleep(1); ctl(name, "shot", "off2")
+            time.sleep(12)
+
+        drive("test-taa", ini, 1, script=script)
+        cls.log = fixlog("test-taa")
+        cls.dir = run_dir("test-taa")
+
+    def test_it_changes_the_edges(self):
+        """The smoothed picture differs from the plain one by more than the paused scene by itself
+        does (both ways round): the history is really mixed in. (Whether it is steadier cannot be
+        told from a paused scene: the shifted samples keep a few edge pixels moving, research 86.)"""
+        noise = max(pixels_apart(self.dir / "on1.png", self.dir / "on2.png"), pixels_apart(self.dir / "off1.png", self.dir / "off2.png"))
+        apart = pixels_apart(self.dir / "on1.png", self.dir / "off1.png")
+        self.assertGreater(apart, 1.5 * noise, f"with and without smoothing {apart} pixels apart; the scene by itself {noise}")
+
+    def test_otherwise_the_same(self):
+        apart = pixels_apart(self.dir / "on1.png", self.dir / "off1.png")
+        self.assertLess(apart, 0.015 * 1280 * 960, f"with and without smoothing: {apart} pixels apart")
+
+    def test_it_ran(self):
+        self.assertIn("enhanced passes drawn in the last frame: motion vectors 1, temporal smoothing 1", self.log)
+        self.assertIn("vkr: temporal smoothing off", self.log)
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class ValidationOriginalLook(Validation):
     """The same for the original look (mm2fix-original.ini), which is drawn straight into the
     window's image. Until research 64 only the modern look had been under the layer."""

@@ -9,6 +9,13 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ## Unreleased
 
+### Added
+
+- **Enhanced options**: a second column in the F9 menu for effects beyond the modern
+  look, each off as installed. The first is **temporal smoothing (TAA)**: smoother edges
+  and steadier fine detail, at some softness, sharpened again (`[vkr] Taa`, `TaaSharpen`).
+  About 2 % more load on the graphics card at 1280x960. [84, 86]
+
 ### Changed
 
 - **The city costs the processor less**: its thousands of small pieces are drawn in a

@@ -283,7 +283,11 @@ Things that will trip you:
   "Enhanced options" column (`MENU_COLUMN`), off by default. Their passes after the
   scene live in `src/vkr/vkr_vk_post.inc`. Motion vectors (research 84) are worked out
   only while one of them needs it; `[vkr] MotionShow=1` is their test view (red across,
-  green up and down, magenta not known; `race -k MotionVectors`).
+  green up and down, magenta not known; `race -k MotionVectors`). Temporal smoothing
+  (`[vkr] Taa`, `TaaSharpen`; `scripts/ctl.sh <run> taa`; research 86) runs the chain
+  compose, smoothing, final (`post.frag` compiled three times); `race -k
+  TemporalSmoothing`, `-k ValidationEnhanced` (the layer with every enhanced option on).
+  `scripts/bench.sh` also records the graphics card's load.
 - Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
   Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
   `tools/frametexnames.py` names a dump's textures, `tools/stills_post.py` lays haze
@@ -392,7 +396,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

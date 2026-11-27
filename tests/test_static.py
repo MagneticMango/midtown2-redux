@@ -212,6 +212,20 @@ class ShippedSettings(unittest.TestCase):
         self.assertEqual([k for k in keys if k not in ini["vkr"]], [])
         self.assertEqual([p for p in self.PARTS if p not in keys], [], "a part of the look without a line in the menu")
 
+    def test_enhanced_options_ship_off(self):
+        """The F9 menu's Enhanced options column (the lines after its MENU_COLUMN in vkr.c): each
+        switch is off in the shipped file, and each line is a documented setting there (the
+        owner, 2026-11-27: today's modern look is the base, everything new is extra)."""
+        text = (ROOT / "src/modules/vkr.c").read_text()
+        after = text[text.index("MENU_COLUMN"):]
+        lines = re.findall(r'\{ "[^"]+", MENU_(SWITCH|PERCENT|CM), &\w+, "(\w+)"', after[:after.index("};")])
+        self.assertTrue(lines, "no Enhanced options column")
+        ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
+        for kind, key in lines:
+            self.assertIn(key, ini["vkr"], key)
+            if kind == "SWITCH":
+                self.assertEqual(ini["vkr"][key], "0", f"{key}: an enhanced option ships off")
+
     def test_original_preset(self):
         r = subprocess.run(["sh", str(ROOT / "scripts/original-ini.sh"), str(ROOT / "packaging/mm2fix.ini")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
