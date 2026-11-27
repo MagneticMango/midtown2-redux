@@ -211,6 +211,7 @@ void vkr_test_depth16(int on); /* test aid: a depth buffer of 16 bits, as the ga
 void vkr_test_fail(int every); /* test aid: every n-th frame fails on purpose (0: never) */
 /* The textures' graphics memory: blocks reserved, their size and what of it is in use (kB). */
 void vkr_texture_memory(unsigned *blocks, unsigned *reserved_kb, unsigned *in_use_kb);
+void vkr_texture_slots(unsigned *in_use, unsigned *all); /* the texture table: slots in use, of how many (a full table draws new textures white) */
 /* Surface detail for a texture (modern mode): another texture of the same picture whose
  * red and green say which way the surface faces (128 = straight out), blue its height
  * (255 = the face, lower = set back) and alpha where it is glass. 0 = none. Only right

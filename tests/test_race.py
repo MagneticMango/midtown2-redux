@@ -1934,6 +1934,60 @@ class Freeze(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class TextureSlots(unittest.TestCase):
+    """Textures the game lets go of give their slot back (the owner's live session, 2026-11-27:
+    after six races in one session every new texture in Chinatown at night was white; "all 4096
+    texture slots taken", nothing given back at the game's Release; research 99). The city is
+    loaded three times in one game (race, Quit to Race Menu, race again, twice): the slots in
+    use after the third load are not more than after the first, by much less than a city's
+    worth, and the game's Release gave textures back."""
+
+    SLOTS = re.compile(r"texture slots in use (\d+) of \d+, given back at the game's Release (\d+)")
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.after = []
+        def ctl(run, *a, scale=None):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True, env=dict(os.environ, **({"MM2_SCALE": scale} if scale else {})))
+        def loops(run):
+            return fixlog(run).count("Just before GameLoop")
+        def wait_loops(run, n, timeout=120):
+            t = time.time()
+            while loops(run) < n and time.time() - t < timeout:
+                time.sleep(1)
+            if loops(run) < n:
+                raise AssertionError(f"the game did not reach its loop {n} times (only {loops(run)})")
+        def slots(run):
+            wait_stats(run, 2)
+            return [int(x) for x in cls.SLOTS.findall(fixlog(run))[-1]]
+        def script(run):
+            time.sleep(6); cls.after.append(slots(run))
+            for _ in range(2):
+                n = loops(run)
+                ctl(run, "key", "Escape"); time.sleep(2)
+                ctl(run, "click", "640", "422")              # the pause menu (window coordinates): Quit to Race Menu
+                wait_loops(run, n + 1); time.sleep(4)
+                ctl(run, "click", "525", "447", scale="2")   # Select Vehicle
+                time.sleep(6)
+                ctl(run, "click", "525", "447", scale="2")   # Go Drive
+                wait_loops(run, n + 2); time.sleep(8)
+                cls.after.append(slots(run))
+        drive("test-texslots", fast_stats(shipped_ini()), 5, script=script)
+        cls.log = fixlog("test-texslots")
+
+    def test_slots_do_not_grow_with_each_load(self):
+        (first, _), (second, _), (third, back) = self.after
+        print(f"\ntexture slots in use after each load: {first}, {second}, {third}; given back {back}")
+        self.assertGreater(first, 500, "too few textures to tell anything")
+        self.assertLess(third, first + first // 4, f"slots in use grew from {first} to {second} and {third} over three loads of the city")
+        self.assertGreater(back, first // 2, "the game's Release gave back too few textures")
+
+    def test_no_slot_shortage(self):
+        self.assertNotIn("texture slots taken", self.log)
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class Materials(unittest.TestCase):
     """The physical materials ([vkr] Materials, an enhanced option, research 89). At the Golden
     Gate mark by day, paused, switched on in the same scene: the asphalt left of the pause panel

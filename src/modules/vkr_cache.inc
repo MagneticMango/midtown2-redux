@@ -26,29 +26,43 @@ static unsigned hash_ptr(void *p) { return (unsigned)(((ULONG_PTR)p >> 4) * 2654
 
 static long st_tex_named, st_tex_unnamed, st_tex_renamed; /* textures the game's name was found for, and given up on */
 static long st_tex_metal, st_tex_painted; /* textures named as metal or painted (vkr_texnames.h; the option Materials, research 89) */
+/* An entry whose object the game let go of for good (its last Release): its place in the
+ * table is free for another object, but the search goes on past it (research 99). Entries
+ * never move, so a pointer to one stays valid. */
+#define CACHE_GONE ((void *)1)
+static long st_tex_given_back, st_vb_given_back;
 static tex_entry *tex_find(void *key, int create)
 {
     unsigned i = hash_ptr(key), n;
+    tex_entry *gone = NULL, *e;
     for (n = 0; n < NCACHE; n++, i = (i + 1) & (NCACHE - 1)) {
         if (g_texs[i].key == key) return &g_texs[i];
-        if (!g_texs[i].key) {
-            if (!create) return NULL;
-            g_texs[i].key = key; g_texs[i].stale = 1;
-            g_texs[i].named = g_texs[i].name_tries = 0; g_texs[i].material = VKR_MAT_NONE; g_texs[i].name = 0;
-            return &g_texs[i];
-        }
+        if (g_texs[i].key == CACHE_GONE) { if (!gone) gone = &g_texs[i]; continue; }
+        if (!g_texs[i].key) break;
     }
-    return NULL;
+    if (!create) return NULL;
+    e = gone ? gone : (n < NCACHE ? &g_texs[i] : NULL);
+    if (!e) return NULL;
+    memset(e, 0, sizeof(*e));   /* (a place given back was cleared then; a new one is empty) */
+    e->key = key; e->stale = 1; e->material = VKR_MAT_NONE;
+    return e;
 }
 
 static vb_entry *vb_find(void *key, int create)
 {
     unsigned i = hash_ptr(key), n;
+    vb_entry *gone = NULL, *e;
     for (n = 0; n < NCACHE; n++, i = (i + 1) & (NCACHE - 1)) {
         if (g_vbs[i].key == key) return &g_vbs[i];
-        if (!g_vbs[i].key) { if (!create) return NULL; g_vbs[i].key = key; g_vbs[i].stale = 1; return &g_vbs[i]; }
+        if (g_vbs[i].key == CACHE_GONE) { if (!gone) gone = &g_vbs[i]; continue; }
+        if (!g_vbs[i].key) break;
     }
-    return NULL;
+    if (!create) return NULL;
+    e = gone ? gone : (n < NCACHE ? &g_vbs[i] : NULL);
+    if (!e) return NULL;
+    memset(e, 0, sizeof(*e));
+    e->key = key; e->stale = 1;
+    return e;
 }
 
 static HRESULT (WINAPI *real_SurfLock)(IDirectDrawSurface7 *, RECT *, DDSURFACEDESC2 *, DWORD, HANDLE);
@@ -143,10 +157,18 @@ static HRESULT WINAPI my_SurfBltFast(IDirectDrawSurface7 *s, DWORD x, DWORD y, I
 static ULONG WINAPI my_SurfRelease(IDirectDrawSurface7 *s)
 {
     ULONG left = real_SurfRelease(s);
-    if (left == 0) { /* the address may be reused: forget what we know (the entry stays as a stale slot) */
+    if (left == 0) { /* gone for good: its slot on the card, its map and our copy of its pixels given back,
+                      * its place in the table free (research 99: kept until then, six loads of the
+                      * city filled all 4096 slots and every new texture was drawn white) */
         tex_entry *e = tex_find(s, 0);
         tex_stale_by(s, 4);
-        if (e) { free(e->raw); e->raw = NULL; e->raw_cap = 0; e->last_src = NULL; }
+        if (e) {
+            free(e->raw);
+            if (e->maps) vkr_texture_free(e->maps);       /* (each entry's own: vkr_maps.inc) */
+            if (e->texture) vkr_texture_free(e->texture); /* (the card's copy goes once no frame on its way uses it) */
+            memset(e, 0, sizeof(*e)); e->key = CACHE_GONE;
+            st_tex_given_back++;
+        }
     }
     return left;
 }
@@ -157,7 +179,7 @@ static HRESULT WINAPI my_VbProcess(IDirect3DVertexBuffer7 *vb, DWORD op, DWORD d
 static ULONG WINAPI my_VbRelease(IDirect3DVertexBuffer7 *vb)
 {
     ULONG left = real_VbRelease(vb);
-    if (left == 0) { vb_entry *e = vb_find(vb, 0); if (e) e->stale = 1; }
+    if (left == 0) { vb_entry *e = vb_find(vb, 0); if (e) { free(e->data); memset(e, 0, sizeof(*e)); e->key = CACHE_GONE; st_vb_given_back++; } }
     return left;
 }
 

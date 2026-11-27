@@ -3692,6 +3692,32 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Test: race class `Freeze` (the mark: frozen pictures the same, frames keep coming, the
       camera stands, the modern look switched off shows on the frozen frame, it runs again).
     - The game's own renderer (F10) still shows the easing while frozen.
+99. **White textures after several races in one session: texture slots never given back**
+    (2026-11-27; reported by the owner in a live session, night and rain in Chinatown;
+    reproduced).
+    - The owner's picture (`work/report/live-white-chinatown.png`): the street, the banners over it and
+      a sign drawn white. The log (`work/report/live-white-2327.log`): "all 4096 texture
+      slots taken: a new texture is drawn white", about 19 textures a second refused and
+      retried, texture memory 214 MB in use, 4096 of 4096 slots.
+    - Cause (reproduced): at the game's last Release of a texture (`my_SurfRelease`) we
+      dropped our copy of its pixels but kept its slot on the card and its surface-detail map;
+      the table entry stayed too. The session had loaded the city six times (new race, Quit to
+      Race Menu); each load releases about 1,000 textures and makes as many new ones (the log's
+      "Release 1052" and so on), and texture memory grew from 32 MB by 16 MB steps with each
+      load until the slots ran out (a texture and its map take one slot each: 3,320 textures
+      and 1,125 maps were in use).
+    - Fix: at the last Release the texture's slot, its map and our pixels are given back
+      (`vkr_texture_free`, which waits until no frame on its way uses them) and its place in
+      the table is marked gone (`CACHE_GONE`): searches go on past it, a new object takes it.
+      The vertex-buffer table the same (it filled with places too, without a limit to show
+      it). The log line "texture memory" now gives the slots in use and how many textures
+      the game's Release gave back.
+    - Test: race class `TextureSlots` (the city loaded three times in one game: slots in use
+      after each load 526, 526, 511, 1,886 given back; with the freeing switched off for a
+      check 526, 1,054, 1,570, and the class fails: `race-texslots-nofix-*.log`).
+    - Research 74's white streets on the Nvidia machine (Blitz "Amazing Grace", gone with a
+      later kit) may have had the same cause after several races (hypothesis; that session's
+      log is not here).
 
 ### Reported, not yet reproduced
 

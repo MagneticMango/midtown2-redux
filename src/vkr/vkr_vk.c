@@ -245,6 +245,13 @@ static int fit_buffer(buffer *b, VkDeviceSize need, VkBufferUsageFlags usage)
 static texmem g_texmem;
 static VkDeviceMemory g_blocks[TEXMEM_BLOCKS];
 
+void vkr_texture_slots(unsigned *in_use, unsigned *all)
+{
+    unsigned i, n = 0;
+    for (i = 1; i < MAX_TEXTURES; i++) n += g_tex[i].used != 0;
+    *in_use = n; *all = MAX_TEXTURES - 1;
+}
+
 void vkr_texture_memory(unsigned *blocks, unsigned *reserved_kb, unsigned *in_use_kb)
 {
     *blocks = (unsigned)g_texmem.nblocks; *reserved_kb = (unsigned)(g_texmem.reserved >> 10); *in_use_kb = (unsigned)(g_texmem.in_use >> 10);

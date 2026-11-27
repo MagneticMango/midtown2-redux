@@ -519,7 +519,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (double)m[2], (double)m[6], (double)m[10]);
                 }
             }
-            { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
+            { unsigned nb, res, use, sl, all; vkr_texture_memory(&nb, &res, &use); vkr_texture_slots(&sl, &all); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use; texture slots in use %u of %u, given back at the game's Release %ld", nb, res >> 10, use >> 10, sl, all, st_tex_given_back); }
             if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
             if (g_modern) lights_statistics(); /* (vkr_lights.inc) */
             if (g_motion_on || (g_modern && (g_mblur || g_bloom || g_autoexp))) {
