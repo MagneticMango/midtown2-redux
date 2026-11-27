@@ -89,7 +89,7 @@ void main()
         c.b += texture(scene, 0.5 + d * (1.0 + fr.enh[3].y)).b - here.b;
         c = max(c, vec3(0.0));
     }
-    if (fr.enh[1].x > 0.0) c = mix(c, texture(bloommap, uv).rgb * fr.enh[1].y, fr.enh[1].x); // bloom: a share of the light spread around
+    if (fr.enh[1].x > 0.0) c += texture(bloommap, uv).rgb * (fr.enh[1].y * fr.enh[1].x); // bloom: the light above the knee, spread around (research 92: added, no longer mixed: the colours stay)
     c *= fr.enh[2].x; // automatic exposure (1 = none)
     if (fr.enh[3].x > 0.0 && !other_view) {
         // Vignette: less light towards the corners, as a lens gives (the fourth power of the

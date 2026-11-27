@@ -2831,13 +2831,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       (the composing pass of the chain and the longer final pass); the processor's work per
       frame 8.0 to 8.2 ms against 7.9 to 8.3 ms, "passes after" 0.02 ms.
     - Bloom (`[vkr] Bloom`, `BloomStrength` percent, 100 as shipped; `bloom.frag`): no
-      threshold, from the picture in linear light after smoothing. Six halvings (to 20x15
+      threshold (changed in research 92: a soft knee, added, not mixed), from the picture in linear light after smoothing. Six halvings (to 20x15
       at 1280x960), each from 13 taps in five boxes (Jimenez 2014; the first halving
       weights each box by 1 / (1 + its luminance), so that one very bright pixel does not
       flicker through the chain, and counts what is not a number as black); then back up,
       each level the halved one plus the smaller one spread by a 3x3 tent. The final pass
       mixes the result (the sum of the six, divided by six) into the picture at 5 %
-      before exposure: light is spread, not added. The chain's sets are written once when
+      before exposure: light is spread, not added (until research 92). The chain's sets are written once when
       the pictures are made; every picture's set names the bloom's result as binding 1.
     - Seen (reproduced, run `test-bloom`, paused at the mark by day): a faint veil; the
       dark things against the sky (lamp posts and their arms, in the strip above the pause
@@ -3005,7 +3005,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       sky is Preetham, Shirley and Smits' analytic daylight model (1999; brightness and
       colour each a Perez function of the angle from the zenith and from the sun, turbidity
       2.4), worked out per pixel of the game's sky draws. Where the game's sky is coloured
-      (its blue by day: colourfulness 0.55 to 0.75, measured) the model takes its place;
+      (its blue by day: colourfulness 0.55 to 0.75, measured) the model takes its place (since
+      research 92 only its light: the colour stays the game's);
       its clouds (bluish white and grey, below about 0.45) stay as painted. Its brightness
       is tied to the game's: the clear horizon at right angles to the sun is 0.75 times as
       bright as the view's haze colour. Within 17 degrees of the horizon the colour is the
@@ -3041,10 +3042,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       metres away keeps exp(-tau): Rayleigh's extinction at sea level (5.8, 13.5, 33.1 per
       million metres for red, green, blue) plus the aerosols' (20 per million at sea level
       on a clear day), the latter thinning with height over 600 m (the integral along the
-      path, `sky_haze_path`: the bay is hazier than the hills); both taken 8 times as thick
+      path, `sky_haze_path`: the bay is hazier than the hills); both taken 8 times as thick (4 since research 92)
       as real air (the game's far city is a kilometre away and its fog ends there; a real
       view shows this much over several kilometres). In its place comes the air's light:
-      the model's clear sky just above the horizon in that direction (brighter and warmer
+      (since research 92 per channel by the shares of molecules and aerosols, the former
+      in the clear sky's blue 30 degrees up) the model's clear sky just above the horizon in that direction (brighter and warmer
       towards the sun, bluer away from it), by daylight and weather mixed with the game's
       haze colour (at night, in fog and rain the haze colour alone). Light that is added
       (glows), where the game fogs it, is only dimmed (which kinds the game leaves unfogged
@@ -3333,7 +3335,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       at full strength), with fading 0.02 to 0.19. Lights fading at once in the last ten
       seconds of each half: 9 with fading on, 8 with it off, so steady lights are not
       started again by the following (a light lost by it would count as fading).
-    - Cost: a list of at most 96 lights per frame on the processor; not measured apart, too
+    - Cost: a list of at most 160 lights per frame on the processor (96 at first); not measured apart, too
       small for the statistics lines.
     - Not shown in stills: a fade lasts half a second; the owner judges it live.
     - The owner's look (live, night cruise, 2026-11-27): the fade-in works; but a car
@@ -3352,6 +3354,67 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Also seen in that run: in the race's first frame after loading, the long frame step
       brought new lights up at full strength at once (44.6). A frame step now counts for
       at most 0.05 s when a light comes up (`LF_MAX_STEP`; host test); then 0.40.
+
+92. **The enhanced options keep the game's colours** (2026-11-27; reported by the owner after
+    a live look by day in clear weather: "the physical sky is very dull and in comparison to
+    the original renderer the colors are all washed out with the effects on ... I want it to
+    be more realistic but keep the vibrancy of the original which gives the game character").
+    - Measured (reproduced; runs `colours-before` to `colours-after4`, `work/colours.py`;
+      pictures in `work/report/colours-*`): standing at the Golden Gate mark at noon, clear,
+      not paused, the original renderer, the modern base, each enhanced option alone and all
+      on. HSL saturation proved a poor measure (it rises as pixels darken); chroma, the mean
+      of a pixel's largest channel less its smallest (0 to 255), is the one used. Before:
+      original 51.8, base 50.1, all on 36.9; the sky band 98 in the base, 51.8 with the sky
+      option, 48.1 all on; the city in the distance 28.0 in the base, 24.9 with haze, 25.7
+      with materials, 25.9 with bloom. TAA, exposure, lens (by design: darker corners) and
+      motion blur within the noise (about 1 in the city box).
+    - Causes (each from a measurement):
+      - The sky: Preetham's colours in the band a level camera sees (3 to 15 degrees up)
+        are the haze colour's (chroma 32 to 37, `sky_seen` turns the low sky to it); the
+        game paints that band in a strong blue (94 126 192, chroma 98). Printed from the
+        host logic at the noon values.
+      - The haze: all of its own light was the game's haze colour (pale by day), at 8 times
+        real air on top of the game's own fog.
+      - Materials: the hill and the near grass took a white sheen (the hill 56 79 40 to
+        63 84 52; in linear light about 0.011 of the sun's colour). A debug picture of the
+        classes (one run, `matdebug`, not committed) showed both counted as grass (share
+        0.05): the sun's specular at a grazing angle is large enough even so. A first guess
+        (grass judged by its picture alone; then by a ratio) changed nothing and was kept
+        only as the cleaner rule (grass judged by the colour as drawn, a ratio).
+      - Bloom: every pixel gave a share (no threshold), mixed at 5 %: the wide blur of the
+        whole picture greyed every colour a little.
+    - Fixes, one principle: colour from the game, light from the models.
+      - Sky (`sky.h`, `sky_shaped`; mirrored in `modern.frag`): the game's colour scaled by
+        the model's brightness in the direction against its brightness 10 degrees up at
+        right angles to the sun, within 0.5 and 2.5: brighter towards the sun, deeper
+        overhead, the game's level and colour in between.
+      - Haze (`sky_air`): its own light per channel by the shares of the dimming, the air's
+        molecules (Rayleigh) in the model's clear sky 30 degrees up along the view, the
+        aerosols in the haze colour; `SKY_HAZE_SCALE` 8 to 4.
+      - Materials (`material.h`, `mat_tint`, `mat_tinted`): on rough dielectrics (roughness
+        0.6 to 0.75 and above, not metal) the specular brightens the surface in its own
+        colour, as much light as before; road paint, painted things and metal keep the
+        light's colour.
+      - Bloom (`camfx.h`, `camfx_bloom_part`; `bloom.frag`): only light above a soft knee
+        (1.0 in linear light, half width 0.5) spreads, and the result is added at half its
+        strength, not mixed; the chain's fourth channel carries the full luminance down to
+        the level automatic exposure reads (`camfx_meter` reads it), so the meter reads as
+        before (`race -k AutoExposure` passes unchanged).
+    - After (run `colours-after4`): base 50.3, all on 49.0 (97 %), the original 51.7; the sky
+      band 101.1 all on, 107.6 with the sky alone (the base 98.3); materials 50.4, bloom
+      49.9, haze 49.0, the sky 51.6 alone in the whole picture. What is left is the haze in
+      the distance (the city box 25.2 against 28.3), by design and at half the thickness;
+      `HazeStrength` sets it. Bloom at night (run `test-bloom-night`): the dark round the
+      lamps' heads 2.3 % lighter.
+    - Tests: host tests for `sky_shaped`, `sky_air`, `camfx_bloom_part`, the meter's channel
+      and `mat_tint`; static checks that the shaders' copies match; race class `Colours`
+      (each option alone at least 97 % of the base's chroma, haze 95 %, all on 95 %, the
+      sky with all on at least the base's); `Bloom` rewritten (by day the colours stay, at
+      night the lamps glow); `Haze`'s near check measures the grass only (the car's paint
+      and chrome mirror the hazed distance: the bumper changed by 0.0083, the haze itself
+      about 0.001 at 6 m).
+    - Owed: the owner's eye, by day and at night; a street-level view (only the mark was
+      measured); the Nvidia machine for the shader changes.
 
 ### Reported, not yet reproduced
 

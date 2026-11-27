@@ -123,13 +123,13 @@ int main(void)
     }
 
     /* a clear day at 100 %: from the camera at the mark (27 m up) a surface 600 m away (the game's
-     * fog starts there) keeps 75 to 90 % of its light, blue less than red; one 10 m away all but 1 % */
+     * fog starts there) keeps 87 to 95 % of its light (75 to 90 % until research 92 halved the thickness), blue less than red; one 10 m away all but 1 % */
     {
         float t[3], m;
         sky_values(0.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e);
         sky_haze_through(e, 27.0f, 20.0f, 600.0f, t);
         m = (t[0] + t[1] + t[2]) / 3.0f;
-        CHECK(m > 0.75f && m < 0.9f && t[2] < t[0], "600 m: %g %g %g", (double)t[0], (double)t[1], (double)t[2]);
+        CHECK(m > 0.87f && m < 0.95f && t[2] < t[0], "600 m: %g %g %g", (double)t[0], (double)t[1], (double)t[2]);
         sky_haze_through(e, 27.0f, 20.0f, 10.0f, t);
         CHECK(t[2] > 0.99f, "10 m: %g", (double)t[2]);
         sky_values(0.0f, 0.0f, noon_travel, noon_colour, 0, noon_fog, e);
@@ -147,6 +147,47 @@ int main(void)
     CHECK(fabsf(sky_haze_path(50.0f, 50.0005f, 300.0f, 600.0f) - sky_haze_path(50.0f, 50.0f, 300.0f, 600.0f)) < 0.01f, "continuous at level");
     CHECK(sky_haze_path(0.0f, 0.0f, 0.0f, 600.0f) == 0.0f, "no distance, no haze");
 
+    /* research 92 (the owner, 2026-11-27: the sky dull, the colours washed out): the sky keeps
+     * the game's colour and takes only its light from the model; the haze puts each part of
+     * the air's own colour in place of what it dims */
+    {
+        float game[3] = { 0.112f, 0.211f, 0.527f }; /* the game's noon blue at the mark, 94 126 192, as linear light */
+        float fl[3], ref[3], sun_side[3], away[3], over[3] = { 0.0f, 1.0f, 0.0f }, a[3], b[3], c[3], k;
+        for (i = 0; i < 3; i++) fl[i] = sky_linear(noon_fog[i]);
+        sky_values(1.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e);
+        /* the reference direction: 10 degrees up at right angles to the sun: the game's colour as it is */
+        sky_reference(e, ref);
+        sky_shaped(e, game, ref, a);
+        for (i = 0; i < 3; i++) CHECK(fabsf(a[i] - game[i]) < 1e-4f, "reference direction: %g against %g", (double)a[i], (double)game[i]);
+        CHECK(fabsf(ref[1] - 0.1736f) < 1e-3f && fabsf(ref[0] * e[0][0] + ref[2] * e[0][2]) < 1e-4f, "reference %g %g %g", (double)ref[0], (double)ref[1], (double)ref[2]);
+        /* the colour stays the game's (its channels in the same ratio) everywhere */
+        sun_side[0] = e[0][0]; sun_side[1] = 0.17f; sun_side[2] = e[0][2]; unit(sun_side);
+        away[0] = -e[0][0]; away[1] = 0.17f; away[2] = -e[0][2]; unit(away);
+        sky_shaped(e, game, sun_side, b); sky_shaped(e, game, away, c);
+        for (i = 0; i < 3; i++) CHECK(fabsf(b[i] / b[2] - game[i] / game[2]) < 1e-4f && fabsf(c[i] / c[2] - game[i] / game[2]) < 1e-4f, "the game's colour ratio changed: %g %g against %g", (double)(b[i] / b[2]), (double)(c[i] / c[2]), (double)(game[i] / game[2]));
+        /* the model's light: brighter towards the sun than away from it, deeper overhead, within the limits */
+        CHECK(sky_lum(b) > 1.2f * sky_lum(c), "towards the sun %g, away %g", (double)sky_lum(b), (double)sky_lum(c));
+        sky_shaped(e, game, over, a);
+        CHECK(sky_lum(a) < sky_lum(game), "overhead %g, the game's %g", (double)sky_lum(a), (double)sky_lum(game));
+        for (i = 0; i < 3; i++) { k = b[i] / game[i]; CHECK(k >= SKY_SHAPE_LOW - 1e-4f && k <= SKY_SHAPE_HIGH + 1e-4f, "factor %g outside the limits", (double)k); }
+        /* the haze's own light: bluer than the haze colour where the air's molecules count (a short
+         * path in clear air), the haze colour where the aerosols do; each part alone its own colour */
+        {
+            float blue[3], tr[3], air[3], t2[3];
+            float dir30[3] = { 0.0f, 0.5f, 0.866f };
+            sky_clear(e, dir30, blue);
+            for (i = 0; i < 3; i++) tr[i] = sky_rayleigh[i] * e[6][2] * 500.0f;
+            sky_air(blue, fl, tr, e[6][0] * sky_haze_path(2.0f, 2.0f, 500.0f, e[6][1]), air);
+            CHECK(blueness(air) > blueness(fl) + 0.02f, "500 m of clear air: in-scatter %g %g %g, haze colour %g %g %g", (double)air[0], (double)air[1], (double)air[2], (double)fl[0], (double)fl[1], (double)fl[2]);
+            for (i = 0; i < 3; i++) t2[i] = 0.0f;
+            sky_air(blue, fl, tr, 0.0f, air);
+            for (i = 0; i < 3; i++) CHECK(fabsf(air[i] - blue[i]) < 1e-5f, "molecules alone: %g against %g", (double)air[i], (double)blue[i]);
+            sky_air(blue, fl, t2, 1.0f, air);
+            for (i = 0; i < 3; i++) CHECK(fabsf(air[i] - fl[i]) < 1e-5f, "aerosols alone: %g against %g", (double)air[i], (double)fl[i]);
+            sky_air(blue, fl, t2, 0.0f, air);
+            for (i = 0; i < 3; i++) CHECK(fabsf(air[i] - fl[i]) < 1e-5f, "no air: the haze colour %g", (double)air[i]);
+        }
+    }
     if (!fails) printf("ok\n");
     return fails != 0;
 }

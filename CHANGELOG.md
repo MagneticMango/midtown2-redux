@@ -19,9 +19,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   smeared along its way over the time a camera's shutter is open (half a frame); the
   car you drive, which moves with the camera, stays sharp, and nothing is smeared across
   its edges (`[vkr] MotionBlur`, `MotionBlurStrength`). [87]
-- **Bloom** (an enhanced option, off as installed): bright light spreads a little into
-  its surroundings, as in a lens and the eye; no threshold, the picture as a whole stays
-  as bright (`[vkr] Bloom`, `BloomStrength`). [87]
+- **Bloom** (an enhanced option, off as installed): bright light (lamps, the sun,
+  highlights) spreads into its surroundings, as in a lens and the eye; what is darker
+  stays as it is, colours too (`[vkr] Bloom`, `BloomStrength`). [87, 92]
 - **Automatic exposure** (an enhanced option, off as installed): the picture's
   brightness follows the scene over about a second, as a camera's light meter does; by
   day in the city it stays as it was, a dark scene is lifted by at most 0.6 stops, so
@@ -30,27 +30,34 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   fringes of a pixel or two towards the edges and fine film grain, as a real camera
   gives (`[vkr] Lens`, `LensStrength`). A point or three more load on the graphics card
   at 1280x960 (about what the reading moves by between runs). [87]
-- **Physical sky** (an enhanced option, off as installed): by day the blue of the sky is
-  a clear sky worked out from the sun's height (deep blue overhead, pale and bright at
-  the horizon, brighter round the sun), and the sun shows as a disc with a glow, also low
+- **Physical sky** (an enhanced option, off as installed): by day the sky keeps the
+  game's blue and gets the light of a clear sky worked out from the sun's height (deeper
+  overhead, brighter round the sun), and the sun shows as a disc with a glow, also low
   in the morning and evening; the game's clouds and its dawn, dusk, night, fog and rain
   skies stay, and the city's far end fades into the sky behind it. Reflections show the
-  same sky (`[vkr] Sky`, `SkyStrength`). [88]
-- **Distance haze** (an enhanced option, off as installed): far surfaces get paler and
+  same sky (`[vkr] Sky`, `SkyStrength`). [88, 92]
+- **Distance haze** (an enhanced option, off as installed): far surfaces get hazier and
   bluer, warmer and brighter towards the sun, as through real air; thinner on the hills
   than over the bay; the game's own fog still hides the end of the view (`[vkr] Haze`,
-  `HazeStrength`). [88]
+  `HazeStrength`). [88, 92]
 - **Physical materials** (an enhanced option, off as installed): roads, pavements,
   walls, plants, metal poles and painted signs get a sheen of their own as real surfaces
   do. The sun makes a broad sheen on asphalt looking towards it (most with a low sun
   ahead) and a smaller, brighter one on metal; street lamps a faint one on the ground;
   the surroundings show faintly in every surface, more at flat angles, and metal takes
-  their colour. What a surface throws back it no longer scatters. Measured at the Golden
+  their colour. What a surface throws back it no longer scatters; on rough surfaces
+  (walls, asphalt, grass) the sheen keeps the surface's own colour. Measured at the Golden
   Gate mark: facing nearly into the noon sun the picture is 3 % brighter as a whole, at
-  night 2 % (`[vkr] Materials`, `MaterialShine`). [89]
+  night 2 % (`[vkr] Materials`, `MaterialShine`). [89, 92]
 
 ### Changed
 
+- **The enhanced options keep the game's colours**: with all of them on, the picture by
+  day had lost over a quarter of its colour and the sky was grey-lavender. Now the sky
+  keeps the game's blue, the haze is half as thick and its own light bluer, the
+  materials' sheen keeps the colour of rough surfaces, and bloom spreads only bright
+  light. Measured at the Golden Gate mark: all on keeps 97 % of the base's colour, the
+  sky is a little bluer than the base's. [92]
 - **Lights no longer pop on**: headlight beams, tail lights, signals and street lamps
   fade in over half a second when a car comes into view, and out over 0.4 s when it
   goes, instead of switching on and off at full strength (`[vkr] LightFade`, on; 0 as

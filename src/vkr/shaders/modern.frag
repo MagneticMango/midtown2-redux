@@ -103,6 +103,25 @@ vec3 sky_seen(vec3 v, vec3 fogl) // ... its colour near the horizon the game's h
     float lf = dot(fogl, vec3(0.2126, 0.7152, 0.0722)), near = 1.0 - smoothstep(0.0, 0.3, max(v.y, 0.0));
     return lf > 1e-6 ? mix(c, fogl / lf * dot(c, vec3(0.2126, 0.7152, 0.0722)), near) : c;
 }
+// Colour from the game, light from the model (research 92; sky.h, sky_shaped): the game's
+// sky colour made brighter or darker as the model's brightness in direction v stands to it
+// 10 degrees up at right angles to the sun.
+vec3 sky_shaped(vec3 game, vec3 v)
+{
+    vec2 side = vec2(fr.enh[5].z, -fr.enh[5].x);
+    side = dot(side, side) > 1e-12 ? side * inversesqrt(dot(side, side)) : vec2(1.0, 0.0); // (the sun overhead: any side)
+    vec3 ref = vec3(side.x * 0.98481, 0.17365, side.y * 0.98481); // SKY_REF_SIDE, SKY_REF_UP
+    float b = dot(sky_clear(ref), vec3(0.2126, 0.7152, 0.0722));
+    float k = b > 1e-9 ? clamp(dot(sky_clear(v), vec3(0.2126, 0.7152, 0.0722)) / b, 0.5, 2.5) : 1.0; // SKY_SHAPE_LOW, SKY_SHAPE_HIGH
+    return game * k;
+}
+// The haze's own light per channel (research 92; sky.h, sky_air): the molecules' share (tr) in
+// the clear sky's blue, the aerosols' (ta) in the haze colour.
+vec3 sky_air(vec3 blue, vec3 fogc, vec3 tr, float ta)
+{
+    vec3 sum = tr + vec3(ta);
+    return mix(fogc, (tr * blue + ta * fogc) / max(sum, vec3(1e-12)), step(vec3(1e-12), sum));
+}
 float haze_path(float y0, float y1, float d, float h) // the aerosols' optical depth per unit of their sea-level extinction, thinning with height
 {
     float x = (y1 - y0) / h, f = abs(x) > 1e-3 ? (1.0 - exp(-x)) / x : 1.0 - 0.5 * x;
@@ -673,12 +692,13 @@ void main()
         vec3 air = mix(fogl, sky_seen(up, fogl), fr.enh[10].w);
         if (fr.enh[5].w > 0.0) fogc = pow(air, vec3(1.0 / 2.2)); // with the model in the sky: the far end fades into the sky behind it, not into one flat colour
         if (kind == 1 && (fr.enh[5].w > 0.0 || fr.enh[10].z > 0.0)) {
-            // The game's sky: where it is coloured (blue by day) the clear sky of the model takes
-            // its place; its clouds (white and grey: little colour) stay as the game painted them.
+            // The game's sky: where it is coloured (blue by day) it keeps the game's colour and
+            // takes the model's light (research 92: the model's own colours were paler than the
+            // game's); its clouds (white and grey: little colour) stay as the game painted them.
             vec3 game = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
             float hi = max(max(c.r, c.g), c.b), lo = min(min(c.r, c.g), c.b);
             float cloud = 1.0 - smoothstep(0.25, 0.55, (hi - lo) / max(hi, 1e-3)); // (the game's blue by day: 0.55 to 0.75; its clouds, bluish white: below 0.45)
-            c.rgb = pow(mix(game, mix(sky_seen(v, fogl), game, cloud), fr.enh[5].w), vec3(1.0 / 2.2));
+            c.rgb = pow(mix(game, mix(sky_shaped(game, v), game, cloud), fr.enh[5].w), vec3(1.0 / 2.2));
             // the sun: its disc and the bright ring of light close round it, where no cloud
             // covers them (half through the game's clouds: they are painted, the sun is not where
             // the painting has it); light added in linear light, as a lamp's is (none of those on the sky)
@@ -691,9 +711,17 @@ void main()
             // Haze: the surface's light dimmed on its way (Rayleigh's blue more than red, the
             // aerosols thinning with height) and the air's own light in its place. Light that
             // is added (glows) is dimmed only.
-            vec3 t = exp(-(vec3(5.8e-6, 13.5e-6, 33.1e-6) * fr.enh[11].z * dist + fr.enh[11].x * haze_path(fr.cam.y, vworld.y, dist, fr.enh[11].y)));
+            vec3 tr = vec3(5.8e-6, 13.5e-6, 33.1e-6) * fr.enh[11].z * dist;
+            float ta = fr.enh[11].x * haze_path(fr.cam.y, vworld.y, dist, fr.enh[11].y);
+            vec3 t = exp(-(tr + vec3(ta)));
+            // the air's own light (research 92): the molecules' share in the clear sky's blue 30
+            // degrees up along the view (the haze colour where the model has no share), the
+            // aerosols' in the air's colour as before
+            vec3 along = vec3(v.x, 0.0, v.z);
+            along = dot(along, along) > 1e-8 ? normalize(along) : vec3(1.0, 0.0, 0.0);
+            vec3 blue = mix(fogl, sky_clear(along * 0.866 + vec3(0.0, 0.5, 0.0)), fr.enh[10].w);
             vec3 l = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
-            l = (flags & 64) != 0 ? l * t : l * t + air * (1.0 - t);
+            l = (flags & 64) != 0 ? l * t : l * t + sky_air(blue, air, tr, ta) * (1.0 - t);
             c.rgb = pow(l, vec3(1.0 / 2.2));
             mirrored *= t; lamps *= t; mirror *= dot(t, vec3(1.0 / 3.0));
         }

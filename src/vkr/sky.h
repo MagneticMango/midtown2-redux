@@ -45,7 +45,7 @@
 #define SKY_CAP 3.0f              /* the brightness the sky rolls off towards, in those units */
 #define SKY_SATURATION 1.3f
 #define SKY_HAZE_BETA 2.0e-5f     /* the aerosols' extinction at sea level on such a day, per metre (visibility about 50 km... */
-#define SKY_HAZE_SCALE 8.0f       /* ...over a world about this much smaller than it looks) */
+#define SKY_HAZE_SCALE 4.0f       /* ...over a world about this much smaller than it looks; 8 until research 92: on top of the game's own fog it greyed the hill and the city) */
 #define SKY_HAZE_HEIGHT 600.0f    /* metres over which the aerosols thin to 1/e: hazier over the bay than on the hills */
 static const float sky_rayleigh[3] = { 5.8e-6f, 13.5e-6f, 33.1e-6f }; /* Rayleigh's extinction at sea level per metre, red green blue */
 
@@ -217,4 +217,46 @@ static inline void sky_haze_through(const float e[SKY_SLOTS][4], float y0, float
     for (i = 0; i < 3; i++) t[i] = e[6][0] > 0.0f ? expf(-(sky_rayleigh[i] * e[6][2] * d + e[6][0] * sky_haze_path(y0, y1, d, e[6][1]))) : 1.0f; /* (off: the shader does not run it) */
 }
 
+
+/* Colour from the game, light from the model (research 92; the owner, 2026-11-27: with the
+ * model's colours the sky was dull and the picture washed out against the original). Where
+ * the game paints its sky blue, the sky keeps the game's colour and is made brighter or
+ * darker as the model's brightness in that direction stands to its brightness in a
+ * reference direction (10 degrees up at right angles to the sun, what a level camera sees):
+ * brighter towards the sun, deeper overhead, the game's level in between. The factor stays
+ * within SKY_SHAPE_LOW and SKY_SHAPE_HIGH. */
+#define SKY_SHAPE_LOW 0.5f
+#define SKY_SHAPE_HIGH 2.5f
+#define SKY_REF_UP 0.17365f      /* sin 10 degrees */
+#define SKY_REF_SIDE 0.98481f    /* cos 10 degrees */
+static inline void sky_reference(const float e[SKY_SLOTS][4], float ref[3])
+{
+    float x = e[0][2], z = -e[0][0], len = sqrtf(x * x + z * z);
+    if (len > 1e-6f) { x /= len; z /= len; } else { x = 1.0f; z = 0.0f; } /* (the sun overhead: any side) */
+    ref[0] = x * SKY_REF_SIDE; ref[1] = SKY_REF_UP; ref[2] = z * SKY_REF_SIDE;
+}
+static inline void sky_shaped(const float e[SKY_SLOTS][4], const float game[3], const float v[3], float rgb[3])
+{
+    float ref[3], s[3], a, b, k;
+    int i;
+    sky_clear(e, v, s); a = sky_lum(s);
+    sky_reference(e, ref); sky_clear(e, ref, s); b = sky_lum(s);
+    k = b > 1e-9f ? sky_clampf(a / b, SKY_SHAPE_LOW, SKY_SHAPE_HIGH) : 1.0f;
+    for (i = 0; i < 3; i++) rgb[i] = game[i] * k;
+}
+
+/* The light the haze puts in place of what it dims, per channel (research 92): each part of
+ * the air scatters in its own colour, in proportion to its share of the dimming: the air's
+ * molecules (Rayleigh: tr, their optical depth per channel) the blue of the clear sky
+ * (blue: linear light; modern.frag takes the model 30 degrees up in the direction looked
+ * along), the aerosols (ta) the haze colour (fog: linear light). Before, all of it was the
+ * haze colour, which by day is pale, and the far city went grey. */
+static inline void sky_air(const float blue[3], const float fog[3], const float tr[3], float ta, float air[3])
+{
+    int i;
+    for (i = 0; i < 3; i++) {
+        float sum = tr[i] + ta;
+        air[i] = sum > 1e-12f ? (tr[i] * blue[i] + ta * fog[i]) / sum : fog[i];
+    }
+}
 #endif

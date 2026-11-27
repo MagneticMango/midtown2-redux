@@ -154,6 +154,25 @@ int main(void)
         CHECK(texnames_material(NULL, 1) == VKR_MAT_NONE, "no name");
     }
 
+    /* research 92: on rough dielectrics (walls, asphalt, grass) the specular brightens the
+     * surface in its own colour, as much light as before; glossy ones and metal keep the light's colour */
+    {
+        float sun[3] = { 0.95f, 0.90f, 1.00f }, grass[3] = { 0.040f, 0.078f, 0.021f }, out[3];
+        float lum = 0.2126f * sun[0] + 0.7152f * sun[1] + 0.0722f * sun[2], lo;
+        int c;
+        CHECK(mat_tint(0.85f, 0.0f) == 1.0f && mat_tint(0.76f, 0.0f) > 0.9f, "grass and walls, asphalt: tinted %g %g", (double)mat_tint(0.85f, 0.0f), (double)mat_tint(0.76f, 0.0f));
+        CHECK(mat_tint(0.5f, 0.0f) == 0.0f && mat_tint(0.38f, 0.0f) == 0.0f && mat_tint(0.85f, 1.0f) == 0.0f, "road paint, painted, metal: the light's colour");
+        mat_tinted(sun, grass, 1.0f, out);
+        lo = 0.2126f * out[0] + 0.7152f * out[1] + 0.0722f * out[2];
+        CHECK(fabsf(lo - lum) < 1e-4f, "as much light: %g against %g", (double)lo, (double)lum);
+        for (c = 0; c < 3; c++) CHECK(fabsf(out[c] / out[1] - grass[c] / grass[1]) < 1e-4f, "in the grass's colour: channel %d %g against %g", c, (double)(out[c] / out[1]), (double)(grass[c] / grass[1]));
+        mat_tinted(sun, grass, 0.0f, out);
+        for (c = 0; c < 3; c++) CHECK(out[c] == sun[c], "untinted: the light's colour");
+        grass[0] = grass[1] = grass[2] = 0.0f;
+        mat_tinted(sun, grass, 1.0f, out);
+        for (c = 0; c < 3; c++) CHECK(out[c] == sun[c], "a black surface: the light's colour, nothing divided by nothing");
+    }
+
     if (fails) return 1;
     printf("ok\n");
     return 0;

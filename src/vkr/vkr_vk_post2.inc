@@ -112,7 +112,7 @@ static void cam_ubo(frame_ubo *u, const vkr_frame *f, int road_view, int modern)
         u->enh[0][2] = (float)(g_serial & 0xFFFFFu);
     }
     if (f->bloom > 0.0f && g_nb >= 2) {
-        u->enh[1][0] = 0.05f * f->bloom;   /* the bloom's share of the picture */
+        u->enh[1][0] = 0.5f * f->bloom;    /* how much of the light above the knee is spread (research 92) */
         u->enh[1][1] = 1.0f / (float)g_nb; /* (the way up sums the levels) */
     }
     if (f->lens > 0.0f) {

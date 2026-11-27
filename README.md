@@ -130,7 +130,10 @@ further graphics work):
    (all three done, research 87; depth of field built and dropped by the owner's verdict, 2026-11-27; the owner's eye and the Nvidia machine
    owed; open: with automatic exposure on, pausing lightens the picture, the meter reads
    the pause panel), materials (done, research 89; the owner's eye and the Nvidia machine
-   owed). The first tier is complete: items 1 to 4 below are next. Today's modern look is the base: every new
+   owed). The first tier is complete: items 1 to 4 below are next. The owner's first live
+   look (2026-11-27): the lights' fade works (research 91, the overtaken car's lights
+   fixed since); by day the effects washed the colours out, fixed in research 92 (colour
+   from the game, light from the models; the owner's eye owed). Today's modern look is the base: every new
    effect sits in an "Enhanced options" column of the F9 menu, off by default;
    optimizations that leave the picture alone are always on, without a menu line.
    Benchmark place: the Golden Gate mark (`scripts/bench.sh`).

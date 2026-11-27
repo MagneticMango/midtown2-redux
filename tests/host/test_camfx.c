@@ -28,7 +28,7 @@ static uint16_t half_of(float f)
 static void fill(uint16_t *px, int w, int h, float r, float g, float b)
 {
     int i;
-    for (i = 0; i < w * h; i++) { px[i * 4] = half_of(r); px[i * 4 + 1] = half_of(g); px[i * 4 + 2] = half_of(b); px[i * 4 + 3] = half_of(1.0f); }
+    for (i = 0; i < w * h; i++) { px[i * 4] = half_of(r); px[i * 4 + 1] = half_of(g); px[i * 4 + 2] = half_of(b); px[i * 4 + 3] = half_of(0.2126f * r + 0.7152f * g + 0.0722f * b); } /* (the chain carries the luminance in its fourth channel: research 92) */
 }
 
 int main(void)
@@ -111,6 +111,18 @@ int main(void)
     CHECK(n >= 1 && n < CAMFX_LEVELS && sw[n - 1] >= 2 && sh[n - 1] >= 2, "40x30: %d levels, smallest %dx%d", n, sw[n - 1], sh[n - 1]);
     CHECK(camfx_levels(3, 3, sw, sh) == 0, "3x3: no level");
 
+    /* research 92: the meter reads the luminance from the fourth channel (the colour channels
+     * carry only the light that spreads); bloom spreads only light above the knee */
+    fill(px, 40, 30, 0.0f, 0.0f, 0.0f);
+    for (i = 0; i < 40 * 30; i++) px[i * 4 + 3] = half_of(0.25f);
+    m = camfx_meter(px, 40, 30);
+    CHECK(NEAR(m, -2.0f, 0.01f), "the fourth channel 0.25, the colour 0: read %g, expected -2", (double)m);
+    CHECK(camfx_bloom_part(0.3f) == 0.0f && camfx_bloom_part(CAMFX_BLOOM_KNEE - CAMFX_BLOOM_SOFT) == 0.0f, "below the knee nothing spreads: %g", (double)camfx_bloom_part(0.3f));
+    CHECK(NEAR(camfx_bloom_part(10.0f), (10.0f - CAMFX_BLOOM_KNEE) / 10.0f, 1e-4f), "far above: what is over the knee: %g", (double)camfx_bloom_part(10.0f));
+    {
+        float last = 0.0f, l;
+        for (l = 0.0f; l < 4.0f; l += 0.01f) { float p = camfx_bloom_part(l) * l; CHECK(p >= last - 1e-6f && p - last < 0.02f, "the spreading light at %g jumps: %g after %g", (double)l, (double)p, (double)last); last = p; }
+    }
     if (!fails) printf("ok\n");
     return fails != 0;
 }

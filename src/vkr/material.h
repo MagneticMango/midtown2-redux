@@ -113,6 +113,28 @@ static inline float mat_keep(float s, float f0, float r, float metal, float nv, 
     return (1.0f - fminf(s * take, 1.0f)) * (1.0f - fminf(s * take_sun, 1.0f));
 }
 
+/* Colour from the game, light from the model (research 92; the owner, 2026-11-27: with the
+ * effects on the colours were washed out). On rough dielectrics (walls, asphalt, grass: the
+ * game's pictures, their light baked in) the specular's light brightens the surface in its
+ * own colour; measured at the Golden Gate mark, the sun's white sheen at a grazing angle took
+ * 8 % of the grass's colour and more of the hill's. Glossy surfaces (road paint, painted
+ * things) and metal keep the light's colour. mat_tint: how much is tinted, by roughness r and
+ * metalness; mat_tinted: the specular spec (linear) in the colour of surf (linear), as much
+ * light (luminance) as before; a black surface leaves it as it was. */
+#define MAT_TINT_FROM 0.6f
+#define MAT_TINT_TO 0.75f
+static inline float mat_tint(float r, float metal)
+{
+    float t = mat_clampf((r - MAT_TINT_FROM) / (MAT_TINT_TO - MAT_TINT_FROM), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t) * (1.0f - metal);
+}
+static inline void mat_tinted(const float spec[3], const float surf[3], float tint, float out[3])
+{
+    float ls = 0.2126f * spec[0] + 0.7152f * spec[1] + 0.0722f * spec[2], lc = 0.2126f * surf[0] + 0.7152f * surf[1] + 0.0722f * surf[2];
+    int i;
+    for (i = 0; i < 3; i++) out[i] = lc > 1e-6f ? spec[i] + (surf[i] / lc * ls - spec[i]) * tint : spec[i];
+}
+
 /* Everything the shaders get for one view. strength: MaterialShine (0 = off: every value 0);
  * travel, colour: the game's sun (research 88); weather: 0 clear ... 3 raining (-1 not known: clear). */
 static inline void mat_values(float strength, const float travel[3], const float colour[3], int weather, float (*e)[4] /* MAT_SLOTS rows */)

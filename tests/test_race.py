@@ -1393,33 +1393,95 @@ class Lens(unittest.TestCase):
 
 
 class Bloom(unittest.TestCase):
-    """Bloom ([vkr] Bloom, an enhanced option, research 87) at the Golden Gate mark, paused,
-    switched on in the same scene: in the strip of sky above the pause panel the dark things
-    against the sky (lamp posts, their arms) get lighter, the sky does not, and the picture
-    as a whole stays as bright (the light is spread, not added)."""
-
-    STRIP = "1280x96+0+0"
+    """Bloom ([vkr] Bloom, an enhanced option, research 87, 92) at the Golden Gate mark,
+    paused, switched on in the same scene. Only light above a knee spreads (research 92:
+    without one, every pixel gave a share and the colours greyed by day): by day the picture
+    and its colours stay as they were; at night the dark around the lamps gets lighter."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        cls.dir, cls.log = paused_at_ggb("test-bloom", shipped_ini(), "bloom")
+        cls.dir, cls.log = {}, {}
+        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-bloom", shipped_ini(), "bloom")
+        cls.dir["night"], cls.log["night"] = paused_at_ggb("test-bloom-night", shipped_ini(), "bloom", enter_env={"MM2_TIME": "2"})
 
-    def test_dark_things_against_the_sky_get_lighter(self):
-        on, off = (masked_mean(self.dir / f"{s}.png", self.dir / "off1.png", self.STRIP, True) for s in ("on1", "off1"))
-        noise = masked_mean(self.dir / "off2.png", self.dir / "off1.png", self.STRIP, True) / off
-        self.assertGreater(on / off, 1.02, f"dark pixels {on:.4f} with bloom, {off:.4f} without")
+    def test_by_day_the_colours_stay(self):
+        d = self.dir["day"]
+        for box in ("1280x960+0+0", "1280x96+0+0"):
+            with self.subTest(box=box):
+                on, off, again = (chroma(d / f"{s}.png", box) for s in ("on1", "off1", "off2"))
+                self.assertLess(abs(on / off - 1), 0.02 + 2 * abs(again / off - 1), f"colour {on:.2f} with bloom, {off:.2f} without ({again:.2f} a second later)")
+        whole = crop_mean(d / "on1.png", "1280x960+0+0") / crop_mean(d / "off1.png", "1280x960+0+0")
+        self.assertLess(abs(whole - 1), 0.01, f"the whole picture by day: {whole:.4f} of what it was")
+
+    def test_at_night_the_lamps_glow(self):
+        d = self.dir["night"]
+        on, off = (masked_mean(d / f"{s}.png", d / "off1.png", "1280x260+0+0", True, "25%") for s in ("on1", "off1"))   # (the dark sky round the lamps' heads)
+        noise = masked_mean(d / "off2.png", d / "off1.png", "1280x260+0+0", True, "25%") / off
+        self.assertGreater(on / off, 1.02, f"the dark at night {on:.4f} with bloom, {off:.4f} without")
         self.assertGreater(on / off - 1, 5 * abs(noise - 1), f"the paused scene by itself: {noise:.4f}")
 
-    def test_the_sky_and_the_whole_stay(self):
-        on, off = (masked_mean(self.dir / f"{s}.png", self.dir / "off1.png", self.STRIP, False, "60%") for s in ("on1", "off1"))
-        self.assertLess(on / off, 1.005, f"the sky {on:.4f} with bloom, {off:.4f} without")
-        whole = crop_mean(self.dir / "on1.png", "1280x960+0+0") / crop_mean(self.dir / "off1.png", "1280x960+0+0")
-        self.assertLess(abs(whole - 1), 0.03, f"the whole picture: {whole:.4f} of what it was")
+    def test_it_ran(self):
+        for when in self.log:
+            self.assertIn("vkr: bloom on", self.log[when])
+            self.assertRegex(self.log[when], r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*bloom 1")
+            self.assertNotIn("EXCEPTION #", self.log[when])
+
+
+def chroma(png, box):
+    """The mean of each pixel's largest channel less its smallest (0 to 255): how colourful (research 92)."""
+    r = subprocess.run(["magick", str(png), "-crop", box, "+repage", "-fx", "max(r,max(g,b))-min(r,min(g,b))", "-format", "%[fx:mean*255]", "info:"], capture_output=True, text=True)
+    return float(r.stdout or "nan")
+
+
+class Colours(unittest.TestCase):
+    """The enhanced options keep the game's colours (research 92; the owner, 2026-11-27: "the
+    colours are all washed out with the effects on"). Standing at the Golden Gate mark at noon,
+    not paused (the pause panel would darken automatic exposure's meter): the base picture, each
+    option alone, all of them together, with each picture's chroma (the mean of a pixel's
+    largest channel less its smallest) in the whole picture and in the sky. Before research 92:
+    all on 36.9 against the base's 50.1, the sky 48.1 against 98.0."""
+
+    OPTIONS = ("taa", "sky", "haze", "materials", "bloom", "exposure", "lens", "motionblur")
+    WHOLE, SKY = "1280x860+0+0", "1280x140+0+0"
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+        def script(run):
+            ctl(run, "warp", *GGB_WARP); time.sleep(8)
+            ctl(run, "shot", "base"); time.sleep(1); ctl(run, "shot", "base2")
+            for o in cls.OPTIONS:
+                ctl(run, o); time.sleep(4); ctl(run, "shot", o); ctl(run, o); time.sleep(2)
+            for o in cls.OPTIONS:
+                ctl(run, o)
+            time.sleep(5); ctl(run, "shot", "all")
+
+        drive("test-colours", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script)
+        cls.dir, cls.log = run_dir("test-colours"), fixlog("test-colours")
+
+    def c(self, name, box):
+        return chroma(self.dir / f"{name}.png", box)
+
+    def test_all_on_keeps_the_colours(self):
+        base = self.c("base", self.WHOLE)
+        self.assertGreater(self.c("all", self.WHOLE), 0.95 * base, f"all on {self.c('all', self.WHOLE):.1f}, the base {base:.1f}")
+        self.assertGreaterEqual(self.c("all", self.SKY), self.c("base", self.SKY), "the sky with all on is less blue than the base's")
+
+    def test_each_option_keeps_the_colours(self):
+        base, noise = self.c("base", self.WHOLE), abs(self.c("base2", self.WHOLE) / self.c("base", self.WHOLE) - 1)
+        for o in self.OPTIONS:
+            if o in ("haze", "lens"):  # (the far distance hazier, the corners darker: on purpose)
+                continue
+            with self.subTest(option=o):
+                self.assertGreater(self.c(o, self.WHOLE), (0.97 - noise) * base, f"{o}: {self.c(o, self.WHOLE):.1f}, the base {base:.1f}")
+        self.assertGreater(self.c("haze", self.WHOLE), 0.95 * base, "the haze takes too much colour")
 
     def test_it_ran(self):
-        self.assertIn("vkr: bloom on", self.log)
-        self.assertRegex(self.log, r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*bloom 1")
+        for what in ("temporal smoothing", "sky", "haze", "materials", "bloom", "automatic exposure", "lens", "motion blur"):
+            self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
         self.assertNotIn("EXCEPTION #", self.log)
 
 
@@ -1676,7 +1738,7 @@ class Haze(unittest.TestCase):
 
     def test_near_things_unchanged(self):
         d = self.dir["day"]
-        for box in GGB_NEAR:
+        for box in GGB_NEAR[1:]:   # the grass beside the car; not the car: its paint and chrome mirror the hazed distance (research 92: the haze's own light bluer, the bumper changed 0.0083)
             with self.subTest(box=box):
                 on, still = mean_diff(d / "on1.png", d / "off1.png", box), mean_diff(d / "off2.png", d / "off1.png", box)
                 self.assertLess(on, max(0.006, 2 * still), f"changed by {on:.4f} with haze; the paused scene by itself {still:.4f}")
@@ -1696,7 +1758,8 @@ class Haze(unittest.TestCase):
                 self.assertLess(mean_diff(d / "on1.png", d / "off1.png", box), 0.04, "the fogged far end changed colour")
 
     def test_it_ran(self):
-        self.assertRegex(self.log["day"], r"vkr: sky off, haze on in the last frame: .*the haze's extinction 0\.000\d+ per metre")
+        ext = re.search(r"vkr: sky off, haze on in the last frame: .*the haze's extinction ([\d.e+-]+) per metre", self.log["day"])
+        self.assertTrue(ext and 0.0 < float(ext[1]) < 1e-3, f"the haze's extinction: {ext and ext[1]}")
         self.assertRegex(self.log["fog"], r"vkr: sky on, haze on in the last frame: the model's share in the sky 0\.00, the sun's disc 0\.00")
         for when in self.log:
             self.assertIn("vkr: haze on (modern mode only)", self.log[when])

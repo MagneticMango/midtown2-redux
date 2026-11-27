@@ -67,11 +67,11 @@ vec3 mat_env(vec3 d, float r)
 // and its picture's colour: on the ground asphalt, concrete, road paint and grass blend as
 // the picture does (no step between them), on plants trunk and leaf; a green surface of no
 // known class is grass (some large ground pictures have no name the game gives: research 82).
-vec3 mat_params(int flags, vec3 albedo, vec2 uv, float paint)
+vec3 mat_params(int flags, vec3 albedo, vec2 uv, float paint, vec3 seen)
 {
     int k = (flags & 16384) != 0 ? 7 : (flags & 32768) != 0 ? 8 : (flags & 4096) != 0 ? 5 : 0;
     vec3 p = vec3(MAT_ROUGH[k], MAT_METAL[k], MAT_SHARE[k]);
-    float green = smoothstep(0.0, 0.05, albedo.g - max(albedo.r, albedo.b)); // (wider than the ground's grain takes it: the hill's grass at the mark is only a little green)
+    float green = smoothstep(1.08, 1.25, seen.g / max(max(seen.r, seen.b), 1e-3)); // (research 92: by the colour as drawn, a ratio: the grass at the mark gets its green from the game's vertex colours, its picture alone is nearly grey, and it took asphalt's sheen; drawn it is 41 73 22, grey asphalt near 1)
     if ((flags & 2048) != 0) {
         float paved = smoothstep(0.40, 0.50, dot(textureLod(tex, uv, 3.0).rgb, vec3(0.299, 0.587, 0.114))); // (as the ground's grain tells concrete)
         p = mix(vec3(MAT_ROUGH[1], 0.0, MAT_SHARE[1]), vec3(MAT_ROUGH[2], 0.0, MAT_SHARE[2]), paved);
@@ -94,7 +94,7 @@ vec3 mat_params(int flags, vec3 albedo, vec2 uv, float paint)
 // of the surface the game's fog leaves.
 void mat_shade(inout vec3 c, inout vec3 lamps, int flags, vec3 albedo, vec2 uv, float paint, vec3 n, vec3 view, vec3 world, float sunvis, float light, float amount, float fog)
 {
-    vec3 p = mat_params(flags, albedo, uv, paint);
+    vec3 p = mat_params(flags, albedo, uv, paint, c);
     float rough = p.x, metal = p.y, s = fr.mat[0].x * p.z * amount;
     vec3 v = -view;
     vec3 f0 = mix(vec3(0.04), clamp(albedo, vec3(0.04), vec3(1.0)), metal); // metal: its picture's colour in display values (a mid grey 0.55: about zinc)
@@ -132,6 +132,17 @@ void mat_shade(inout vec3 c, inout vec3 lamps, int flags, vec3 albedo, vec2 uv, 
         }
         sum *= fr.local.y;
         glint = sum / (1.0 + dot(sum, vec3(0.3, 0.5, 0.2)) / 12.0); // (levels off as the lamps' diffuse light does)
+    }
+    // Colour from the game, light from the model (research 92; material.h, mat_tint and
+    // mat_tinted): on rough dielectrics the specular brightens the surface in its own colour,
+    // as much light as before (the sun's white sheen at a grazing angle washed the grass out)
+    float tint = clamp((rough - 0.6) / (0.75 - 0.6), 0.0, 1.0); // MAT_TINT_FROM, MAT_TINT_TO
+    tint = tint * tint * (3.0 - 2.0 * tint) * (1.0 - metal);
+    vec3 surf = pow(max(c, vec3(0.0)), vec3(2.2));
+    float lsurf = dot(surf, vec3(0.2126, 0.7152, 0.0722));
+    if (lsurf > 1e-6 && tint > 0.0) {
+        spec = mix(spec, surf / lsurf * dot(spec, vec3(0.2126, 0.7152, 0.0722)), tint);
+        glint = mix(glint, surf / lsurf * dot(glint, vec3(0.2126, 0.7152, 0.0722)), tint);
     }
     float keep = (1.0 - min(s * take, 1.0)) * (1.0 - min(s * take_sun, 1.0)); // the diffuse light that is left
     c *= pow(keep, 1.0 / 2.2); // (c is in display values)

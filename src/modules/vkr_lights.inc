@@ -33,7 +33,7 @@ static int g_soft_beams = 1; /* [vkr] SoftBeams: headlight beams with soft sides
 /* Lights fade in and out instead of popping (research 91; [vkr] LightFade, on): every light
  * of the frame passes a tracker that follows it from frame to frame (lightfade.h). */
 static int g_light_fade = 1;
-static lf_track g_lf_tracks[96]; static lf_tracker g_lf; static int g_lf_ready; static LONGLONG g_lf_last_us;
+static lf_track g_lf_tracks[160]; /* (well above the 64 chosen plus those going out: a full tracker gives up one going out, and could take one not yet matched this frame) */ static lf_tracker g_lf; static int g_lf_ready; static LONGLONG g_lf_last_us;
 static uint32_t st_lf_fading; /* lights fading in or out, at most in one frame since the last statistics line */
 static float st_lf_first; /* the strongest a light was drawn in the frame it first appeared (r + g + b), since the last statistics line */
 static float st_lf_left; /* the strongest light going out that got no place in the frame (r + g + b as it would be drawn), since the last statistics line */

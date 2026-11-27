@@ -297,6 +297,29 @@ class Shaders(unittest.TestCase):
             self.assertIn(c, head)
         self.assertIn("1.0 - smoothstep(0.0, 0.3, max(v.y, 0.0))", frag)
         self.assertIn("1.0f - sky_smooth(0.0f, 0.3f,", head)
+        # research 92: the sky's shape around the game's colour, the haze's own light
+        low, high = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("SKY_SHAPE_LOW", "SKY_SHAPE_HIGH"))
+        up, side = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("SKY_REF_UP", "SKY_REF_SIDE"))
+        self.assertIn(f"clamp(dot(sky_clear(v), vec3(0.2126, 0.7152, 0.0722)) / b, {low}, {high}) : 1.0; // SKY_SHAPE_LOW, SKY_SHAPE_HIGH", frag)
+        self.assertIn(f"vec3(side.x * {side}, {up}, side.y * {side}); // SKY_REF_SIDE, SKY_REF_UP", frag)
+        self.assertIn("(tr * blue + ta * fogc) / max(sum, vec3(1e-12))", frag)
+        self.assertIn("(tr[i] * blue[i] + ta * fog[i]) / sum", head)
+
+    def test_the_material_tint_mirrors_its_tested_logic(self):
+        """material.glsl tints the specular of rough dielectrics as material.h does (research 92)."""
+        head, glsl = (ROOT / "src/vkr/material.h").read_text(), (ROOT / "src/vkr/shaders/material.glsl").read_text()
+        lo, hi = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("MAT_TINT_FROM", "MAT_TINT_TO"))
+        self.assertIn(f"clamp((rough - {lo}) / ({hi} - {lo}), 0.0, 1.0); // MAT_TINT_FROM, MAT_TINT_TO", glsl)
+        self.assertIn("tint * tint * (3.0 - 2.0 * tint) * (1.0 - metal)", glsl)
+        self.assertIn("t * t * (3.0f - 2.0f * t) * (1.0f - metal)", head)
+
+    def test_the_bloom_knee_mirrors_its_tested_logic(self):
+        """bloom.frag spreads the light above the knee as camfx.h's camfx_bloom_part does (research 92)."""
+        head, frag = (ROOT / "src/vkr/camfx.h").read_text(), (ROOT / "src/vkr/shaders/bloom.frag").read_text()
+        knee, soft = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("CAMFX_BLOOM_KNEE", "CAMFX_BLOOM_SOFT"))
+        self.assertIn(f"clamp(lum - {knee} + {soft}, 0.0, 2.0 * {soft}); // CAMFX_BLOOM_KNEE, CAMFX_BLOOM_SOFT", frag)
+        self.assertIn(f"max(s * s / (4.0 * {soft}), lum - {knee})", frag)
+        self.assertIn("float lum = camfx_half(p[3])", head)
 
     def test_the_materials_mirror_their_tested_logic(self):
         """material.glsl works out the physical materials as src/vkr/material.h does (research 89),

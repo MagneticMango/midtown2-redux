@@ -17,6 +17,8 @@
 #define CAMFX_LOG_CEIL 8.0f
 #define CAMFX_UP_EV 0.6f      /* stops a dark scene is lifted by at most */
 #define CAMFX_DOWN_EV 1.5f    /* stops a bright scene is lowered by at most */
+#define CAMFX_BLOOM_KNEE 1.0f   /* linear light above which bloom spreads it (research 92: below it, the picture's colours stay as they are) */
+#define CAMFX_BLOOM_SOFT 0.5f   /* the knee's soft half width */
 
 static inline float camfx_half(uint16_t h)
 {
@@ -30,7 +32,7 @@ static inline float camfx_half(uint16_t h)
 }
 
 /* The centre-weighted mean of log2 luminance over a picture of w x h pixels (four halves
- * each). Weight 1 at the centre falling to 0.25 at the corners. Pixels that are not finite
+ * each; the luminance is the fourth, research 92). Weight 1 at the centre  falling to 0.25 at the corners. Pixels that are not finite
  * numbers are left out; an empty picture reads CAMFX_LOG_FLOOR. */
 static inline float camfx_meter(const uint16_t *px, int w, int h)
 {
@@ -39,9 +41,8 @@ static inline float camfx_meter(const uint16_t *px, int w, int h)
     for (y = 0; y < h; y++)
         for (x = 0; x < w; x++) {
             const uint16_t *p = px + ((size_t)y * (size_t)w + (size_t)x) * 4;
-            float r = camfx_half(p[0]), g = camfx_half(p[1]), b = camfx_half(p[2]), lum, l, dx, dy, wt;
-            if (!isfinite(r) || !isfinite(g) || !isfinite(b)) continue;
-            lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+            float lum = camfx_half(p[3]), l, dx, dy, wt; /* (the luminance: the chain carries it in its fourth channel, research 92) */
+            if (!isfinite(lum)) continue;
             l = lum > 0.0f ? log2f(lum) : CAMFX_LOG_FLOOR;
             if (l < CAMFX_LOG_FLOOR) l = CAMFX_LOG_FLOOR;
             if (l > CAMFX_LOG_CEIL) l = CAMFX_LOG_CEIL;
@@ -94,4 +95,17 @@ static inline int camfx_meter_level(const int *sw, int n)
     return n - 1;
 }
 
+
+/* The share of a pixel's light that bloom spreads, from its luminance (research 92): nothing
+ * up to CAMFX_BLOOM_KNEE - CAMFX_BLOOM_SOFT, what lies over the knee far above it, a
+ * quadratic between (the spreading light rises smoothly). Before, every pixel gave a share,
+ * and the wide blur of the whole picture greyed its colours by day. */
+static inline float camfx_bloom_part(float lum)
+{
+    float s = lum - CAMFX_BLOOM_KNEE + CAMFX_BLOOM_SOFT, over = lum - CAMFX_BLOOM_KNEE;
+    s = s < 0.0f ? 0.0f : s > 2.0f * CAMFX_BLOOM_SOFT ? 2.0f * CAMFX_BLOOM_SOFT : s;
+    s = s * s / (4.0f * CAMFX_BLOOM_SOFT);
+    if (over > s) s = over;
+    return lum > 1e-6f ? s / lum : 0.0f;
+}
 #endif

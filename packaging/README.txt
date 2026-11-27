@@ -64,19 +64,20 @@ Modern look (experimental)
   each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
   [vkr] Taa, TaaSharpen); motion blur (what moves on the picture is smeared over the
   time a camera's shutter is open, your own car stays sharp; [vkr] MotionBlur,
-  MotionBlurStrength); bloom (bright light spreads a little into its surroundings;
-  [vkr] Bloom, BloomStrength); automatic exposure (the brightness follows the scene
+  MotionBlurStrength); bloom (lamps, the sun and highlights spread into their
+  surroundings, the rest stays as it is; [vkr] Bloom, BloomStrength); automatic exposure (the brightness follows the scene
   over about a second, within limits: night stays night; [vkr] AutoExposure,
   AutoExposureStrength); the lens
   (corners a little darker, colour fringes of a pixel or two towards the edges, fine
-  film grain; [vkr] Lens, LensStrength); a physical sky (by day a clear sky worked out
-  from the sun's height where the game's sky is blue, the sun's disc and glow; the
+  film grain; [vkr] Lens, LensStrength); a physical sky (by day the game's blue gets the light of a
+  clear sky worked out from the sun's height, the sun's disc and glow; the
   game's clouds, dawn, dusk, night, fog and rain skies stay; [vkr] Sky, SkyStrength);
-  distance haze (far surfaces paler and bluer, warmer towards the sun; [vkr] Haze,
+  distance haze (far surfaces hazier and bluer, warmer towards the sun; [vkr] Haze,
   HazeStrength); physical materials (roads, pavements, walls, plants, metal poles and
   painted signs get a sheen of their own: the sun and the lamps make highlights, the
   surroundings show faintly in them; what a surface throws back it no longer scatters;
-  [vkr] Materials, MaterialShine).
+  rough surfaces keep their colour; [vkr] Materials, MaterialShine). All of these keep
+  the game's colours.
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats), and the city is drawn in a few
   hundred calls instead of thousands ([vkr] BatchCity); a texture the graphics card refuses is drawn
