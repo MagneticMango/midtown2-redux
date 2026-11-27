@@ -3441,9 +3441,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       times it (here 120 to 360 m): far off the game's own light comes back, as beyond the
       cast shadows; within the reach nothing changes. Brightness of the hillside 113.1 (run
       `shadeA`), colour as before.
-    - Also tried (run `shadeB`, not kept): a lighter, less blue shade on walls (the light the
-      sunlit ground throws at them), 0.66 0.67 0.74; it changes near walls in the street and
-      nothing at the hillside. Offered to the owner as a separate choice.
+    - Walls in the shade (the owner's choice of a second variant, run `shadeB`): a wall of
+      the city in the shade also takes the light the sunlit ground throws at it: 0.66 0.67
+      0.74 instead of 0.50 0.55 0.68 where the game baked the light; where the game lights a
+      wall itself, 32 % red, 27 % green, 19 % blue of the sun's light the shadow takes come back
+      (the same amounts). Only draws of the city (kind world): cars, poles and pedestrians
+      stay as they were (the first version took every upright surface and lightened the
+      pedestrians at the mark). It changes nothing at the hillside (beyond the reach). A
+      debug picture (one run, `dbg-street`, not committed) showed the building on the left of
+      the boulevard baked, as most of the city is. Measured paused on the boulevard, shadows
+      on against off (runs `wallshade-without`, `wallshade-with`, same frame, the control
+      93.0 both times): the wall keeps 0.603 of its red and 0.786 of its blue without, 0.729
+      and 0.826 with (`work/report/wallshade-pair.png`). Race class `WallShade`. A first
+      street check in moving traffic (in `Colours`) passed with and without the term (the car
+      stood elsewhere each run) and was dropped; a switch file a broken-off run left behind
+      started one run with shadows off: `drive()` now removes every switch file `ctl.sh`
+      writes before the game starts (it did so 5 s after, too late, and for half of them).
     - Test: `race -k Colours` takes a picture with the game's renderer as well; the
       hillside in the base at least 93 % as bright (before 83 %; run `test-colours` 99 %).
       `SunShadows`, `Validation` pass.

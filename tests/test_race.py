@@ -1325,15 +1325,15 @@ GGB_CENTRE = "160x80+560+560"     # under the panel, around the picture's centre
 GGB_SKY = "360x80+420+8"          # sky above the panel
 
 
-def paused_at_ggb(name, ini, toggle, settle=3, extra=None, enter_env=None):
-    """A run that stands at the Golden Gate mark, paused, and takes the pictures off1, off2
+def paused_at_ggb(name, ini, toggle, settle=3, extra=None, enter_env=None, warp=GGB_WARP):
+    """A run that stands at the Golden Gate mark (or at `warp`, from the race's start), paused, and takes the pictures off1, off2
     (a second apart), switches `toggle` (scripts/ctl.sh; several: a tuple), waits `settle`
     seconds and takes on1, on2; then waits for statistics lines. `enter_env`: the time of day
     and weather (scripts/enter-race.sh). Returns the run's folder and mm2fix.log."""
     ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
 
     def script(run):
-        ctl(run, "warp", *GGB_WARP); time.sleep(8)
+        ctl(run, "warp", *warp); time.sleep(8)
         ctl(run, "key", "Escape"); time.sleep(3)
         ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
         for t in (toggle if isinstance(toggle, tuple) else (toggle,)):
@@ -1899,6 +1899,37 @@ class LightFade(unittest.TestCase):
         self.assertLess(max(on), 0.15 * max(off), f"with fading: {on}; without: {off}")
         self.assertTrue(any(int(n) > 0 for state, n, _ in lines if state == "on"), "no light was seen fading")
         self.assertNotIn("EXCEPTION #", self.log)
+
+
+class WallShade(unittest.TestCase):
+    """Research 93, the owner's choice: a wall of the city in the sun shadows' shade also takes
+    the light the sunlit ground throws at it, so it is lighter and less blue than the ground's
+    shade. On the boulevard (from the cruise start, paused), sun shadows on against off: the
+    building on the left (its light baked by the game) kept 0.603 of its red and 0.786 of its
+    blue without it, 0.729 and 0.826 with it."""
+
+    STREET = ("22", "2", "146", "0")   # the boulevard among traffic (a turn of 0 from the cruise start)
+    WALL = "90x250+0+60"                # the building on the left, in the shade
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = paused_at_ggb("test-wallshade", shipped_ini(), "shadows", warp=cls.STREET)
+
+    def mean(self, name, box, channel):
+        return float(subprocess.run(["magick", str(self.dir / f"{name}.png"), "-crop", box, "+repage", "-format", f"%[fx:mean.{channel}]", "info:"],
+                                    capture_output=True, text=True).stdout or "nan")
+
+    def test_the_wall_keeps_more_of_its_light(self):
+        # (off1: the shadows as shipped, on; on1: after the switch, off)
+        red, blue = (self.mean("off1", self.WALL, c) / self.mean("on1", self.WALL, c) for c in ("r", "b"))
+        self.assertTrue(0.67 < red < 0.97, f"the wall in the shade keeps {red:.3f} of its red")   # (without the term 0.603, with it 0.729)
+        self.assertLess(blue - red, 0.14, f"the wall's shade too blue: red {red:.3f}, blue {blue:.3f}")   # (without 0.18, with 0.10)
+
+    def test_no_fault(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+        self.assertNotIn("STATE NOT REPRODUCED", self.log)
+
 
 
 if __name__ == "__main__":

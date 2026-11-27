@@ -174,6 +174,13 @@ void main()
         sun = mix(1.0, sunlight(vworld, flat_normal), fr.sun.w);
     }
     bool lit_here = false; // lit by the game's lights, the sun among them: its share is taken away in the shade
+    // A wall of the city in the shade also takes the light the sunlit ground throws at it: of
+    // the sun's light the shadow takes away, 32 % red, 27 % green, 19 % blue come back (warm:
+    // the ground's colour), so the shade is lighter and less blue than on the ground (research
+    // 93, the owner's choice). Most of the city's walls are lit by the game's lights (the path
+    // below), the rest baked (the shade further down: 0.66 0.67 0.74 against 0.50 0.55 0.68,
+    // the same amounts). Only the city's own draws: cars, poles and pedestrians stay as they were.
+    float city_wall = kind == 2 ? 1.0 - abs(flat_normal.y) : 0.0; // (VKR_KIND_WORLD; used only where shadowed: flat_normal is set there)
     if ((flags & 1) != 0) {
         vec3 n = dot(vnrm, vnrm) > 0.0 ? normalize(vnrm) : vec3(0.0);
         vec4 diffuse = (flags & 16) != 0 ? vcol : dr.diffuse;
@@ -184,7 +191,8 @@ void main()
             bool is_sun = dot(lt.ldir[i].xyz, fr.sun.xyz) > 0.999;
             if (is_sun && dot(n, n) > 0.0) lit_here = true;
             float reaches = shadowed && is_sun ? sun : 1.0;
-            l += lt.lcol[i].rgb * diffuse.rgb * max(dot(n, -lt.ldir[i].xyz), 0.0) * reaches;
+            vec3 back = shadowed && is_sun ? (1.0 - reaches) * city_wall * vec3(0.32, 0.27, 0.19) : vec3(0.0); // (the ground's light on a city wall in the shade: below)
+            l += lt.lcol[i].rgb * diffuse.rgb * max(dot(n, -lt.ldir[i].xyz), 0.0) * (reaches + back);
         }
         // The game's lights add up to more than white on many surfaces and Direct3D cuts
         // that off. Without the cut those surfaces come out brighter than the original
@@ -401,7 +409,7 @@ void main()
         // the distant city at the Golden Gate mark, all turned away, was half as bright and blue)
         turned = mix(turned, 1.0, smoothstep(1.0, 3.0, distance(vworld, fr.cam.xyz) / max(fr.cam.w, 1.0)));
         float lit = mix(1.0, turned, fr.sun.w) * sun;
-        c.rgb *= mix(vec3(0.50, 0.55, 0.68), vec3(1.0), lit);
+        c.rgb *= mix(mix(vec3(0.50, 0.55, 0.68), vec3(0.66, 0.67, 0.74), city_wall * fr.sun.w), vec3(1.0), lit); // (a city wall: see city_wall)
     }
     // The game's own flat shadows stay where the sun's do not reach: beyond the map's
     // range, and as far as the sun's are weak (overcast).

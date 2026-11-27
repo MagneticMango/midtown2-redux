@@ -165,12 +165,15 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
         env["MM2_FAST"] = "1"
     enter_env = env
     (run_dir(name) / "soak.log").unlink(missing_ok=True)   # the driver appends: an earlier run's lines must not be read as this one's
+    # Switch files a broken-off run may have left (every one scripts/ctl.sh writes, and module
+    # hitch's): removed before the game starts, which reads them at its first look (a shadows
+    # file left over started a run with the sun shadows off, research 93).
+    for stale in (set(re.findall(r"mm2fix\.([a-z]+)\"", (ROOT / "scripts/ctl.sh").read_text())) | {"hitch"}) - {"log", "frame"}:   # (those two are outputs)
+        (run_dir(name) / f"game/mm2fix.{stale}").unlink(missing_ok=True)
     with TestIni(ini):
         proc = start_game(name, secs + 90, display="gamescope", profile=profile, game_env=game_env)
         try:
             time.sleep(5)
-            for stale in ("hitch", "modern", "kinds", "vkr", "shadows", "ao", "reflections", "warp", "taa", "lens", "motionblur", "bloom", "exposure", "sky", "haze", "materials"):   # switch files a broken-off run may have left
-                (run_dir(name) / f"game/mm2fix.{stale}").unlink(missing_ok=True)
             entered = subprocess.run([str(ROOT / "scripts/enter-race.sh"), name], env=dict(os.environ, MM2_SCALE="2", **(enter_env or {})),
                                      capture_output=True, text=True)
             if entered.returncode != 0:
