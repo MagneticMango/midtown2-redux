@@ -77,7 +77,8 @@ typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4]
                                      * (fraction of the picture's width); [1] bloom: x its share (0 = off), y 1 / the levels summed; [2] automatic
                                      * exposure: x the factor (1 = none); [3] lens: x vignette, y colour fringes, z grain, w the frame's number (the
                                      * grain's seed); [4] depth of field: x the largest radius in pixels (0 = off), y z the nearest and farthest focus
-                                     * (metres); [5] to [11] the sky and the haze (research 88; src/vkr/sky.h, sky_values) */ } frame_ubo;
+                                     * (metres); [5] to [11] the sky and the haze (research 88; src/vkr/sky.h, sky_values) */
+                 float mat[3][4];   /* the physical materials (research 89; src/vkr/material.h, mat_values; MAT_SLOTS rows): 0 = off */ } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
 #define UBO_STRIDE 1024u /* (512 until research 86) */ /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */

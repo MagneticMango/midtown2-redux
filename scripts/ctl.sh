@@ -61,6 +61,7 @@ case "$CMD" in
   bloom) : > "$RUN/game/mm2fix.bloom" ;;        # module vkr, enhanced option: bloom on or off (research 87)
   sky) : > "$RUN/game/mm2fix.sky" ;;            # module vkr, enhanced option: the physically based sky on or off (research 88)
   haze) : > "$RUN/game/mm2fix.haze" ;;          # module vkr, enhanced option: the distance haze on or off (research 88)
+  materials) : > "$RUN/game/mm2fix.materials" ;;  # module vkr, enhanced option: the physical materials on or off (research 89)
   exposure) : > "$RUN/game/mm2fix.exposure" ;;  # module vkr, enhanced option: automatic exposure on or off (research 87)
   motionblur) : > "$RUN/game/mm2fix.motionblur" ;;  # module vkr, enhanced option: motion blur on or off (research 87)
   dof) : > "$RUN/game/mm2fix.dof" ;;          # module vkr, enhanced option: depth of field on or off (research 87)

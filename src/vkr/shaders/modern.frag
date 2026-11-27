@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require // (noise.glsl, material.glsl: parts of this shader in files of their own)
 // Modern mode. The picture is built in linear light in a target with headroom above white
 // and brought to the screen by post.frag.
 //
@@ -35,6 +36,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 motion;
     vec4 taa;
     vec4 enh[12];      // the enhanced options (vkr_vk.c, frame_ubo); here [5] to [11]: the sky and the haze (src/vkr/sky.h)
+    vec4 mat[3];       // the physical materials (research 89; src/vkr/material.h, material.glsl): [0].x = 0 when off
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
@@ -74,94 +76,7 @@ vec3 env(vec3 d)
     return textureLod(envmap, (vec2(float(f % 3), float(f / 3)) + uv) / vec2(3.0, 2.0), 0.0).rgb;
 }
 
-// Smooth noise over the ground, 0..1: where the puddles are.
-// A number 0..1 for a place, worked out with whole numbers (the place to a 64th): the same
-// on every graphics card and at any distance from the world's origin. (fract(sin(x) * 43758)
-// was here until research 63: it runs out of digits for large x and is not the same
-// everywhere. All callers pass whole-numbered places plus fixed offsets.)
-float hash(vec2 p)
-{
-    uvec2 q = uvec2(ivec2(floor(p * 64.0 + 0.5))); // (to a 64th: a last digit that differs between cards does not change the number)
-    uint h = q.x * 0x9E3779B1u ^ (q.y * 0x85EBCA77u + 0x27D4EB2Fu);
-    h ^= h >> 15u; h *= 0x2C1B3C6Du; h ^= h >> 12u; h *= 0x297A2D39u; h ^= h >> 15u;
-    return float(h >> 8u) * (1.0 / 16777216.0);
-}
-float patches(vec2 p)
-{
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
-
-// Distance to the nearest of points scattered one per unit square: stones, pores.
-float cell(vec2 p)
-{
-    vec2 i = floor(p), f = fract(p);
-    float d = 4.0;
-    for (int y = -1; y <= 1; y++)
-        for (int x = -1; x <= 1; x++) {
-            vec2 g = vec2(float(x), float(y));
-            vec2 r = g + vec2(hash(i + g), hash(i + g + 19.7)) - f;
-            d = min(d, dot(r, r));
-        }
-    return sqrt(d);
-}
-
-// Grain for the ground that looks the same at every distance: noise in sizes a factor 2.5
-// apart, of which only those count whose grains are a few screen pixels across at this
-// place (px = metres per pixel). Close up that is millimetres, far off decimetres; one
-// size fades in as the next fades out. About -0.5..0.5.
-float pixgrain(vec2 p, float px)
-{
-    float sum = 0.0, f = 160.0;
-    for (int i = 0; i < 8; i++) {
-        float size = 1.0 / (f * px); // pixels per grain
-        float w = smoothstep(1.1, 2.0, size) * (1.0 - smoothstep(3.5, 7.0, size));
-        if (w > 0.0) {
-            float a = 0.6 + float(i) * 1.1; // each size turned another way: the noise's own square grid must not show
-            vec2 q = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) * f + float(i) * 17.3;
-            sum += (0.6 * patches(q) + 0.4 * patches(q.yx * 1.7 + 5.0) - 0.5) * w;
-        }
-        f /= 2.5;
-    }
-    return sum;
-}
-
-// Four numbers 0..1 for a square of lawn, from its whole-numbered place. (Worked out with
-// whole numbers: a sine-based hash runs out of digits far from the world's origin at
-// centimetre sizes, which is why the first grass blades did not show.)
-vec4 blade_hash(ivec2 p)
-{
-    uvec4 v = uvec4(uint(p.x), uint(p.y), uint(p.x) ^ 0x9E3779B9u, uint(p.y) + 0x7F4A7C15u);
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
-    v ^= v >> 16u;
-    v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
-    v ^= v >> 16u;
-    return vec4(v & 0xFFFFu) / 65535.0;
-}
-
-// Rain on standing water: the rings each drop sends out. Returns the slope they give the
-// surface at a place (metres) and time. Drops fall in cells of three sizes, one drop at
-// a time per cell; a ring widens, flattens and is gone before it would leave its cell.
-float rhash(vec2 p) { return hash(p + 101.0); }
-vec2 rain_rings(vec2 p, float t)
-{
-    vec2 s = vec2(0.0);
-    for (int layer = 0; layer < 3; layer++) {
-        vec2 q = p * (1.3 + 0.55 * float(layer)) + float(layer) * 17.3;
-        vec2 cell = floor(q), f = q - cell;
-        float h = rhash(cell + float(layer) * 7.1);
-        float life = t * (0.75 + 0.5 * rhash(cell + 3.3)) + h * 9.0;
-        float age = fract(life);
-        // each new drop of a cell falls somewhere else in its middle
-        vec2 centre = 0.5 + 0.16 * (vec2(rhash(cell + floor(life) * 1.7), rhash(cell + floor(life) * 2.9 + 5.0)) - 0.5);
-        vec2 d = f - centre;
-        float r = length(d), w = (r - age * 0.4) * 30.0;
-        s += d / max(r, 1e-3) * sin(w) * exp(-w * w * 0.12) * (1.0 - age) * (1.0 - age);
-    }
-    return s;
-}
+#include "noise.glsl"
 
 // The sky and the haze (research 88; enhanced options): the same as src/vkr/sky.h, whose
 // host test checks it. fr.enh[5].xyz the way to the sun; [6], [7], [8] Perez A B C D of
@@ -209,6 +124,8 @@ float sunlight(vec3 where, vec3 normal)
     lit /= 9.0;
     return mix(lit, 1.0, beyond(where)); // fade out where the map ends
 }
+
+#include "material.glsl"
 
 void main()
 {
@@ -333,7 +250,10 @@ void main()
         if (fr.ground.x > 0.0) { joint = 1.0 - gm.b; jtilt = (gm.rg - 128.0 / 255.0) * 2.0; }
         tracks = gm.a;
     }
-    if ((flags & 2) != 0) { vec4 texel = textureGrad(tex, uv, uvdx, uvdy); c *= texel; own *= texel.rgb; }
+    vec3 albedo = own; // the picture's own colour, where there is one (the physical materials' metal takes it as its reflectance)
+    // the game's light here (display values; the physical materials' sun is as bright): the city's vertex colours, a lit object's light over its colour
+    float game_light = dot(c.rgb, vec3(0.299, 0.587, 0.114)) / ((flags & 1) != 0 ? max(dot(own, vec3(0.299, 0.587, 0.114)), 0.04) : 1.0);
+    if ((flags & 2) != 0) { vec4 texel = textureGrad(tex, uv, uvdx, uvdy); c *= texel; own *= texel.rgb; albedo = texel.rgb; }
     c.rgb *= 1.0 - 0.18 * sunk; own *= 1.0 - 0.18 * sunk; // a recess takes a little less of the sky's light
     // Detail on the ground. The game's road, pavement and grass pictures cover metres with
     // a few dozen pixels: close to the camera they are a blur. Here that blur only gives
@@ -639,8 +559,10 @@ void main()
     // map says glass, the surface mirrors the surroundings like a window; where it says
     // the surface turns away from flat, it takes more or less of the sun.
     vec3 detail_n = vec3(0.0); // the direction with the map's relief, where there is a map
+    float map_glass = 0.0;     // how much the map says glass (the physical materials leave that to the glass)
     if (fr.local.w > 0.0 && (flags & 2) != 0 && (kind == 2 || kind == 3) && (flags & (64 | 2048)) == 0 && !water) {
         vec4 mp = textureGrad(maps, uv, uvdx, uvdy);
+        map_glass = fr.misc.y > 0.0 ? smoothstep(0.25, 0.75, mp.a) * min(fr.local.w, 1.0) : 0.0;
         vec2 tilt = (mp.rg - 128.0 / 255.0) * 2.0;
         if (mp.a > 0.01 || dot(tilt, tilt) > 0.0004) {
             vec3 n0 = geo_n;
@@ -719,6 +641,22 @@ void main()
         lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * clamp(vfog, 0.0, 1.0);
         if ((flags & 1024) != 0) lamps *= 0.15; // a see-through pane: a beam goes through it, little of it shows on the glass
         lamps *= 1.0 + 1.3 * ground_paint; // road paint has glass beads in it: it throws a headlight's light back
+    }
+    // Physical materials (research 89; enhanced option, fr.mat[0].x is 0 when off: then
+    // nothing here runs): the city's dry surfaces, standing objects and props get a specular
+    // for the sun, the lamps and the surroundings (material.glsl). Not water, lacquer, glass,
+    // glows, the sky or vehicles; of the blended layers only the cut-outs (the game draws
+    // those blended: trees, fences, fronts), not the see-through layers over the city.
+    if (fr.mat[0].x > 0.0 && (kind == 2 || kind == 3 || kind == 6) && (flags & (64 | 256 | 512 | 1024)) == 0 && ((flags & 32) == 0 || (flags & 4) != 0)) {
+        vec3 mto = vworld - fr.cam.xyz;
+        vec3 mview = dot(mto, mto) > 1e-8 ? normalize(mto) : vec3(0.0, 0.0, 1.0);
+        vec3 mn = geo_n;
+        if ((flags & 1) != 0 && dot(vnrm, vnrm) > 0.0) mn = normalize(vnrm); // a lit object's own directions: a round pole is lit round
+        if (dot(detail_n, detail_n) > 0.0) mn = detail_n;                    // the maps' relief on walls
+        if (dot(ground_n, ground_n) > 0.0) mn = ground_n;                    // the sides of the pavement's joints
+        if (dot(mn, mview) > 0.0) mn = -mn;
+        float mamount = (1.0 - map_glass) * ((flags & 2048) != 0 ? 1.0 - clamp(fr.misc.x, 0.0, 1.0) : 1.0); // (wet ground mirrors in its own way)
+        mat_shade(c.rgb, lamps, flags, albedo, uv, ground_paint, mn, mview, vworld, sun, game_light, mamount, clamp(vfog, 0.0, 1.0));
     }
     // The sky and the haze (research 88; enhanced options, values 0 when off: then nothing
     // here runs and the game's fog fades to its own colour as before).

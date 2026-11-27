@@ -387,7 +387,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                 float scale = sqrtf(g[3] * g[3] + g[7] * g[7] + g[11] * g[11]);
                 if (scale > 1e-6f) for (k = 0; k < 16; k++) m[k] *= scale;
             }
-            fu.sun[3] = 0.0f; fu.misc[1] = 0.0f; fu.misc[3] = 0.0f; fu.enh[10][2] = 0.0f; /* the sky itself: no shadows, nothing mirrored, no sun's disc (water, paint and glass add their own glint) */
+            fu.sun[3] = 0.0f; fu.misc[1] = 0.0f; fu.misc[3] = 0.0f; fu.enh[10][2] = 0.0f; fu.mat[0][0] = 0.0f; /* the sky itself: no shadows, nothing mirrored, no sun's disc (water, paint and glass add their own glint), no materials (research 89) */
             memcpy((uint8_t *)g_ub[slot].map + (VKR_MAX_PASSES + VKR_MAX_LIGHTSETS + face) * UBO_STRIDE, &fu, sizeof(fu));
         }
     }

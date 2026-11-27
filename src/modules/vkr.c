@@ -21,6 +21,7 @@
 #include "vkr_menu.h"
 #include "vkr_ground.h"
 #include "vkr_texmaps.h"
+#include "vkr_texnames.h"
 #include "sirenglow.h"
 #include "smalllights.h"
 #include "carlamps.h"
@@ -83,6 +84,7 @@ static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: tempor
 /* enhanced options, the camera effects (research 87): each a switch and a strength (vkr_settings.inc) */
 static int g_mblur, g_bloom, g_autoexp, g_lens, g_dof; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f, g_dof_strength = 0.3f;
 static int g_sky, g_haze; static float g_sky_strength = 1.0f, g_haze_strength = 1.0f; /* enhanced options: the sky and the haze (research 88) */
+static int g_materials; static float g_material_shine = 1.0f; /* enhanced option: physical materials (research 89) */
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
 static int g_report_additive; /* [vkr] ReportAdditive=1: the glow report also lists small draws that add their light and are not of the glow kind */
@@ -261,6 +263,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
         f_frame.weather = weather;
         f_frame.sky = g_sky && weather >= 0 ? g_sky_strength : 0.0f;
         f_frame.haze = g_haze && weather >= 0 ? g_haze_strength : 0.0f;
+        f_frame.materials = g_materials && weather >= 0 ? g_material_shine : 0.0f; /* (research 89: needs the kinds of module scene) */
     }
     plant_extents();
     f_frame.taa = g_taa ? 1.0f : 0.0f; f_frame.taa_sharpen = g_taa_sharpen;
@@ -524,6 +527,11 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 log_printf("vkr: sky %s, haze %s in the last frame: the model's share in the sky %.2f, the sun's disc %.2f, the haze's extinction %.2g per metre, the model's share in the air's colour %.2f; the game's sun travels %.2f %.2f %.2f, colour %.2f %.2f %.2f; weather %d",
                            g_sky ? "on" : "off", g_haze ? "on" : "off", (double)s, (double)d, (double)h, (double)a, (double)f_frame.sun_travel[0], (double)f_frame.sun_travel[1], (double)f_frame.sun_travel[2],
                            (double)f_frame.sun_color[0], (double)f_frame.sun_color[1], (double)f_frame.sun_color[2], f_frame.weather);
+            }
+            if (g_modern && g_materials) {
+                float m[5]; vkr_material_info(m);
+                log_printf("vkr: materials on in the last frame: shine %.2f, the sun's share %.2f, its light %.2f %.2f %.2f; textures named metal %ld, painted %ld",
+                           (double)m[0], (double)m[1], (double)m[2], (double)m[3], (double)m[4], st_tex_metal, st_tex_painted);
             }
             if (g_motion_on) log_printf("vkr: motion vectors: %ld draws per frame moved, %ld jumps, %ld cuts", st_moved / st_frames, st_jumped, st_cuts);
             st_moved = st_jumped = st_cuts = 0;

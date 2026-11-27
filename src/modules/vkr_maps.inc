@@ -189,14 +189,9 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
         e->name_frame = (unsigned long)g_frame_no;
         e->name_tries++;
         if (name) {
-            int water = !_strnicmp(name, "s_ocean", 7) || !_strnicmp(name, "s_water", 7) || !_strnicmp(name, "s_thames", 8) || !_strnicmp(name, "s_pond", 6);
-            /* the buildings' see-through panes (the game's textures s_glass, s_glass_light, glass_light: mostly half transparent) */
-            int glass = !_strnicmp(name, "s_glass", 7) || !_stricmp(name, "glass_light");
-            /* roads, pavements, grass: the game's names r<digit>..., r_..., rinter, rfwy, rxwalk, swalk, s_asphalt, s_concrt, s_grass */
-            int ground = (name[0] == 'r' || name[0] == 'R') && ((name[1] >= '0' && name[1] <= '9') || name[1] == '_' || !_strnicmp(name, "rinter", 6) || !_strnicmp(name, "rfwy", 4) || !_strnicmp(name, "rxwalk", 6));
-            ground = ground || !_strnicmp(name, "swalk", 5) || !_strnicmp(name, "s_asphalt", 9) || !_strnicmp(name, "s_concrt", 8) || !_strnicmp(name, "s_grass", 7);
-            /* palms and trees: palm..., tree..., p_tree... */
-            int plant = !_strnicmp(name, "palm", 4) || !_strnicmp(name, "tree", 4) || !_strnicmp(name, "p_tree", 6);
+            /* what it is made of (vkr_texnames.h): water, glass, ground, plants; metal and painted for the option Materials */
+            uint32_t material = texnames_material(name, 1);
+            int water = material == VKR_MAT_WATER, glass = material == VKR_MAT_GLASS, ground = material == VKR_MAT_GROUND;
             e->named = 1;
             uint32_t id = 2166136261u; const char *q;
             for (q = name; *q; q++) id = (id ^ (unsigned char)*q) * 16777619u;
@@ -210,7 +205,10 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
             e->name = id;
             if (water && e->material != VKR_MAT_WATER) { static int said; if (said < 8) { said++; log_printf("vkr: water texture: %s", name); } }
             if (glass && e->material != VKR_MAT_GLASS) { static int said; if (said < 4) { said++; log_printf("vkr: glass texture: %s", name); } }
-            e->material = water ? VKR_MAT_WATER : glass ? VKR_MAT_GLASS : ground ? VKR_MAT_GROUND : plant ? (!_strnicmp(name, "palm", 4) ? VKR_MAT_PALM : VKR_MAT_PLANT) : VKR_MAT_NONE;
+            if (material != e->material && (material == VKR_MAT_METAL || material == VKR_MAT_PAINTED)) {
+                if (material == VKR_MAT_METAL) st_tex_metal++; else st_tex_painted++;
+            }
+            e->material = material;
             if (g_maps_live) { /* its surface-detail map: decided once per picture (vkr_texmaps.h), anew when the surface holds another */
                 char path[MAX_PATH];
                 int from_file = maps_path(path, sizeof(path), name);

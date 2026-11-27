@@ -322,6 +322,17 @@ Things that will trip you:
   the scene with a camera of its own and must stay out of it. The log line "vkr: sky on,
   haze on in the last frame". `race -k Sky` (by day, facing the evening sun, at night),
   `race -k Haze` (by day, in fog). unittest's `-k` takes one pattern each: `-k Sky -k Haze`.
+  Physical materials (`[vkr] Materials`, `MaterialShine`; `scripts/ctl.sh <run> materials`;
+  research 89): `src/vkr/shaders/material.glsl` (included by `modern.frag`, as is
+  `noise.glsl`; glslangValidator finds includes beside the file) from `frame_ubo.mat`,
+  filled by `src/vkr/material.h` (GGX, Smith, Schlick, Karis' albedo fit; host test
+  `test_material.c`; the static level checks the classes' values match). Metal and painted
+  surfaces are told by texture name (`src/modules/vkr_texnames.h`, which now holds every
+  name rule: water, glass, ground, plants too), the ground's and plants' parts by colour.
+  The sun's specular is as bright as the game's light at the place (the city is baked at
+  about half the sun's colour); the lamps make highlights on the ground only, capped (at
+  full strength the night was 39 % brighter). Log line "vkr: materials on in the last
+  frame". `race -k Materials` (paused at the mark by day, facing the evening sun, at night).
   `scripts/bench.sh` also records the graphics card's load.
 - Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
   Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
@@ -431,7 +442,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `DepthOfField` (paused at the mark: the far city softer, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

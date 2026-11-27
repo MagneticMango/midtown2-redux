@@ -9,7 +9,8 @@
  * chain: vkr_vk_post2.inc. */
 
 #include "sky.h" /* the sky and the haze (research 88) */
-
+#include "material.h" /* the physical materials (research 89) */
+_Static_assert(MAT_SLOTS == 3, "frame_ubo.mat holds MAT_SLOTS rows");
 #define VEL_FORMAT VK_FORMAT_R16G16_SFLOAT /* the ambient occlusion's format: its pass serves for this target too */
 static VkImage g_vel; static VkDeviceMemory g_vel_mem; /* (g_vel_view: vkr_vk.c) */
 static VkFramebuffer g_vel_fb;
@@ -26,6 +27,8 @@ int vkr_taa_drawn(void) { return g_taa_drawn; }
 int vkr_motion_drawn(void) { return g_motion_drawn; }
 static float g_sky_info[4]; /* the road view's sky and haze in the last frame (sky.h): the sky's share, the sun's, the haze's extinction, the model's share in the air's colour */
 void vkr_sky_info(float *sky, float *sun, float *haze, float *air) { *sky = g_sky_info[0]; *sun = g_sky_info[1]; *haze = g_sky_info[2]; *air = g_sky_info[3]; }
+static float g_mat_info[5]; /* the road view's materials in the last frame (material.h): strength, the sun's share, its light */
+void vkr_material_info(float m[5]) { memcpy(m, g_mat_info, sizeof(g_mat_info)); }
 typedef struct { float world[16], prev[16]; } motion_push;
 _Static_assert(sizeof(motion_push) <= sizeof(draw_push), "the motion pass's block must fit the layout's push range");
 
@@ -137,6 +140,9 @@ static void enh_ubo(frame_ubo *u, const vkr_frame *f, const vkr_pass *p, int roa
     /* the sky and the haze (research 88): in every view but one looking straight down (the map) */
     if (modern && fabsf(p->view[6]) < 0.95f) sky_values(f->sky, f->haze, f->sun_travel, f->sun_color, f->weather, u->fogcolor, &u->enh[5]);
     if (road_view) { g_sky_info[0] = u->enh[5][3]; g_sky_info[1] = u->enh[10][2]; g_sky_info[2] = u->enh[11][0]; g_sky_info[3] = u->enh[10][3]; }
+    /* the physical materials (research 89): the road view only (not the map; the probe's views turn them off) */
+    mat_values(modern && road_view ? f->materials : 0.0f, f->sun_travel, f->sun_color, f->weather, u->mat);
+    if (road_view) { g_mat_info[0] = u->mat[0][0]; g_mat_info[1] = u->mat[0][1]; memcpy(&g_mat_info[2], u->mat[1], 12); }
 }
 
 /* After the motion pass: the scene composed, smoothed, then the camera effects

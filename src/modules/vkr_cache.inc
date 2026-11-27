@@ -25,6 +25,7 @@ static int g_own_lock; /* our own read-only Lock must not mark anything stale */
 static unsigned hash_ptr(void *p) { return (unsigned)(((ULONG_PTR)p >> 4) * 2654435761u) & (NCACHE - 1); }
 
 static long st_tex_named, st_tex_unnamed, st_tex_renamed; /* textures the game's name was found for, and given up on */
+static long st_tex_metal, st_tex_painted; /* textures named as metal or painted (vkr_texnames.h; the option Materials, research 89) */
 static tex_entry *tex_find(void *key, int create)
 {
     unsigned i = hash_ptr(key), n;

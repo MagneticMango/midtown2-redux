@@ -55,6 +55,9 @@ static menu_item g_menu[] = {
     { "SKY STRENGTH", MENU_PERCENT, &g_sky_strength, "SkyStrength", 10, 100 },
     { "DISTANCE HAZE", MENU_SWITCH, &g_haze, "Haze", 0, 0 },
     { "HAZE STRENGTH", MENU_PERCENT, &g_haze_strength, "HazeStrength", 10, 300 },
+    { "MATERIALS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "PHYSICAL MATERIALS", MENU_SWITCH, &g_materials, "Materials", 0, 0 },
+    { "MATERIAL SHINE", MENU_PERCENT, &g_material_shine, "MaterialShine", 10, 300 },
 };
 
 /* The files mm2fix.<name> in the game folder switch the enhanced options (scripts/ctl.sh). */
@@ -62,7 +65,7 @@ static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
         { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur }, { "dof", "depth of field", &g_dof },
-        { "sky", "sky", &g_sky }, { "haze", "haze", &g_haze },
+        { "sky", "sky", &g_sky }, { "haze", "haze", &g_haze }, { "materials", "materials", &g_materials },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -136,6 +139,7 @@ static void read_settings(void)
     g_dof = cfg_int("vkr", "DepthOfField", 0); g_dof_strength = (float)cfg_int("vkr", "DepthOfFieldStrength", 30) / 100.0f;
     g_sky = cfg_int("vkr", "Sky", 0); g_sky_strength = (float)cfg_int("vkr", "SkyStrength", 100) / 100.0f; /* enhanced options, research 88 */
     g_haze = cfg_int("vkr", "Haze", 0); g_haze_strength = (float)cfg_int("vkr", "HazeStrength", 100) / 100.0f;
+    g_materials = cfg_int("vkr", "Materials", 0); g_material_shine = (float)cfg_int("vkr", "MaterialShine", 100) / 100.0f; /* enhanced option, research 89 */
     g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */

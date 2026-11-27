@@ -6,6 +6,7 @@ import os
 import shutil
 import re
 import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -984,7 +985,7 @@ class ValidationEnhancedEach(Validation):
     options, research 87); each option on for 4 s."""
     NAME = "test-validation-each"
     RAN = "(modern mode only)"                      # the toggles' log lines
-    TOGGLES = ("taa", "motionblur", "dof", "bloom", "exposure", "lens", "sky", "haze")
+    TOGGLES = ("taa", "motionblur", "dof", "bloom", "exposure", "lens", "sky", "haze", "materials")
 
     @classmethod
     def script(cls):
@@ -1000,7 +1001,7 @@ class ValidationEnhancedEach(Validation):
         return run
 
     def test_each_was_switched(self):
-        for what in ("temporal smoothing", "motion blur", "depth of field", "bloom", "automatic exposure", "lens", "sky", "haze"):
+        for what in ("temporal smoothing", "motion blur", "depth of field", "bloom", "automatic exposure", "lens", "sky", "haze", "materials"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
             self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
         self.assertIn("motion blur 1, depth of field 1, bloom 1, automatic exposure 1, lens 1", self.log)
@@ -1730,6 +1731,95 @@ class Haze(unittest.TestCase):
             self.assertIn("vkr: haze on (modern mode only)", self.log[when])
             self.assertNotIn("EXCEPTION #", self.log[when])
 
+
+
+class Materials(unittest.TestCase):
+    """The physical materials ([vkr] Materials, an enhanced option, research 89). At the Golden
+    Gate mark by day, paused, switched on in the same scene: the asphalt left of the pause panel
+    (the view faces 18 degrees from the noon sun) gets a sheen, the metal lamp post above the
+    panel mirrors the sky (bluer), and nothing burns out to white; switched off again the
+    picture is the one before. Facing the evening sun the road and pavement ahead (under the
+    panel) shine. At night nothing burns out either (at full strength the lamps' highlights
+    turned the metal poles white, research 89). How much brighter the whole picture gets is
+    printed as a measurement, not held to a limit (the owner, 2026-11-27: the effects are
+    meant to change the picture)."""
+
+    ROAD = "250x140+0+380"      # the asphalt left of the panel
+    POLE = "6x20+324+5"         # the metal lamp post above the panel, its top against the sky
+    EVENING_ROAD = "1280x30+0+405"   # facing the evening sun: the road and pavement ahead (under the panel, dimmed)
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = {}, {}
+
+        def back_off(run, ctl):
+            ctl(run, "materials"); time.sleep(3); ctl(run, "shot", "back1")
+            time.sleep(10); ctl(run, "shot", "back2")   # (about as long after back1 as back1 is after off2)
+
+        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-materials-day", shipped_ini(), "materials", extra=back_off)
+        cls.dir["night"], cls.log["night"] = paused_at_ggb("test-materials-night", shipped_ini(), "materials", enter_env={"MM2_TIME": "2"})
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+        def evening(run):
+            ctl(run, "warp", *GGB_EVENING_SUN); time.sleep(8)
+            ctl(run, "key", "Escape"); time.sleep(3)
+            ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
+            ctl(run, "materials"); time.sleep(3); ctl(run, "shot", "on1")
+            time.sleep(15)                                   # a statistics line with it on (the game ends when this returns)
+
+        drive("test-materials-evening", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, enter_env={"MM2_TIME": "1"}, script=evening)
+        cls.dir["evening"], cls.log["evening"] = run_dir("test-materials-evening"), fixlog("test-materials-evening")
+
+    def test_the_road_shines(self):
+        d = self.dir["day"]
+        on, off, again = (crop_mean(d / f"{s}.png", self.ROAD) for s in ("on1", "off1", "off2"))
+        self.assertGreater(on / off, 1.08, f"the asphalt {on:.4f} with the materials, {off:.4f} without")
+        self.assertGreater(on / off - 1, 10 * abs(again / off - 1), f"the paused scene by itself: {again / off:.4f}")
+
+    def test_the_metal_pole_mirrors_the_sky(self):
+        d = self.dir["day"]
+        on, off, again = (colour_mean(d / f"{s}.png", self.POLE) for s in ("on1", "off1", "off2"))
+        self.assertGreater(blueness(on), blueness(off) + 0.01, f"the pole {on} with the materials, {off} without")
+        self.assertLess(abs(blueness(again) - blueness(off)), 0.003, f"the paused scene by itself: {again}")
+
+    @staticmethod
+    def burnt(png):
+        """The share of the picture's pixels at (nearly) white in display values."""
+        r = subprocess.run(["magick", str(png), "-colorspace", "gray", "-threshold", "97%", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+        return float(r.stdout or "nan")
+
+    def test_nothing_burns_out(self):
+        """By day and at night no more than 0.3 % of the picture turns white that was not; the
+        whole picture's brightness is printed (a measurement, research 89)."""
+        for when in ("day", "night"):
+            d = self.dir[when]
+            on, off = self.burnt(d / "on1.png"), self.burnt(d / "off1.png")
+            whole = crop_mean(d / "on1.png", "1280x960+0+0") / crop_mean(d / "off1.png", "1280x960+0+0")
+            print(f"\n{when}: the whole picture {whole:.4f} times as bright; white pixels {on:.5f} with the materials, {off:.5f} without", file=sys.stderr)
+            with self.subTest(when=when):
+                self.assertLess(on - off, 0.003, f"{when}: white pixels {on:.5f} with the materials, {off:.5f} without")
+
+    def test_off_again_as_before(self):
+        d = self.dir["day"]
+        noise = max(pixels_apart(d / "off1.png", d / "off2.png"), pixels_apart(d / "back1.png", d / "back2.png"))
+        apart = pixels_apart(d / "off2.png", d / "back1.png")
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"off before and after: {apart} pixels apart; the paused scene by itself {noise}")
+
+    def test_the_evening_sun_on_the_road(self):
+        d = self.dir["evening"]
+        on, off, again = (crop_mean(d / f"{s}.png", self.EVENING_ROAD) for s in ("on1", "off1", "off2"))
+        self.assertGreater(on / off, 1.06, f"the road towards the evening sun {on:.4f} with the materials, {off:.4f} without")
+        self.assertGreater(on / off - 1, 10 * abs(again / off - 1), f"the paused scene by itself: {again / off:.4f}")
+
+    def test_it_ran(self):
+        self.assertRegex(self.log["day"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 1\.00, .*textures named metal [1-9]\d*, painted [1-9]")
+        self.assertRegex(self.log["night"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 0\.00")
+        self.assertRegex(self.log["evening"], r"vkr: materials on in the last frame: shine 1\.00, the sun's share 1\.00")
+        self.assertIn("vkr: materials off (modern mode only)", self.log["day"])
+        for when in self.log:
+            self.assertIn("vkr: materials on (modern mode only)", self.log[when])
+            self.assertNotIn("EXCEPTION #", self.log[when])
 
 if __name__ == "__main__":
     unittest.main()

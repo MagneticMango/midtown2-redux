@@ -67,7 +67,8 @@ typedef struct {
     uint32_t prev;                     /* 0, or 1 + an index into the frame's prev_worlds: it moved, and that is where it stood in the last frame */
 } vkr_draw;
 
-enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* tree: trunk and leaves */, VKR_MAT_PALM /* palm: the same, its trunk has rings */ };
+enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* tree: trunk and leaves */, VKR_MAT_PALM /* palm: the same, its trunk has rings */,
+       VKR_MAT_METAL /* bare or galvanized metal: poles, rails (enhanced option Materials, research 89) */, VKR_MAT_PAINTED /* painted street furniture and signs (the same) */ };
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 
@@ -172,6 +173,7 @@ typedef struct {
     float sun_travel[3], sun_color[3]; /* the light the frame takes for the sun (the brightest travelling downward), whatever the
                                           shadows: the way it travels, its colour (display values); 0 0 0: none */
     int weather;                       /* 0 clear, 1 cloudy, 2 foggy, 3 raining, -1 not known */
+    float materials;                   /* physical materials (research 89): 0 = off; 1 = the specular as the model gives it (MaterialShine) */
 } vkr_frame;
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);
@@ -232,6 +234,9 @@ void vkr_exposure_info(float *measured, float *adapted, float *factor);
  * the sky's clear parts (0 = the sky off or not by day), the sun's disc (0 = none), the haze's
  * extinction at sea level per metre (0 = off), the model's share in the air's colour. */
 void vkr_sky_info(float *sky, float *sun, float *haze, float *air);
+/* The physical materials in the road view of the last frame (research 89): strength (0 = off),
+ * the sun's share (daylight and weather), the sun's light for the specular (red, green, blue; linear). */
+void vkr_material_info(float m[5]);
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

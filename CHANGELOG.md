@@ -44,6 +44,14 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   bluer, warmer and brighter towards the sun, as through real air; thinner on the hills
   than over the bay; the game's own fog still hides the end of the view (`[vkr] Haze`,
   `HazeStrength`). [88]
+- **Physical materials** (an enhanced option, off as installed): roads, pavements,
+  walls, plants, metal poles and painted signs get a sheen of their own as real surfaces
+  do. The sun makes a broad sheen on asphalt looking towards it (most with a low sun
+  ahead) and a smaller, brighter one on metal; street lamps a faint one on the ground;
+  the surroundings show faintly in every surface, more at flat angles, and metal takes
+  their colour. What a surface throws back it no longer scatters. Measured at the Golden
+  Gate mark: facing nearly into the noon sun the picture is 3 % brighter as a whole, at
+  night 2 % (`[vkr] Materials`, `MaterialShine`). [89]
 
 ### Changed
 

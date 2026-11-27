@@ -3130,6 +3130,135 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       the sky while driving and turning (only standing views were taken); the shaders'
       variant without multisampling not run.
 
+89. **Physical materials, an enhanced option** (2026-11-27; `[vkr] Materials`,
+    `MaterialShine`, off as shipped; AMD, the Golden Gate mark at 1280x960 capped at 60
+    fps; the owner waived the stills before building for this package and reviews the
+    result; pictures in `work/report/materials/`). The last effect of the first tier.
+    - What it does (`src/vkr/shaders/material.glsl`, included by `modern.frag`; the same
+      model in `src/vkr/material.h`, host test `test_material.c`): the city's dry surfaces,
+      standing objects and props (kinds world, standing, prop; not water, lacquer, glass,
+      glows, the sky, vehicles, people; of blended layers only the cut-outs) keep the
+      diffuse light the game gave them and get a microfacet specular on top: GGX
+      (Trowbridge-Reitz), Smith's height-correlated masking, Schlick's Fresnel, F0 0.04 for
+      dielectrics. For the sun: in the colour of the light the frame takes for the sun
+      (research 88), as bright as the game lights the place (its vertex light for the city,
+      a lit object's light over its colour), only where the shadow map lets the sun through,
+      by daylight (none from the moon) and weather (cloudy 30 %, fog and rain none). For the
+      surroundings, where reflections are on: the reflection probe round the specular's
+      main direction (leaning to the normal with roughness), nine taps in a cone as wide as
+      the lobe (the probe has no smaller levels), times the specular's directional albedo
+      (Karis' fit to the split-sum table). Energy is kept: the diffuse light is multiplied by
+      1 - that albedo at the angle of view and by 1 - the albedo at the sun's angle times
+      the sun's share (Kelemen and Szirmay-Kalos' coupling); metal loses its diffuse light
+      as far as it is metal. The host test integrates the specular over the hemisphere and
+      finds the fit within 0.02 (dielectric, views from 0.3 up; at flat angles the fit is
+      lower, never more than 0.02 above), the sun's share taken within 0.02 to 0.05 of what
+      its specular throws back, nothing taken at strength 0.
+    - The classes (`material.h`, `MAT_*`: roughness, metalness, share of the specular):
+      walls and objects of no other class 0.85, 0, 1; asphalt 0.76; concrete 0.82; road
+      paint 0.50; grass 0.85 with 5 % of the specular (a lawn's blades hide their sheen from
+      each other); bark 0.90, 0.8; leaves 0.55, 0.3; metal 0.45 with metalness 0.5, its
+      reflectance its picture's colour in display values (mid grey 0.55: about zinc);
+      painted 0.38. Metal and painted come from the game's texture names
+      (`src/modules/vkr_texnames.h`, which now holds every name rule; the earlier ones,
+      water, glass, ground, plants, unchanged and checked by the host test): metal is
+      metal, pole, lightpost, railing, rails, manhole, grate, steel, chrome; painted is the
+      props (p_...) but banners, cardboard, fruit, flowers, wood and trees, and signs,
+      signals, meters, mail and news boxes, telephones, bollards, fences, dumpsters, bins,
+      the Golden Gate bridge's steel and trusses; never a vehicle's (v...), rust, concrete
+      or brick. Over the archive's 3,665 names that gives 18 metal and 87 painted ones (the
+      list in `work/report/materials/`, game data); at the mark 4 and 19 to 20 are drawn.
+      The detailed car stays lacquer whatever its texture's name. On the ground and on
+      plants the class follows the picture's colour at the place, blended (no step): asphalt
+      or concrete by the picture around (as the ground's grain tells them), road paint where
+      the grain found it, grass where it is green; trunk or leaf. A green surface of no
+      other class counts as grass (some large ground pictures have no name the game gives,
+      research 82). The normal: the ground's joint slopes, the maps' relief on walls, a lit
+      object's own normals (round poles), else the face's.
+    - What changed after the first pictures (reproduced, runs `mat-day` to `mat-day4`,
+      `mat-h222*`, `mat-night*`; pictures overwritten as they were taken, the numbers kept
+      here): the sun at pi x its colour made every rough surface facing it grey with sheen
+      (the whole picture 17 % brighter, the lawn pale): the game bakes the city's light at
+      about half the sun's colour, so the sun's specular now follows the game's light at the
+      place; and pi was counted twice (the light passed in must be a white diffuse
+      surface's, the specular holds the pi). The grass blades' tint made that light look
+      brighter on lawns: it is now taken before the picture and the ground's detail. Without
+      the sun's share taken from the diffuse light the picture was 2 to 5 % brighter
+      whichever way one looked (facing away from the sun too: the sun's back-lobe on walls).
+      Street metal fully metallic mirrored the sunlit lawn in a lamp's arm, dark green (the
+      probe is taken at the camera, not at the arm): metalness 0.5. The lamps' highlights
+      on every surface at full strength made the night 39 % brighter and the metal poles
+      under their lamps white; with the lamps' own diffuse light as the limit still 5 %:
+      now on the ground only, at half strength and at most 0.3 times the lamps' diffuse
+      light there (a choice of look).
+    - Seen (reproduced; `work/report/materials/day-off-on.png`, `evening-sun-off-on.png`,
+      `night-off-on.png`, `rain-off-on.png`, `away-off-on.png` and the crops
+      `day-road-crop-off-on.png`, `evening-road-crop-off-on.png`, each left (or top) off,
+      right (or bottom) on, standing at the mark unpaused, final build, the traffic
+      differs; judged by eye; nothing burnt out or murky in any of them): by day the asphalt facing the sun has a
+      grey sheen with a touch of the sky's blue, the pavements a little, the far grass a
+      little paler, the metal lamp posts lighter and bluer (they mirror the sky), the
+      buildings nearly as before. Facing the evening sun the pavement and road ahead glare
+      where the low sun is mirrored. At night the street is as before but for a faint sheen
+      under the lamps. In rain the wet ground is as before (its own reflections; the dry
+      materials stay off it), walls and poles nearly so.
+    - Brightness (a measurement, not a limit: the brief first asked for the day's brightness
+      to stay within a few percent, and the shares of grass and lamps above were chosen
+      with that in view as well as by eye; the owner dropped that requirement on
+      2026-11-27, the effects are meant to change the picture, as long as nothing burns out
+      or turns murky. The values were kept: the full-share grass looked washed out and grey,
+      the full-strength lamps burnt the poles white; grey, the whole picture, final build, runs
+      `mat-fin-*`, unpaused and paused): facing nearly into the noon sun (the mark's view,
+      18 degrees from it) 3.7 % brighter standing, 2.8 % paused; facing away from it 1.0
+      and 0.8 %; facing the evening sun 1.8 and 1.4 %; at night 4.8 % standing (the passing
+      traffic alone moved it by 2 % there) and 1.9 % paused; in rain 0.5 and 0.2 %.
+    - Tests: host `test_material.c` (off all zeros; noon, night, fog, rain, cloudy; the
+      energy checks above; asphalt 30 m ahead with the sun 12 degrees up ahead 1.05 per unit
+      of light against 0.015 seen from close by and 0.009 with the sun behind; metal's
+      highlight more than ten times asphalt's and narrow; the names); static: the classes'
+      values and the fit's constants the same in `material.glsl` and `material.h`. `race -k
+      Materials` (6 tests, passed; runs `test-materials-day`, `-evening`, `-night`, final
+      build): paused at the mark by day the asphalt left of the panel 0.262 to 0.319 in grey
+      (the paused scene by itself 1.000), the metal pole's top 0.378 0.377 0.514 to 0.317
+      0.360 0.514 (bluer: 0.405 to 0.427 of its sum), the whole picture 1.029 times as
+      bright (printed, not held to a limit); switched off again 1,093 pixels apart from
+      before (the paused scene by itself 677); facing the evening sun the road and pavement
+      ahead (under the panel) 1.177 times as bright; at night the whole 1.019. Nothing
+      burns out: by day and at night no more than 0.3 % of the picture may turn white that
+      was not (0 here; the first night version, lamps' highlights everywhere at full
+      strength, turned 0.8 % of it white: run `mat-night`). An earlier run of the class
+      with the evening limit at 1.1 measured 1.106 there (the traffic differs from run to
+      run); the limit is now 1.06. Without the option the asphalt, pole and evening tests fail.
+      `race -k ValidationEnhancedEach` (the layer with each enhanced option on alone, the
+      materials among them, then all; at night in rain): clean, 4 tests passed. Of the
+      regression classes, in one earlier run with the final shaders: CityJoined, Haze,
+      Materials passed; Sky's evening test failed once on drifting clouds (the sky away from
+      the sun 0.5165, 0.5066 eight seconds later and 0.4944 nine seconds after that, the
+      option alone switched between the last two; materials off in that class; evidence in
+      `work/report/materials/sky-evening-flake/`), then passed in a second run together with
+      TemporalSmoothing and the base Validation class. ValidationEnhanced and
+      ValidationOriginalLook were not run here (the owner runs the regression set).
+    - Base untouched: with the option off `fr.mat[0].x` is 0 and the block is not entered;
+      moving the noise functions into `noise.glsl` gave the same SPIR-V but for two
+      source-extension annotations (compared with spirv-dis); the new material bits in a
+      draw's flags (16384 metal, 32768 painted) are read by nothing else; the frame data
+      grew by 48 bytes within its 1,024. The probe's views and the map get no materials.
+    - Cost (benches `mat-base-1280`, `mat-on-1280`, `mat-base2-1280`, `mat-on2-1280` in
+      `work/report/bench/`, one after another, standing at the mark, 1280x960 capped at 60
+      fps, the kit's settings with and without the option): graphics card 31 and 31 % load
+      against 27 and 26 % (four to five points: nine taps of the probe and the model per
+      pixel of the city); the processor's work per frame 7.5 to 7.8 ms against 7.5 to 7.9
+      ms, main pass 2.03 to 2.09 ms in all four, "preparing" 0.21 to 0.23 ms: no cost on the
+      processor's side. Larger sizes and the Steam Deck not measured.
+    - Owed and open: the owner's eye on every value (above all the asphalt's sheen towards
+      the sun and the far grass); the kit on the Nvidia machine (how we work 5; the
+      validation layer is clean here); the probe is taken at the camera, so what a surface
+      far from it mirrors is only roughly right (seen: the lamp's arm and the lawn); no sky
+      ambient term (a surface facing up lit more by the sky; optional, not done); the moon
+      makes no highlights; London, the rear mirror's view, driving and the shaders' variant
+      without multisampling not looked at; the validation classes run at night in rain,
+      where the sun's branch does not run (it adds no descriptor or picture).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

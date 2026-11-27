@@ -259,6 +259,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     {
         tex_entry *te = s_tex0 && dr->texture ? tex_find(s_tex0, 0) : NULL;
         dr->material = te && te->material ? te->material : scene_detailed_car() ? VKR_MAT_LACQUER : VKR_MAT_NONE;
+        if ((dr->material == VKR_MAT_METAL || dr->material == VKR_MAT_PAINTED) && scene_detailed_car()) dr->material = VKR_MAT_LACQUER; /* (the detailed car stays lacquer, as before research 89) */
         if (dr->material == VKR_MAT_PLANT || dr->material == VKR_MAT_PALM) dr->flags |= VKR_PLANT;
         if (dr->kind == VKR_KIND_GLOW && te && te->glow && f_nglows < MAX_FRAME_GLOWS) { f_glows[f_nglows].draw = (uint32_t)(dr - f_draws); f_glows[f_nglows].cls = te->glow; f_nglows++; }
         if (dr->kind == VKR_KIND_GLOW && te && te->named && !te->glow && !te->glow_told && g_lights) {

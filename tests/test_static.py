@@ -291,6 +291,22 @@ class Shaders(unittest.TestCase):
         self.assertIn("1.0 - smoothstep(0.0, 0.3, max(v.y, 0.0))", frag)
         self.assertIn("1.0f - sky_smooth(0.0f, 0.3f,", head)
 
+    def test_the_materials_mirror_their_tested_logic(self):
+        """material.glsl works out the physical materials as src/vkr/material.h does (research 89),
+        which the host test checks: the classes' values and the constants of the model must be the same."""
+        head, glsl = (ROOT / "src/vkr/material.h").read_text(), (ROOT / "src/vkr/shaders/material.glsl").read_text()
+        for name in ("rough", "metal", "share"):
+            c = [float(x) for x in re.search(rf"mat_{name}\[MAT_CLASSES\] = \{{([^}}]*)\}}", head)[1].replace("f", "").split(",")]
+            g = [float(x) for x in re.search(rf"MAT_{name.upper()}\[9\] = float\[9\]\(([^)]*)\)", glsl)[1].split(",")]
+            self.assertEqual(c, g, name)
+        self.assertIn("#define MAT_F0 0.04f", head)
+        self.assertIn("mix(vec3(0.04),", glsl)
+        for k in ("-1.0f, -0.0275f, -0.572f, 0.022f", "1.0f, 0.0425f, 1.04f, -0.04f", "-9.28f"):
+            self.assertIn(k, head)
+        for k in ("vec4(-1.0, -0.0275, -0.572, 0.022)", "vec4(1.0, 0.0425, 1.04, -0.04)", "-9.28 "):
+            self.assertIn(k, glsl)
+        self.assertIn('#include "material.glsl"', (ROOT / "src/vkr/shaders/modern.frag").read_text())
+
     def test_screen_differences_only_at_the_top_of_main(self):
         """dFdx, dFdy and fwidth of a value worked out inside a branch are undefined (research 61):
         they are taken once, before the first `if` of main."""

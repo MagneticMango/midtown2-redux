@@ -72,7 +72,10 @@ Modern look (experimental)
   from the sun's height where the game's sky is blue, the sun's disc and glow; the
   game's clouds, dawn, dusk, night, fog and rain skies stay; [vkr] Sky, SkyStrength);
   distance haze (far surfaces paler and bluer, warmer towards the sun; [vkr] Haze,
-  HazeStrength).
+  HazeStrength); physical materials (roads, pavements, walls, plants, metal poles and
+  painted signs get a sheen of their own: the sun and the lamps make highlights, the
+  surroundings show faintly in them; what a surface throws back it no longer scatters;
+  [vkr] Materials, MaterialShine).
   Speed: the HUD and the shadow and reflection passes were made cheaper for the
   processor ([vkr] HudPieces, Cull, PushRepeats), and the city is drawn in a few
   hundred calls instead of thousands ([vkr] BatchCity); a texture the graphics card refuses is drawn
