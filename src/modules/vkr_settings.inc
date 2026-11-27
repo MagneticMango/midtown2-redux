@@ -1,0 +1,118 @@
+/* Part of module vkr (included by vkr.c, which holds what all parts share): the settings
+ * menu's table (vkr_menu.h; its second column, from MENU_COLUMN on, holds the enhanced
+ * options, research 86) and the settings read from [vkr] in mm2fix.ini at the start. */
+
+static menu_item g_menu[] = {
+    { "MODERN LOOK", MENU_SWITCH, &g_modern, "Modern", 0, 0 },
+    { "EXPOSURE", MENU_PERCENT, &g_exposure, "Exposure", 5, 300 },
+    { "LIGHT AND SHADE", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "SUN SHADOWS", MENU_SWITCH, &g_shadows, "Shadows", 0, 0 },
+    { "SHADOW STRENGTH", MENU_PERCENT, &g_shadow_strength, "ShadowStrength", 10, 100 },
+    { "AMBIENT OCCLUSION", MENU_SWITCH, &g_ao, "AmbientOcclusion", 0, 0 },
+    { "OCCLUSION STRENGTH", MENU_PERCENT, &g_ao_strength, "AoStrength", 10, 200 },
+    { "NIGHT LIGHTS", MENU_SWITCH, &g_lights, "Lights", 0, 0 },
+    { "LAMP STRENGTH", MENU_PERCENT, &g_light_strength, "LightStrength", 10, 300 },
+    { "HEADLIGHT BEAMS", MENU_SWITCH, &g_headlights, "Headlights", 0, 0 },
+    { "HEADLIGHT STRENGTH", MENU_PERCENT, &g_head_strength, "HeadlightStrength", 10, 300 },
+    { "REFLECTIONS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "REFLECTIONS", MENU_SWITCH, &g_refl, "Reflections", 0, 0 },
+    { "REFLECTION STRENGTH", MENU_PERCENT, &g_refl_strength, "ReflectionStrength", 10, 200 },
+    { "RAIN RINGS", MENU_PERCENT, &g_rain_rings, "RainRings", 25, 200 },
+    { "PUDDLES IN TRACKS AND JOINTS", MENU_PERCENT, &g_puddles, "Puddles", 25, 100 },
+    { "SURFACES", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "WINDOW GLASS FROM MAPS", MENU_SWITCH, &g_detail, "Detail", 0, 0 },
+    { "WINDOW RELIEF", MENU_CM, &g_relief, "Relief", 5, 60 },
+    { "GROUND", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "GROUND DETAIL", MENU_SWITCH, &g_ground_on, "Ground", 0, 0 },
+    { "GROUND GRAIN", MENU_PERCENT, &g_ground_detail, "GroundDetail", 10, 200 },
+    { "PAVEMENT JOINTS", MENU_CM, &g_joints, "Joints", 1, 6 },
+    { "TYRE WEAR ON ROADS", MENU_PERCENT, &g_tyre_wear, "TyreWear", 10, 200 },
+    { "GRASS BLADES", MENU_PERCENT, &g_grass_depth, "GrassDepth", 25, 200 },
+    { "PLANTS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "WIND AND PLANT DETAIL", MENU_SWITCH, &g_plants_on, "Plants", 0, 0 },
+    { "WIND IN PALMS AND TREES", MENU_PERCENT, &g_wind, "Wind", 10, 300 },
+    { "TRUNK AND LEAF DETAIL", MENU_PERCENT, &g_plant_detail, "PlantDetail", 10, 200 },
+    { "SETTINGS", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "SAVE AS DEFAULT", MENU_SAVE, NULL, NULL, 0, 0 },
+    /* the enhanced options (research 86 on): each off as shipped; the base look is the column before */
+    { "ENHANCED OPTIONS", MENU_COLUMN, NULL, NULL, 0, 0 },
+    { "MOTION", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "TEMPORAL SMOOTHING (TAA)", MENU_SWITCH, &g_taa, "Taa", 0, 0 },
+    { "TAA SHARPENING", MENU_PERCENT, &g_taa_sharpen, "TaaSharpen", 10, 100 },
+};
+
+static void read_settings(void)
+{
+    g_swallow_only = cfg_int("vkr", "Swallow", 0);
+    g_verify_frames = cfg_int("vkr", "Verify", 0);
+    g_report_at = cfg_int("vkr", "Report", 0);
+    g_options.msaa = cfg_int("vkr", "Msaa", 4);
+    g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
+    g_options.copy_to_window = cfg_int("vkr", "CopyToWindow", 0); /* the route a set resolution takes, at the window's size too (research 64) */
+    g_want_active = cfg_int("vkr", "Active", 1);
+    g_layer_walls = cfg_int("vkr", "LayerWalls", 1);
+    g_show_kinds = cfg_int("vkr", "ShowKinds", 0);
+    g_modern = cfg_int("vkr", "Modern", 0);
+    g_lights = cfg_int("vkr", "Lights", 1);                          /* in the modern mode: lamps light what is near them */
+    g_light_strength = (float)cfg_int("vkr", "LightStrength", 100) / 100.0f; /* percent */
+    g_head_strength = (float)cfg_int("vkr", "HeadlightStrength", 100) / 100.0f; /* percent */
+    g_dusk_beams = (float)cfg_int("vkr", "DuskHeadlights", 35) / 100.0f;      /* percent of the night strength while the street lamps are not lit */
+    g_rain_rings = (float)cfg_int("vkr", "RainRings", 25) / 100.0f; /* in rain: drops' rings on puddles and water; 0 = none */
+    g_detail = cfg_int("vkr", "Detail", 1);                          /* in the modern mode: the textures' surface-detail maps (mm2fix-maps), where there are any */
+    g_detail_strength = (float)cfg_int("vkr", "DetailStrength", 100) / 100.0f;
+    g_make_maps = cfg_int("vkr", "MakeMaps", 1);
+    g_joints = (float)cfg_int("vkr", "Joints", 2) / 100.0f;             /* centimetres: depth of the joints between pavement slabs; 0 = flat */
+    g_tyre_wear = (float)cfg_int("vkr", "TyreWear", 100) / 100.0f;      /* percent: wheel tracks along the lanes */
+    g_puddles = (float)cfg_int("vkr", "Puddles", 100) / 100.0f;         /* percent: in rain, water gathers in tracks, joints and along kerbs */
+    g_grass_depth = (float)cfg_int("vkr", "GrassDepth", 50) / 100.0f;  /* percent: grass blades with height near the camera */
+    g_ground_on = cfg_int("vkr", "Ground", 1);  /* all of the ground's detail: grain, joints, wheel tracks, grass blades */
+    g_plants_on = cfg_int("vkr", "Plants", 1);  /* wind in palms and trees, detail on trunks and leaves */
+    g_wind = (float)cfg_int("vkr", "Wind", 100) / 100.0f;               /* percent: palms and trees sway */
+    g_plant_detail = (float)cfg_int("vkr", "PlantDetail", 100) / 100.0f; /* percent: made-up detail on trunks and leaves */
+    g_ground_detail = (float)cfg_int("vkr", "GroundDetail", 50) / 100.0f;  /* in the modern mode: fine grain on roads, pavements and grass */
+    g_relief = (float)cfg_int("vkr", "Relief", 5) / 100.0f;              /* centimetres the marked windows sit back in the wall; 0 = flat. An experiment: off (research 58) */
+    g_tail_strength = (float)cfg_int("vkr", "TailLights", 30) / 100.0f;
+    g_siren_strength = (float)cfg_int("vkr", "SirenLights", 100) / 100.0f;
+    g_small_lights = cfg_int("vkr", "SmallLights", 1);               /* with Lights: signals and tail lights colour what is near them */
+    g_headlights = cfg_int("vkr", "Headlights", 1);                  /* with Lights: the cars' beams */
+    g_refl = cfg_int("vkr", "Reflections", 1);                       /* in the modern mode */
+    g_refl_strength = (float)cfg_int("vkr", "ReflectionStrength", 70) / 100.0f; /* percent */
+    g_refl_show = cfg_int("vkr", "ReflShow", 0);
+    g_keep_casters = cfg_int("vkr", "KeepCasters", 1);
+    g_report_glows = cfg_int("vkr", "ReportGlows", 0);
+    g_report_additive = cfg_int("vkr", "ReportAdditive", 0);
+    g_report_car = cfg_int("vkr", "ReportCar", 0);
+    g_hud_ours = cfg_int("vkr", "HudPieces", 1);
+    g_report_siren = cfg_int("vkr", "ReportSiren", 0);
+    g_siren_unseen = cfg_int("vkr", "SirenBehind", 1);
+    g_traffic_unseen = cfg_int("vkr", "TrafficBehind", 1); /* research 78 */
+    g_soft_beams = cfg_int("vkr", "SoftBeams", 1); /* research 80 */
+    g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
+    g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
+    vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
+    vkr_cull(cfg_int("vkr", "Cull", 1)); /* research 74 */
+    vkr_test_refuse(cfg_int("vkr", "TestRefuse", 0)); /* test aid, research 74 */
+    if (cfg_int("vkr", "TestRetryEveryUse", 0)) g_tex_retry = 0;
+    vkr_push_repeats(cfg_int("vkr", "PushRepeats", 0)); /* research 77 */
+    vkr_test_twice(cfg_int("vkr", "TestTwice", 0)); /* test aid, research 76 */
+    vkr_test_skip_city(cfg_int("vkr", "TestSkipCity", 0)); /* test aid, research 83 */
+    g_batch_city = cfg_int("vkr", "BatchCity", 1); vkr_batch_city(g_batch_city); /* research 83 */
+    g_motion_show = cfg_int("vkr", "MotionShow", 0); /* test view, research 84 */
+    g_taa = cfg_int("vkr", "Taa", 0); g_taa_sharpen = (float)cfg_int("vkr", "TaaSharpen", 50) / 100.0f; /* enhanced options, research 86 */
+    g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
+    g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */
+    vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
+    vkr_test_depth16(cfg_int("vkr", "TestDepth16", 0)); /* test aid: a 16-bit depth buffer as the game had (research 64) */
+    vkr_test_fail(cfg_int("vkr", "TestFail", 0)); /* test aid: every n-th frame of the renderer fails on purpose */
+    g_test_rename = cfg_int("vkr", "TestRename", 0); /* test aid: every texture's name is asked from the game in every frame */
+    g_game_shine = cfg_int("vkr", "GameShine", 0);                   /* 1 = keep the game's own shine on cars beside our reflections */                     /* test view: the reflections alone */
+    g_ao_show = cfg_int("vkr", "AoShow", 0);                         /* test view: the occlusion alone */
+    g_ao = cfg_int("vkr", "AmbientOcclusion", 1);                    /* in the modern mode */
+    g_ao_strength = (float)cfg_int("vkr", "AoStrength", 100) / 100.0f; /* percent */
+    g_ao_radius = (float)cfg_int("vkr", "AoRadius", 120) / 100.0f;     /* centimetres */
+    g_shadows = cfg_int("vkr", "Shadows", 1);                          /* in the modern mode */
+    g_shadow_strength = (float)cfg_int("vkr", "ShadowStrength", 100) / 100.0f; /* percent */
+    g_shadow_distance = (float)cfg_int("vkr", "ShadowDistance", 120);   /* metres from the camera */
+    g_exposure = (float)cfg_int("vkr", "Exposure", 100) / 100.0f;   /* percent */
+    g_glow_gain = (float)cfg_int("vkr", "GlowGain", 150) / 100.0f; /* percent */
+}

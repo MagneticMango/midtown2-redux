@@ -935,9 +935,9 @@ class Validation(unittest.TestCase):
 
 
 def enhanced_keys():
-    """The settings of the F9 menu's Enhanced options column (vkr.c: the lines after its MENU_COLUMN)."""
-    text = (ROOT / "src/modules/vkr.c").read_text()
-    after = text[text.index('MENU_COLUMN'):]
+    """The settings of the F9 menu's Enhanced options column (vkr_settings.inc: the lines after its MENU_COLUMN)."""
+    text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+    after = text[text.index(', MENU_COLUMN,'):]
     return re.findall(r'\{ "[^"]+", MENU_(SWITCH|PERCENT|CM), &\w+, "(\w+)"', after[:after.index("};")])
 
 

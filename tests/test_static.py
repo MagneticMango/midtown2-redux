@@ -205,19 +205,19 @@ class ShippedSettings(unittest.TestCase):
             self.assertGreater(int(ini["vkr"][strength]), 0, f"{strength}: a part switched on in the menu must show something")
 
     def test_every_menu_line_is_a_documented_setting(self):
-        """The menu's keys (vkr.c) are the keys of [vkr] in the shipped file: each has a default and a comment there."""
-        keys = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM), &\w+, "(\w+)"', (ROOT / "src/modules/vkr.c").read_text())
+        """The menu's keys (vkr_settings.inc) are the keys of [vkr] in the shipped file: each has a default and a comment there."""
+        keys = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM), &\w+, "(\w+)"', (ROOT / "src/modules/vkr_settings.inc").read_text())
         self.assertGreaterEqual(len(keys), 20)
         ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
         self.assertEqual([k for k in keys if k not in ini["vkr"]], [])
         self.assertEqual([p for p in self.PARTS if p not in keys], [], "a part of the look without a line in the menu")
 
     def test_enhanced_options_ship_off(self):
-        """The F9 menu's Enhanced options column (the lines after its MENU_COLUMN in vkr.c): each
+        """The F9 menu's Enhanced options column (the lines after its MENU_COLUMN in vkr_settings.inc): each
         switch is off in the shipped file, and each line is a documented setting there (the
         owner, 2026-11-27: today's modern look is the base, everything new is extra)."""
-        text = (ROOT / "src/modules/vkr.c").read_text()
-        after = text[text.index("MENU_COLUMN"):]
+        text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+        after = text[text.index(", MENU_COLUMN,"):]
         lines = re.findall(r'\{ "[^"]+", MENU_(SWITCH|PERCENT|CM), &\w+, "(\w+)"', after[:after.index("};")])
         self.assertTrue(lines, "no Enhanced options column")
         ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
