@@ -15,6 +15,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   look, each off as installed. The first is **temporal smoothing (TAA)**: smoother edges
   and steadier fine detail, at some softness, sharpened again (`[vkr] Taa`, `TaaSharpen`).
   About 2 % more load on the graphics card at 1280x960. [84, 86]
+- **The lens** (an enhanced option, off as installed): corners a little darker, colour
+  fringes of a pixel or two towards the edges and fine film grain, as a real camera
+  gives (`[vkr] Lens`, `LensStrength`). About 3 % more load on the graphics card at
+  1280x960. [87]
 
 ### Changed
 

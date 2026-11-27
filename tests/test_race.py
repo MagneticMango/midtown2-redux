@@ -1244,5 +1244,87 @@ class MotionVectors(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+def crop_mean(png, box):
+    """The mean grey (0 to 1) of a part of a picture, box as ImageMagick's WxH+X+Y."""
+    r = subprocess.run(["magick", str(png), "-crop", box, "+repage", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(r.stdout or "nan")
+
+
+def mean_diff(a, b, box):
+    """The mean difference in grey (0 to 1) between the same part of two pictures."""
+    r = subprocess.run(["magick", str(a), str(b), "-crop", box, "+repage", "-compose", "difference", "-composite", "-colorspace", "gray",
+                        "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(r.stdout or "nan")
+
+
+def detail(png, box):
+    """The fine detail in a part of a picture: the mean difference between it and itself
+    blurred by about a pixel and a half (0 to 1)."""
+    r = subprocess.run(["magick", str(png), "-crop", box, "+repage", "-colorspace", "gray", "(", "+clone", "-blur", "0x1.5", ")",
+                        "-compose", "difference", "-composite", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(r.stdout or "nan")
+
+
+# At the Golden Gate mark, paused: the game's pause panel covers about x 256 to 1024, y 96 to
+# 864 (1280x960), the scene shows through it dimmed; these parts show the scene itself.
+GGB_CORNERS = ("128x96+0+0", "128x96+1152+0", "128x96+0+864", "128x96+1152+864")
+GGB_CENTRE = "160x80+560+560"     # under the panel, around the picture's centre (no text there)
+GGB_SKY = "360x80+420+8"          # sky above the panel
+
+
+def paused_at_ggb(name, ini, toggle, settle=3, extra=None):
+    """A run that stands at the Golden Gate mark, paused, and takes the pictures off1, off2
+    (a second apart), switches `toggle` (scripts/ctl.sh), waits `settle` seconds and takes
+    on1, on2; then waits for statistics lines. Returns the run's folder and mm2fix.log."""
+    ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+    def script(run):
+        ctl(run, "warp", *GGB_WARP); time.sleep(8)
+        ctl(run, "key", "Escape"); time.sleep(3)
+        ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
+        ctl(run, toggle); time.sleep(settle)
+        ctl(run, "shot", "on1"); time.sleep(1); ctl(run, "shot", "on2")
+        if extra:
+            extra(run, ctl)
+        time.sleep(22)                                   # two statistics lines with it on
+
+    drive(name, ini + "\n[warp]\nEnabled=1\n", 1, script=script)
+    return run_dir(name), fixlog(name)
+
+
+def shipped_ini():
+    return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+
+
+class Lens(unittest.TestCase):
+    """The lens ([vkr] Lens, an enhanced option, research 87) at the Golden Gate mark, paused,
+    switched on in the same scene: the corners get darker than the middle (vignette), and the
+    picture changes from frame to frame although the scene stands still (film grain)."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = paused_at_ggb("test-lens", shipped_ini(), "lens")
+
+    def test_corners_darker(self):
+        ratio = lambda box: crop_mean(self.dir / "on1.png", box) / crop_mean(self.dir / "off1.png", box)
+        corners = sum(ratio(b) for b in GGB_CORNERS) / 4
+        centre = ratio(GGB_CENTRE)
+        self.assertGreater(centre, 0.98, "the middle got darker")
+        self.assertLess(corners, centre - 0.03, f"corners {corners:.3f} of what they were, the middle {centre:.3f}")
+
+    def test_grain_moves(self):
+        """In the sky above the pause panel (grass, trees and the panel's chosen line move by
+        themselves; the clouds drift a little)."""
+        still, grain = mean_diff(self.dir / "off1.png", self.dir / "off2.png", GGB_SKY), mean_diff(self.dir / "on1.png", self.dir / "on2.png", GGB_SKY)
+        self.assertGreater(grain, 0.004, f"two frames with grain differ by {grain}")
+        self.assertGreater(grain, 3 * still, f"with grain {grain}, without {still}")
+
+    def test_it_ran(self):
+        self.assertIn("vkr: lens on", self.log)
+        self.assertRegex(self.log, r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*lens 1")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

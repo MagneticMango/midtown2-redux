@@ -2798,6 +2798,37 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       checks that every enhanced switch ships off. The frame data per view grew to 1,024
       bytes (room for the options to come).
 
+87. **The camera effects: lens** (2026-11-27; enhanced options, each off as shipped, with a
+    strength; AMD, the Golden Gate mark at 1280x960 capped at 60 fps; the owner waived the
+    stills before building for this package and reviews the result).
+    - The chain (`vkr_vk_post.inc`, the camera effects in `vkr_vk_post2.inc`): it now runs
+      while any enhanced option is on, not only temporal smoothing: the scene composed, then
+      smoothing if it is on, then the camera effects, then the final pass. Effects that
+      read one picture and write another use the composed picture and a scratch picture of
+      the same shape in turn (the smoothed history is never written by them). Every picture
+      a shader of the chain names is drawn once (an empty pass) before it is first read,
+      also while its effect is off. The pictures' sets read through the linear sampler
+      (the effects read between pixels). With every enhanced option off the frame is drawn
+      as before (the chain does not run). Plain logic in `src/vkr/camfx.h` (host test
+      `test_camfx.c`). Each effect's values in the frame data: `frame_ubo.enh` (vkr_vk.c).
+    - Lens (`[vkr] Lens`, `LensStrength` percent, 100 as shipped; final pass,
+      `post.frag` FINAL): colour fringes (red drawn 0.25 % larger and blue 0.25 % smaller
+      than green about the centre: about 1.5 pixels at the corners at 1280 wide), a
+      vignette in linear light before the tone curve (the corners a fifth darker, the
+      middle of the long edges about a tenth), and film grain after the tone curve: two
+      draws of a whole-number hash (pcg3d) of the pixel and the frame summed, up to 2.2 %
+      of the display range at mid grey, a third of that in deep shadow and highlights.
+      Not in another view's part of the picture (the map).
+    - Seen (reproduced, run `test-lens`, paused at the mark, switched on in the same scene):
+      the corners are darker, the sky shows a fine moving grain, the fringes are visible
+      only at high contrast edges near the corners (lamp posts against the sky). `race -k
+      Lens`: the four corners (128x96 pixels each, display values) keep 0.93 of their
+      brightness against 0.999 in the middle; two frames with grain differ by 1.1 % in the
+      sky strip against 0.22 % without (the clouds drift).
+    - Cost (bench `lens-1280` against `now-1280`): graphics card 27 % load against 24 %
+      (the composing pass of the chain and the longer final pass); the processor's work per
+      frame 8.0 to 8.2 ms against 7.9 to 8.3 ms, "passes after" 0.02 ms.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

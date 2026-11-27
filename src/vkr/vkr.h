@@ -160,6 +160,12 @@ typedef struct {
     int motion_show;                   /* test view: the motion as colour (red across, green up and down) */
     float taa;                         /* temporal smoothing (research 86): 0 = off, 1 = on; needs `motion` */
     float taa_sharpen;                 /* 0 = none, 1 = full: sharpening of the smoothed picture */
+    /* the camera effects (research 87): 0 = off; each its own strength */
+    float motion_blur;                 /* motion blur: the shutter, 1 = open for the whole frame; needs `motion` */
+    float bloom;                       /* bloom: 1 = the default share of light spread around */
+    float auto_exposure;               /* automatic exposure: 1 = the full way towards the target brightness (within limits) */
+    float lens;                        /* vignette, colour fringes towards the edges, film grain: 1 = the default amount */
+    float dof;                         /* depth of field: 1 = the default largest blur of the far distance */
 } vkr_frame;
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);
@@ -210,6 +216,12 @@ int vkr_shine_hidden(void); /* draws of the game's shine left out of the last fr
 int vkr_env_drawn(void); /* the last frame had the sky map */
 int vkr_motion_drawn(void); /* the last frame had motion vectors (research 84) */
 int vkr_taa_drawn(void); /* the last frame was smoothed with the earlier ones (research 86) */
+/* The camera effects the last frame had (research 87): bits of VKR_ENH_... */
+enum { VKR_ENH_MOTION_BLUR = 1, VKR_ENH_DOF = 2, VKR_ENH_BLOOM = 4, VKR_ENH_EXPOSURE = 8, VKR_ENH_LENS = 16 };
+unsigned vkr_enhanced_drawn(void);
+/* Automatic exposure: the light meter's last reading and the eye's state (log2 of the scene's
+ * luminance), and the factor the picture is multiplied by (1 = none). */
+void vkr_exposure_info(float *measured, float *adapted, float *factor);
 int vkr_render(const vkr_frame *frame, int width, int height);
 
 #endif

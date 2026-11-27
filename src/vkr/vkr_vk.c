@@ -59,7 +59,7 @@
     X(EndCommandBuffer) X(ResetCommandBuffer) X(QueueSubmit) X(CreateFence) X(DestroyFence) X(DestroySemaphore) X(WaitForFences) X(ResetFences) \
     X(CreateSemaphore) X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) X(CmdSetDepthBias) X(CmdClearAttachments) \
     X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDrawIndexed) \
-    X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw) X(CmdBlitImage)
+    X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw) X(CmdBlitImage) X(CmdCopyImageToBuffer)
 #define X(name) static PFN_vk##name vk##name;
 VK_FUNCS(X)
 #undef X
@@ -73,7 +73,11 @@ typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptor
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4], ground[4], plants[4], test[4];
                  float prevviewproj[16], motion[4]; /* the last frame's camera of this view; motion: x = 1 it is known, y = 1 the test view, zw = this frame's jitter (clip space) */
                  float taa[4];      /* x = the history's share, y = sharpening, z = 1: the history is there */
-                 float enh[12][4];  /* the enhanced options' values to come (research 86 on) */ } frame_ubo;
+                 float enh[12][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
+                                     * (fraction of the picture's width); [1] bloom: x its share (0 = off), y 1 / the levels summed; [2] automatic
+                                     * exposure: x the factor (1 = none); [3] lens: x vignette, y colour fringes, z grain, w the frame's number (the
+                                     * grain's seed); [4] depth of field: x the largest radius in pixels (0 = off), y z the nearest and farthest focus
+                                     * (metres); [5] to [11] free */ } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
 #define UBO_STRIDE 1024u /* (512 until research 86) */ /* one per pass, then one per light set; a multiple of every allowed uniform offset alignment */
@@ -313,7 +317,7 @@ static int make_image_in(VkImage *img, VkDeviceMemory *mem, VkImageView *view, u
 
 /* the enhanced options' passes (vkr_vk_post.inc): what the parts before it need of them */
 static VkImageView g_vel_view, g_taa_view[2];
-static VkShaderModule g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs;
+static VkShaderModule g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs, g_dof_fs, g_mblur_fs, g_bdown_fs, g_bup_fs; /* (the last four: vkr_vk_post2.inc) */
 static int enh_shaders(void);
 static int enh_images(void);
 static void enh_destroy_images(void);
@@ -626,10 +630,10 @@ int vkr_start(void *hinstance, void *hwnd, const vkr_options *opt, vkr_log_fn lo
         VkPushConstantRange pc = { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw_push) };
         VkPipelineLayoutCreateInfo pl = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2, .pSetLayouts = sets,
             .pushConstantRangeCount = 1, .pPushConstantRanges = &pc };
-        VkDescriptorPoolSize sizes[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 8 + 64 + SLOTS * 10 },
+        VkDescriptorPoolSize sizes[3] = { { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, SLOTS * 4 }, { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_TEXTURES * 8 + 128 + SLOTS * 10 },
                                           { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SLOTS * 2 } };
         VkDescriptorPoolCreateInfo dp = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-            .maxSets = SLOTS * 2 + MAX_TEXTURES * 4 + 12, .poolSizeCount = 3, .pPoolSizes = sizes };
+            .maxSets = SLOTS * 2 + MAX_TEXTURES * 4 + 32, .poolSizeCount = 3, .pPoolSizes = sizes }; /* (+32: the 2D layer, the scene, the enhanced options' pictures and the bloom chain's levels) */
         VkShaderModuleCreateInfo vs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_vert), .pCode = orig_vert };
         VkShaderModuleCreateInfo fs = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof(orig_frag), .pCode = orig_frag };
         CHECK(vkCreateDescriptorSetLayout(g_dev, &l0, NULL, &g_set0_layout));

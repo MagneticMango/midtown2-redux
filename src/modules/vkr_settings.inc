@@ -39,7 +39,24 @@ static menu_item g_menu[] = {
     { "MOTION", MENU_HEADING, NULL, NULL, 0, 0 },
     { "TEMPORAL SMOOTHING (TAA)", MENU_SWITCH, &g_taa, "Taa", 0, 0 },
     { "TAA SHARPENING", MENU_PERCENT, &g_taa_sharpen, "TaaSharpen", 10, 100 },
+    { "CAMERA", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "LENS: VIGNETTE, FRINGES, GRAIN", MENU_SWITCH, &g_lens, "Lens", 0, 0 },
+    { "LENS STRENGTH", MENU_PERCENT, &g_lens_strength, "LensStrength", 10, 300 },
 };
+
+/* The files mm2fix.<name> in the game folder switch the enhanced options (scripts/ctl.sh). */
+static void enhanced_files(void)
+{
+    static const struct { const char *file, *what; int *on; } sw[] = {
+        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens },
+    };
+    unsigned k;
+    for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
+        char file[MAX_PATH];
+        snprintf(file, sizeof(file), "%smm2fix.%s", game_dir(), sw[k].file);
+        if (DeleteFileA(file)) { *sw[k].on = !*sw[k].on; log_printf("vkr: %s %s (modern mode only)", sw[k].what, *sw[k].on ? "on" : "off"); }
+    }
+}
 
 static void read_settings(void)
 {
@@ -99,6 +116,7 @@ static void read_settings(void)
     g_batch_city = cfg_int("vkr", "BatchCity", 1); vkr_batch_city(g_batch_city); /* research 83 */
     g_motion_show = cfg_int("vkr", "MotionShow", 0); /* test view, research 84 */
     g_taa = cfg_int("vkr", "Taa", 0); g_taa_sharpen = (float)cfg_int("vkr", "TaaSharpen", 50) / 100.0f; /* enhanced options, research 86 */
+    g_lens = cfg_int("vkr", "Lens", 0); g_lens_strength = (float)cfg_int("vkr", "LensStrength", 100) / 100.0f; /* enhanced options, research 87 */
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */
     vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
