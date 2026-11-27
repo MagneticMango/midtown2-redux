@@ -1172,7 +1172,7 @@ addr	size	name	provenance	note
 004631f0	39			
 00463220	87			
 00463290	19			
-004632c0	1656			
+004632c0	1656	model_add	manual	adds a model to the level's table (our decompile): fills the next 0x20-byte entry at 0x6316D8, keeps its name at 0x651760 + 4 x count (0x655764), returns count + 1, the number an instance keeps at +0xA (research 100). mm2hook has this address as lvlInstance::GetGeomSet
 00463940	243			
 00463a40	49			
 00463a80	275			
@@ -1938,9 +1938,9 @@ addr	size	name	provenance	note
 004a0be0	31			
 004a0c00	52			
 004a0c40	9			
-004a0c60	4			
+004a0c60	4	root_paused	manual	returns the byte at +0x48 of the game's root object (our decompile); 0x4016D0 calls it on the static at 0x661738 before reloading. The pause flag (research 98). mm2hook has this address as asRoot::IsPaused
 004a0c70	12			
-004a0c80	13			
+004a0c80	13	root_set_paused	manual	sets the byte at +0x48 of the game's root object (our decompile; 0x4016D0 calls it with 0 before reloading): the pause flag module freeze sets (research 98). mm2hook has this address as asRoot::SetPause
 004a0c90	5			
 004a0ca0	33			
 004a0ce0	30			
@@ -8724,6 +8724,9 @@ addr	size	name	provenance	note
 005c6660		lod_medium_from	manual	data: float, metres: objects nearer are drawn in full detail (20, 30, 40 or 70 by the option). Written only at 0x443E50, read at 0x464ACE
 006276f8		session_state_ptr	manual	global: pointer to the session's state (what was chosen on the Races page). Read at the start of cityLevel::Load (0x443F30); the field at +0x58 is the weather (0 clear, 1 cloudy, 2 foggy, 3 raining: the rain is created when it is 3), logged in all four. Name is ours. The reference project mm2hook has this address as dgStatePack::Instance (read as a cross-check, name not taken)
 0062997c		room_geometry_table	manual	global: pointer to the table of the rooms' geometry objects, indexed by room number (0x4459C9: the object handed to 0x448330). Name is ours
+006316d8		model_table	manual	the level's models, 0x20 bytes each, filled by 0x4632C0 (research 100)
+00651760		model_names	manual	the models' names, a pointer each, filled by 0x4632C0; an instance's model number n is named at +4 x (n - 1) (research 100)
+00655764		model_count	manual	the number of models in the table, counted up by 0x4632C0 (research 100)
 00655d9c		lvlLevel::Singleton	manual	global: pointer to the city's level object; +0x08 the table of room records (bounding sphere at +0x0C..+0x18, ambient colour at +0x1C), +0x0C the number of rooms (1172 in San Francisco, read at run time). From 0x443625 and the room loop of 0x445820. Name is ours, after the reference project's class name
 00682fa4		lpdsZ	manual	data: Z-buffer surface, output pointer of its CreateSurface call
 006830a8		lpDD	manual	data: IDirectDraw7*, loaded before the CreateSurface calls

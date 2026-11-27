@@ -25,6 +25,7 @@
 #include "sirenglow.h"
 #include "smalllights.h"
 #include "carlamps.h"
+#include "lampmodels.h"
 #include "hudpieces.h"
 #include "ovscan.h"
 #include <x86intrin.h> /* __rdtsc */
@@ -505,6 +506,17 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                         for (j = 0; j < f_ndraws && !body; j++)
                             if (f_draws[j].object == d->object && d->object && f_draws[j].kind == VKR_KIND_VEHICLE) { body = 1; hx = f_draws[j].world[8]; hz = f_draws[j].world[10]; bx = f_draws[j].world[12]; bz = f_draws[j].world[14]; }
                         if (body) log_printf("vkr:   glow %lu's object has a vehicle body at %.1f %.1f, its z axis %.2f %.2f", (unsigned long)i, (double)bx, (double)bz, (double)hx, (double)hz);
+                        if (!body) { /* what else is drawn under its object (a lamp's post: where it stands; research 100) */
+                            int post = 0; float px = 0, py = 0, pz = 0;
+                            for (j = 0; j < f_ndraws && !post; j++)
+                                if (f_draws[j].object == d->object && d->object && f_draws[j].kind != VKR_KIND_GLOW) { post = f_draws[j].kind; px = f_draws[j].world[12]; py = f_draws[j].world[13]; pz = f_draws[j].world[14]; }
+                            DWORD vt = 0, fields[8] = { 0 };   /* its class (the game's instance: its first word), and what follows it */
+                            if (d->object) { mem_read(&vt, (const void *)(ULONG_PTR)d->object, 4); mem_read(fields, (const void *)(ULONG_PTR)(d->object + 4), sizeof(fields)); }
+                            char model[48];
+                            if (scene_model_name(d->object, model, sizeof(model))) log_printf("vkr:   glow %lu's object is a %s", (unsigned long)i, model);
+                            if (post) log_printf("vkr:   glow %lu's object (class %08lx; %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx) has a draw of kind %d standing at %.1f %.1f %.1f", (unsigned long)i, vt, fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6], fields[7], post, (double)px, (double)py, (double)pz);
+                            else log_printf("vkr:   glow %lu's object (class %08lx; %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx) has nothing else drawn", (unsigned long)i, vt, fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6], fields[7]);
+                        }
                     }
                     log_printf("vkr: glow %lu: object %lu, %lu indices, at %.1f %.1f %.1f, reach %.2f, facing %.2f %.2f %.2f, colour %.0f %.0f %.0f alpha %.0f, texture %s, flags %lx, pass %lu, kind %d",
                                (unsigned long)i, (unsigned long)d->object, (unsigned long)d->index_count, (double)c[0], (double)c[1], (double)c[2], (double)ext,

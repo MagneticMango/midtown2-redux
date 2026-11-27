@@ -609,3 +609,25 @@ static void init(void)
 }
 
 const mm2_module mod_scene = { "scene", 0, init, NULL };
+
+/* The name of a game instance's model (research 100): its model number at +0xA (through
+ * mem_read: the instance is the game's), the name's pointer from the game's table, the
+ * string through mem_read a byte at a time (it may end just before an unreadable page). */
+int scene_model_name(unsigned int object, char *name, int size)
+{
+    WORD model = 0;
+    DWORD count = *(volatile DWORD *)GAME_MODEL_COUNT, at = 0;
+    int i;
+    if (size < 2) return 0;
+    name[0] = 0;
+    if (!object || !mem_read(&model, (const void *)(ULONG_PTR)(object + GAME_INSTANCE_MODEL), 2)) return 0;
+    if (model == 0 || model > count || model > GAME_MODEL_MAX) return 0;
+    at = *(volatile DWORD *)(GAME_MODEL_NAMES + 4 * (model - 1));
+    if (!at) return 0;
+    for (i = 0; i < size - 1; i++) {
+        if (!mem_read(&name[i], (const void *)(ULONG_PTR)(at + i), 1)) { name[0] = 0; return 0; }
+        if (!name[i]) break;
+    }
+    name[i] = 0;
+    return name[0] != 0;
+}

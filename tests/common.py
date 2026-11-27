@@ -142,10 +142,12 @@ def start_game(name, seconds, display="xvfb", profile=None, shots="", game_env=N
 
 def racesetup_section(enter_env):
     """[racesetup] for the race enter-race.sh's MM2_TIME and MM2_WEATHER describe (clicks from
-    noon and clear: -1 morning, 1 evening, 2 night; 1 cloudy, 2 foggy, 3 raining), no police."""
+    noon and clear: -1 morning, 1 evening, 2 night; 1 cloudy, 2 foggy, 3 raining), no police;
+    MM2_TRAFFIC: percent of the traffic (left out: as the game has it)."""
     time = 1 + int(enter_env.get("MM2_TIME", 0))      # the game: 0 morning, 1 noon, 2 evening, 3 night
     weather = int(enter_env.get("MM2_WEATHER", 0))
-    return f"[racesetup]\nEnabled=1\nTime={time}\nWeather={weather}\nCops=0"
+    traffic = int(enter_env.get("MM2_TRAFFIC", -1))
+    return f"[racesetup]\nEnabled=1\nTime={time}\nWeather={weather}\nCops=0\nTraffic={traffic}"
 
 
 def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None, script=None, profile="cruise-max"):

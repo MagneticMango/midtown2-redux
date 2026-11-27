@@ -382,6 +382,17 @@
 #define GAME_INSTANCE_VT_DRAW 0x2C
 #define GAME_INSTANCE_VT_SHADOW 0x30
 #define GAME_INSTANCE_VT_GLOW 0x38
+/* A game instance's model (research 100; our decompile of 0x4632C0, which adds a model: it
+ * fills the next 0x20-byte entry of the table at 0x6316D8, keeps the model's name (a string
+ * on the game's heap, from 0x4C8180) at 0x651760 + 4 x the count at 0x655764 and returns
+ * the count after it): the instance's 16-bit model number at +0xA is that count, so its
+ * name is the pointer at GAME_MODEL_NAMES + 4 x (number - 1). The layout of the instance
+ * (+6 room, +8 flags, +0xA model) as mm2hook's lvlInstance has it (cross-check only). */
+#define GAME_INSTANCE_MODEL 0xA
+#define GAME_MODEL_ADD 0x4632C0
+#define GAME_MODEL_NAMES 0x651760
+#define GAME_MODEL_COUNT 0x655764
+#define GAME_MODEL_MAX 0x1000 /* (the name table's room: 0x651760 to the next known data; a number above it is not read) */
 /* Draw functions (the +0x2C slot) of the object classes met so far; which class each is
  * was read off what it draws (module scene logs every class table it meets). */
 #define GAME_DRAW_TRAFFIC_CAR_FN 0x552160

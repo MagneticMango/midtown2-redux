@@ -33,6 +33,8 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   in the morning and evening; the game's clouds and its dawn, dusk, night, fog and rain
   skies stay, and the city's far end fades into the sky behind it. Reflections show the
   same sky (`[vkr] Sky`, `SkyStrength`). [88, 92]
+- **Fixed: the lights on the Golden Gate bridge's cables shine all round** instead of
+  down like street lamps (told by the game's name for their model). [100]
 - **Fixed: textures drawn white after several races in one session.** Textures the game
   let go of kept their place on the graphics card; after a few loads of the city all
   4096 places were taken and every new texture came out white. They are given back now. [99]

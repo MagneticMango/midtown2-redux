@@ -3718,6 +3718,36 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Research 74's white streets on the Nvidia machine (Blitz "Amazing Grace", gone with a
       later kit) may have had the same cause after several races (hypothesis; that session's
       log is not here).
+100. **The Golden Gate bridge's cable lights shine all round** (2026-11-28; reported by the owner
+    in a live session: "The lights on the cables of the golden gate bridge do not point down.
+    These are point lights"; reproduced: `work/report/live-ggb-cables.png`, at night in the
+    rain each light on the main cables threw a downward cone into the fog).
+    - Our lamps are made from the game's glows (research 50): each shines down and to the
+      sides (cone -0.05) unless a post drawn under the same object stands straight below it (a
+      lantern). The cable lights' glows are `s_yel_glow` like the street lamps', the same size
+      (2.1), and 94 of 314 lamps met at night (the boulevard's and the bridge approach's among
+      them) have nothing else drawn under their object (run `cables3`): neither tells them apart.
+    - The glow report (`[vkr] ReportGlows`) now gives each glow's object's class and fields, and
+      the post's place. The cable lights' objects are of the street lamps' class (0x5B150C); the
+      word at +8 differs (`0327 02d3`): the instance's layout (+6 room, +8 flags, +0xA model
+      number) as mm2hook's `lvlInstance` has it, as a cross-check (run `cables4`, traffic 0).
+    - The model's name (reproduced by our decompile): 0x4632C0 adds a model, keeps its name at
+      0x651760 + 4 x the count at 0x655764 and returns count + 1, the number an instance keeps
+      at +0xA (`GAME_MODEL_NAMES`, `scene_model_name`, read through `mem_read`). At night over
+      the bridge, Chinatown and the boulevard (run `cables5`): the cable lights are all 38
+      `sp_light_white_f` (x -1766 and -1795, 46 to 169 m up); street lamps `sp_lightstreet_f`,
+      `sp_lightstreet_rt_f` (the deck's), `sp_lightbanrg_f`, `sp_lightpark_f`; Chinatown's
+      lanterns `sp_chinalight_f`; signals `sp_traflitdual_f`, `sp_traflitsingle_f`.
+    - Fix: a lamp of a point-light model (`src/modules/lampmodels.h`: `sp_light_white`,
+      `sp_chinalight`, host test `test_lampmodels.c`) shines all round from the glow's middle,
+      as the lanterns did (range 30 m, size 7). The glow keeps its yellow colour, as the game
+      draws it. Log line "N of the lamps known shine all round by their model".
+    - Test: race class `CableLights` (night, rain, no traffic, on the deck: 38 lamps round by
+      their model, 0 without the rule). Stills: `work/report/cables-before-after.png`,
+      `cables-after-crop.png` (every enhanced option on: the cable lights a small halo in the
+      rain, the street lamps' light still downwards).
+    - `scripts/spot.sh` takes `MM2_TRAFFIC` (percent of the traffic, the owner's idea: the
+      first report's warp landed among cars), and so does the race classes' `drive()`.
 
 ### Reported, not yet reproduced
 

@@ -12,7 +12,7 @@
 #define LAMP_SLOTS 8192
 #define SIGNAL_SLOTS 1024
 static struct { float pos[3]; uint32_t object; int used, white, round; } g_lamps[LAMP_SLOTS];
-static uint32_t g_nround;
+static uint32_t g_nround, g_nround_model; /* lamps that shine all round: all, and of those told by their model (research 100) */
 static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
 static uint32_t g_signals[SIGNAL_SLOTS];
 static vkr_local_light g_local[VKR_MAX_LOCAL_LIGHTS];
@@ -99,6 +99,13 @@ static void note_lamp(const float *pos, uint32_t object, int white)
             dx = pos[0] - d->world[12]; dz = pos[2] - d->world[14];
             if (dx * dx + dz * dz < 0.6f * 0.6f && pos[1] - d->world[13] > 1.0f && pos[1] - d->world[13] < 6.0f) { g_lamps[g_nlamps].round = 1; g_nround++; }
             break;
+        }
+        {   /* a point light by its model: the bridge's cable lights, the lanterns (lampmodels.h, research 100) */
+            char model[48];
+            if (scene_model_name(object, model, sizeof(model)) && lamp_model_round(model)) {
+                if (!g_lamps[g_nlamps].round) g_nround++;
+                g_lamps[g_nlamps].round = 1; g_nround_model++;
+            }
         }
     }
     g_lamp_list[g_nlamps] = g_nlamps; g_nlamps++;
@@ -211,7 +218,7 @@ static void collect_lights(void)
     g_nlocal = 0;
     if (city != g_lamp_city) {
         if (g_nlamps) log_printf("vkr: night lights: %lu lamps forgotten (another city)", (unsigned long)g_nlamps);
-        memset(g_lamps, 0, sizeof(g_lamps)); memset(g_signals, 0, sizeof(g_signals)); g_nlamps = 0; g_nround = 0;
+        memset(g_lamps, 0, sizeof(g_lamps)); memset(g_signals, 0, sizeof(g_signals)); g_nlamps = 0; g_nround = 0; g_nround_model = 0;
         g_night = g_lamps_lit = 0; scene_forget_cars();
         g_lamp_city = city;
     } else if (now - g_lamp_seen_us > 1500000 && g_night) {
@@ -563,6 +570,7 @@ static void fade_lights(LONGLONG now, uint32_t heads, uint32_t smalls)
 static void lights_statistics(void)
 {
     log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f); glows of a lamp already taken from another view, left out: %lu small, %lu headlights; lamps of light bars of cars not drawn %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe, (unsigned long)st_small_twice, (unsigned long)st_head_twice, (unsigned long)st_siren_unseen);
+    log_printf("vkr: night lights: %lu of the lamps known shine all round by their model (lampmodels.h, research 100)", (unsigned long)g_nround_model);
     st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
     log_printf("vkr: police cars not drawn: beams strobing with the siren %lu (research 79); the game's frame time as last read %.4f s", (unsigned long)st_strobe_unseen, (double)g_frame_seconds);
     st_strobe_unseen = 0;

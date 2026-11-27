@@ -118,3 +118,7 @@ addr	name	note
 005491c0	aiPath::InsertVehicleInLane	puts a car into a lane's chain at its place by distance (car +0x24), thiscall(car, lane, distance, side); the fifth writer of the chains, used by the car placement 0x539DD0 and the lane change in 0x56B750 (research 56). Decompiled. Name ours
 004a0c60	root_paused	returns the byte at +0x48 of the game's root object (our decompile); 0x4016D0 calls it on the static at 0x661738 before reloading. The pause flag (research 98). mm2hook has this address as asRoot::IsPaused
 004a0c80	root_set_paused	sets the byte at +0x48 of the game's root object (our decompile; 0x4016D0 calls it with 0 before reloading): the pause flag module freeze sets (research 98). mm2hook has this address as asRoot::SetPause
+004632c0	model_add	adds a model to the level's table (our decompile): fills the next 0x20-byte entry at 0x6316D8, keeps its name at 0x651760 + 4 x count (0x655764), returns count + 1, the number an instance keeps at +0xA (research 100). mm2hook has this address as lvlInstance::GetGeomSet
+006316d8	model_table	the level's models, 0x20 bytes each, filled by 0x4632C0 (research 100)
+00651760	model_names	the models' names, a pointer each, filled by 0x4632C0; an instance's model number n is named at +4 x (n - 1) (research 100)
+00655764	model_count	the number of models in the table, counted up by 0x4632C0 (research 100)

@@ -24,8 +24,9 @@ pgrep -x midtown2.exe >/dev/null && { echo "spot.sh: a game is already running" 
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
 # The ini given, with the warp test aid; module scene must be on for the warp.
-# (module racesetup, research 90: noon or MM2_TIME/MM2_WEATHER as for enter-race.sh, no police; Quick Race starts it)
-{ sed 's/^AutoSetup=1/AutoSetup=0/' "$INI"; printf '\n[warp]\nEnabled=1\n[racesetup]\nEnabled=1\nTime=%d\nWeather=%d\nCops=0\n' $((1 + ${MM2_TIME:-0})) "${MM2_WEATHER:-0}"; } > work/mm2fix.ini
+# (module racesetup, research 90: noon or MM2_TIME/MM2_WEATHER as for enter-race.sh, no police, MM2_TRAFFIC percent of
+# the traffic, default as the game has it; Quick Race starts it)
+{ sed 's/^AutoSetup=1/AutoSetup=0/' "$INI"; printf '\n[warp]\nEnabled=1\n[racesetup]\nEnabled=1\nTime=%d\nWeather=%d\nCops=0\nTraffic=%d\n' $((1 + ${MM2_TIME:-0})) "${MM2_WEATHER:-0}" "${MM2_TRAFFIC:--1}"; } > work/mm2fix.ini
 rm -f "work/run/$NAME/game/mm2fix-graphics.ini"
 MM2_DISPLAY=gamescope MM2_DESKTOP=off MM2_RUN_FOR=0 MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh "$NAME" -nomovie -noaudio >/dev/null 2>&1 &

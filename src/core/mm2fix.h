@@ -72,6 +72,7 @@ void scene_walk_info(long *walks, long *nodes, long *refused); /* the texture li
 void scene_want_survey(int wanted);   /* the renderer casts sun shadows now: blocks out of sight are drawn once (not otherwise) */
 int scene_survey_count(void);          /* blocks out of sight that module scene had drawn once */
 unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
+int scene_model_name(unsigned int object, char *name, int size); /* the model of the game instance drawn as `object` (research 100): its name, 0 when not known */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */
 typedef struct { float placement[12]; /* three axes, then the position */ unsigned int object; /* the number its draws carry */ int siren; /* its light bar is switched on */ float head_exponent[2]; /* its headlamps' (0: not read) */ } scene_car;
 int scene_car_states(scene_car *out, int max); /* the cars of the player's class drawn so far, as they are now */

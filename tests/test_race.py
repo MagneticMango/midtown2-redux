@@ -1988,6 +1988,37 @@ class TextureSlots(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class CableLights(unittest.TestCase):
+    """The lights on the Golden Gate bridge's cables shine all round (research 100; the owner,
+    2026-11-28: "The lights on the cables of the golden gate bridge do not point down. These
+    are point lights"): at night in the rain on the bridge's deck, no traffic, facing the
+    south tower: the lamps of the cable lights' model (sp_light_white_f) are made round by
+    their model, the night lights' line counts them; the glow report names the model."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+        def script(run):
+            ctl(run, "warp", *GGB_WARP); time.sleep(8)                           # (straight from the start the car missed the deck)
+            ctl(run, "warp", "-1787.5", "33.3", "-2111", "0"); time.sleep(12)
+            ctl(run, "shot", "deck")
+            wait_stats(run, 2)
+        ini = fast_stats(shipped_ini()).replace("[vkr]\n", "[vkr]\nReportGlows=6\n", 1) + "\n[warp]\nEnabled=1\n"
+        drive("test-cablelights", ini, 1, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "3", "MM2_TRAFFIC": "0"}, script=script)
+        cls.log = fixlog("test-cablelights")
+
+    def test_cable_lights_shine_all_round(self):
+        n = [int(x) for x in re.findall(r"vkr: night lights: (\d+) of the lamps known shine all round by their model", self.log)]
+        print(f"\nlamps round by their model: {n[-1] if n else None}")
+        self.assertTrue(n and n[-1] >= 6, f"lamps made round by their model: {n}")   # (research 100: 10 met at this spot; 0 without the rule)
+
+    def test_the_model_is_named(self):
+        self.assertIn("object is a sp_light_white_f", self.log)
+        self.assertIn("object is a sp_lightstreet_rt_f", self.log)   # the deck's street lamps: not round by name
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class Materials(unittest.TestCase):
     """The physical materials ([vkr] Materials, an enhanced option, research 89). At the Golden
     Gate mark by day, paused, switched on in the same scene: the asphalt left of the pause panel
