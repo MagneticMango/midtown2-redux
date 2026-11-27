@@ -18,6 +18,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **Bloom** (an enhanced option, off as installed): bright light spreads a little into
   its surroundings, as in a lens and the eye; no threshold, the picture as a whole stays
   as bright (`[vkr] Bloom`, `BloomStrength`). [87]
+- **Automatic exposure** (an enhanced option, off as installed): the picture's
+  brightness follows the scene over about a second, as a camera's light meter does; by
+  day in the city it stays as it was, a dark scene is lifted by at most 0.6 stops, so
+  night stays night (`[vkr] AutoExposure`, `AutoExposureStrength`). [87]
 - **The lens** (an enhanced option, off as installed): corners a little darker, colour
   fringes of a pixel or two towards the edges and fine film grain, as a real camera
   gives (`[vkr] Lens`, `LensStrength`). About 3 % more load on the graphics card at

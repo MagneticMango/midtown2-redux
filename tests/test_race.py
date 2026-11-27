@@ -1367,5 +1367,59 @@ class Bloom(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class AutoExposure(unittest.TestCase):
+    """Automatic exposure ([vkr] AutoExposure, an enhanced option, research 87), standing at
+    the Golden Gate mark (not paused: the pause panel is part of the scene and darkens what
+    the meter reads), switched on in the same scene, by day and at night: by day the picture
+    stays about as bright as with the fixed exposure (the target is the meter's reading
+    there), at night it gets brighter, but by no more than the limit (night stays night)."""
+
+    REGION = "400x200+880+80"   # the hill and sky at the top right: no traffic, no headlight beams sweeping over it at night
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = shipped_ini() + "\n[warp]\nEnabled=1\n"
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+        def script(run):
+            ctl(run, "warp", *GGB_WARP); time.sleep(10)
+            ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
+            ctl(run, "exposure"); time.sleep(5)               # about five of the eye's time constants
+            ctl(run, "shot", "on1")
+            time.sleep(22)                                   # two statistics lines with it on
+
+        cls.dir, cls.log = {}, {}
+        for when, env in (("day", None), ("night", {"MM2_TIME": "2"})):
+            name = f"test-exposure-{when}"
+            drive(name, ini, 1, enter_env=env, script=script)
+            cls.dir[when], cls.log[when] = run_dir(name), fixlog(name)
+
+    def ratio(self, when):
+        d = self.dir[when]
+        return crop_mean(d / "on1.png", self.REGION) / crop_mean(d / "off1.png", self.REGION), crop_mean(d / "off2.png", self.REGION) / crop_mean(d / "off1.png", self.REGION)
+
+    def factors(self, when):
+        return [float(x) for x in re.findall(r"automatic exposure: the meter reads [-\d.]+, the eye [-\d.]+ \(log2 of the luminance\), the picture times ([\d.]+)", self.log[when])]
+
+    def test_by_day_as_bright_as_before(self):
+        on, noise = self.ratio("day")
+        self.assertLess(abs(on - 1), 0.04, f"by day the picture is {on:.3f} times as bright (the scene by itself {noise:.3f})")
+        self.assertTrue(self.factors("day") and all(0.85 < x < 1.15 for x in self.factors("day")), f"factors by day: {self.factors('day')}")
+
+    def test_at_night_brighter_within_the_limit(self):
+        on, noise = self.ratio("night")
+        self.assertGreater(on, 1.06, f"at night the picture is {on:.3f} times as bright (the scene by itself {noise:.3f})")
+        self.assertGreater(on - 1, 3 * abs(noise - 1))
+        self.assertLess(on, 1.3, f"at night the picture is {on:.3f} times as bright: night must stay night")
+        self.assertTrue(self.factors("night") and max(self.factors("night")) <= 2 ** 0.6 + 0.01, f"factors at night: {self.factors('night')}")
+
+    def test_it_ran(self):
+        for when in ("day", "night"):
+            self.assertIn("vkr: automatic exposure on", self.log[when])
+            self.assertRegex(self.log[when], r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*automatic exposure 1")
+            self.assertNotIn("EXCEPTION #", self.log[when])
+
+
 if __name__ == "__main__":
     unittest.main()

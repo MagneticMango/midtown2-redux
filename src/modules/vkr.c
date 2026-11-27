@@ -496,6 +496,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 unsigned e = vkr_enhanced_drawn();
                 log_printf("vkr: enhanced passes drawn in the last frame: motion vectors %d, temporal smoothing %d, motion blur %d, depth of field %d, bloom %d, automatic exposure %d, lens %d",
                            vkr_motion_drawn(), vkr_taa_drawn(), (e & VKR_ENH_MOTION_BLUR) != 0, (e & VKR_ENH_DOF) != 0, (e & VKR_ENH_BLOOM) != 0, (e & VKR_ENH_EXPOSURE) != 0, (e & VKR_ENH_LENS) != 0);
+                if (e & VKR_ENH_EXPOSURE) { float m, a, x; vkr_exposure_info(&m, &a, &x); log_printf("vkr: automatic exposure: the meter reads %.2f, the eye %.2f (log2 of the luminance), the picture times %.3f", (double)m, (double)a, (double)x); }
             }
             if (g_motion_on) log_printf("vkr: motion vectors: %ld draws per frame moved, %ld jumps, %ld cuts", st_moved / st_frames, st_jumped, st_cuts);
             st_moved = st_jumped = st_cuts = 0;

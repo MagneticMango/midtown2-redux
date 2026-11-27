@@ -165,7 +165,7 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights; police (72) and traffic (78) behind the camera |
 | 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
-| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | started (82 to 87): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom (87) |
+| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | started (82 to 87): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure (87) |
 | 11 | Ray tracing, VR | later (the device offers ray queries under Wine here: 83) |
 
 **Step 8, surface detail.** The game's textures are flat pictures of 64 to 256 pixels.

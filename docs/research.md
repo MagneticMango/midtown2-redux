@@ -2798,7 +2798,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       checks that every enhanced switch ships off. The frame data per view grew to 1,024
       bytes (room for the options to come).
 
-87. **The camera effects: lens, bloom** (2026-11-27; enhanced options, each off as shipped, with a
+87. **The camera effects: lens, bloom, automatic exposure** (2026-11-27; enhanced options, each off as shipped, with a
     strength; AMD, the Golden Gate mark at 1280x960 capped at 60 fps; the owner waived the
     stills before building for this package and reviews the result).
     - The chain (`vkr_vk_post.inc`, the camera effects in `vkr_vk_post2.inc`): it now runs
@@ -2846,6 +2846,35 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Cost (bench `bloom-1280`): graphics card 26 % (24 % without enhanced options; the
       reading moves by a point or two between runs), the processor's work 8.0 ms per
       frame, "passes after" 0.04 to 0.05 ms (eleven small passes recorded).
+    - Automatic exposure (`[vkr] AutoExposure`, `AutoExposureStrength` percent, 70 as
+      shipped): the bloom chain's halvings down to the first level no wider than 64 pixels
+      (40x30 at 1280x960; only those when bloom is off) are copied into a buffer the
+      processor reads when the frame's slot comes round again, two frames later. There
+      (`camfx.h`, host test `test_camfx.c`): the light meter, the mean of log2 luminance
+      weighted towards the centre (1 at the centre, 0.25 at the corners; what is not a
+      number left out); the eye follows it with a time constant of 1 s (wall-clock time,
+      as paused scenes keep drawing); the picture is multiplied before the tone curve by
+      2 to the power of strength x (target - eye), within +0.6 and -1.5 stops. The target,
+      -3.6, is the meter's reading standing at the Golden Gate mark by day with the kit's
+      settings (bench `exposure-1280`: -3.62 to -3.64; the same at the cruise start), so
+      that there the picture stays as it was. Strength 0 is today's fixed exposure, exactly.
+    - Found on the way (reproduced): with the game paused the meter reads -4.27 at the
+      mark against -3.63: the pause panel is drawn by the game into the scene, so our
+      renderer meters it. The exposure test therefore stands at the mark unpaused. And the
+      first buffer for the reading was in the first host-visible coherent memory, which
+      here is the graphics card's own memory across the bus: reading its 9.6 kB took
+      "preparing" from 0.22 to 0.82 ms per frame (bench `exposure-1280`). In memory the
+      processor reads through its cache (`exposure2-1280`): 0.25 ms.
+    - Seen (reproduced, `race -k AutoExposure`, runs `test-exposure-day`,
+      `test-exposure-night`, standing at the mark, switched on in the same scene, the hill
+      and sky at the top right measured): by day the meter reads -3.61 to -3.62, the
+      factor is 1.003 to 1.010 and the picture 1.001 times as bright; at night the meter
+      reads -5.7, the factor stays at the limit (1.516, +0.6 stops) and the picture is
+      1.21 times as bright in display values: lighter, but still night (sky black, lamps
+      the brightest things). Whether a lift at night is wanted at all is for the owner;
+      `AutoExposureStrength` and the limit set it.
+    - Cost (bench `exposure2-1280`): graphics card 26 %, the processor's work 8.0 to 8.2 ms
+      per frame, "preparing" 0.25 ms (0.03 ms for the reading), "passes after" 0.04 ms.
 
 ### Reported, not yet reproduced
 

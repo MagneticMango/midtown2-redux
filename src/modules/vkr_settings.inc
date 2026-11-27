@@ -42,6 +42,8 @@ static menu_item g_menu[] = {
     { "CAMERA", MENU_HEADING, NULL, NULL, 0, 0 },
     { "BLOOM", MENU_SWITCH, &g_bloom, "Bloom", 0, 0 },
     { "BLOOM STRENGTH", MENU_PERCENT, &g_bloom_strength, "BloomStrength", 10, 300 },
+    { "AUTOMATIC EXPOSURE", MENU_SWITCH, &g_autoexp, "AutoExposure", 0, 0 },
+    { "EXPOSURE ADAPTATION", MENU_PERCENT, &g_autoexp_strength, "AutoExposureStrength", 10, 100 },
     { "LENS: VIGNETTE, FRINGES, GRAIN", MENU_SWITCH, &g_lens, "Lens", 0, 0 },
     { "LENS STRENGTH", MENU_PERCENT, &g_lens_strength, "LensStrength", 10, 300 },
 };
@@ -50,7 +52,7 @@ static menu_item g_menu[] = {
 static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
-        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom },
+        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -120,6 +122,7 @@ static void read_settings(void)
     g_taa = cfg_int("vkr", "Taa", 0); g_taa_sharpen = (float)cfg_int("vkr", "TaaSharpen", 50) / 100.0f; /* enhanced options, research 86 */
     g_lens = cfg_int("vkr", "Lens", 0); g_lens_strength = (float)cfg_int("vkr", "LensStrength", 100) / 100.0f; /* enhanced options, research 87 */
     g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f;
+    g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */
     vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */
