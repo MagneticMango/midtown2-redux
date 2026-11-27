@@ -2985,7 +2985,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       game's fog at the mark runs from 600 to 1,000 m. So neither the sun's height nor the
       shadows' strength tells night from day: the moon travels 38 % downward (the morning
       sun 20 %), and the sun shadows are drawn at full strength on a clear night (research 47
-      chose that; `fr.sun.w` is 0 only in rain, and in the reflection probe's views). The
+      chose that; `fr.sun.w` is 0 in rain, with `Shadows=0` or without module scene, and in
+      the reflection probe's views). The
       light's colour does tell: white and bright by day, blue and dim at night. The seam
       now carries that light whatever the shadows (`vkr_frame.sun_travel`, `sun_color`, and
       `weather`).
@@ -3039,12 +3040,15 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       the model's clear sky just above the horizon in that direction (brighter and warmer
       towards the sun, bluer away from it), by daylight and weather mixed with the game's
       haze colour (at night, in fog and rain the haze colour alone). Light that is added
-      (glows) is only dimmed; reflections, lamps' light and the reflection pass's mirror
+      (glows), where the game fogs it, is only dimmed (which kinds the game leaves unfogged
+      was not established); reflections, lamps' light and the reflection pass's mirror
       value are dimmed alike; the sky is not hazed, and only what the game fogs is (its
       world). The first version hazed every draw of every view but the map, and the game's
       pause panel, which it draws into the scene with a camera of its own (a second view,
       no fogged draws), turned pale in fog (reproduced, `race -k Haze`, run
-      `test-haze-fog`: the panel 0.15 lighter in display values). Weather thickens it: cloudy 1.4, foggy
+      `test-haze-fog`, later overwritten by the same class: the panel 0.15 lighter in
+      display values; the pair kept as `work/report/sky/haze-fog-panel-first-version.png`,
+      left without, right with the haze). Weather thickens it: cloudy 1.4, foggy
       2.5, raining 2 times. At 100 %, from the camera at the mark, a surface 600 m away keeps
       about 84 % of its light (blue 78 %), one 10 m away all but 0.3 % (host test). The
       game's own linear fog still comes after and hides the far end as before.
@@ -3053,7 +3057,11 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       the two ends; judged by eye): by day (`day`) the sky towards the sun is a paler,
       lilac-tinged blue with the game's white clouds kept, deeper blue facing away from the
       sun (run `sky5-away`, towards the bridge); the hill and the far city are paler and
-      bluer with the haze, the street and the car as before. Facing the evening sun
+      bluer with the haze, the street and the car as before. The far end with both on
+      (`day-far-end-both.png`, run `final-day`, enlarged): the farthest towers fade into the
+      sky behind them without a step (seen); measured, the far city just under the skyline
+      against the sky just above it, red green blue: 0.39 0.42 0.50 against 0.48 0.56 0.74
+      with both off, 0.44 0.48 0.59 against 0.54 0.59 0.74 with both on. Facing the evening sun
       (`evening-sun`) the painted sunset stays and the sun stands in it as a small white
       disc in a soft glow; at the mark in the evening and in the morning (sun behind or to
       the side) the sky is as before, the haze warm. At night, in fog and in rain the sky is
@@ -3089,9 +3097,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       a pass, picture or descriptor, the frame data per view stays 1,024 bytes (the
       values take `enh[5]` to `[11]`).
     - Base untouched: with both off every value the shaders get is 0 and the new branch is
-      not entered (`fogc` is the haze colour, as before). `race -k Sky` switches the sky on and
-      off again in one paused scene: before and after 776 pixels apart by more than 2 %,
-      the paused scene by itself 668 (0.06 % of the picture).
+      not entered (`fogc` is the haze colour, as before). `race -k Sky` and `race -k Haze` switch
+      their option on and off again in one paused scene and compare the picture before with
+      the one after: sky 776 pixels apart by more than 2 %, the paused scene by itself 668
+      over a second (0.06 % of the picture; in the last run, with the longer noise, 4,892
+      against 2,517: the paused scene varies from run to run); haze 1,219 against 832 (`haze-day-test/`). A first
+      run of the haze's form failed by a little (3,147 pixels against a limit of 3,011): the
+      two pictures are 13 s apart and the cloud shadows drift over the city in that time (the
+      difference lay on the ground and along edges, not where the haze acts: the far city
+      0.006 in grey, the near road 0.011). Both now also measure the paused scene over the
+      same 13 s (two more pictures after switching off) and take the larger noise.
+    - Found on the way (reproduced, `race -k MenuKeys`): the menu test pressed Down 30 times
+      for "the last line, which saves"; since the second column (research 86) the save line
+      is the 25th of 41 lines (37 before this package), and 30 presses land in the enhanced
+      column, where Return on a percent line does nothing ("settings saved" missing). With this package's five lines
+      as well as with the 12 before, so not caused by them. The test now counts the presses
+      from the menu's table.
     - Cost (benches `base3-1280`, `sky-1280`, `haze-1280`, `skyhaze-1280` in
       `work/report/bench/`, one after another, standing at the mark, 1280x960 capped at 60
       fps): graphics card 27, 27, 27 and 26 % load (the reading moves by a point or two

@@ -815,6 +815,17 @@ class TexturesRefused(unittest.TestCase):
         self.assertLess(every, paced - 10, f"the old way is not slower ({every} against {paced}): the test does not show what it is for")
 
 
+def downs_to_save():
+    """How many presses of Down take the menu from its first line to its save line (vkr_settings.inc:
+    Down goes through the table in order, over headings and the column break). Until research 88 the
+    test pressed Down 30 times for "the last line", which since the second column (research 86)
+    went past the save line."""
+    text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+    kinds = re.findall(r'\{ "[^"]*", MENU_(\w+),', text[text.index("g_menu[]"):text.index("};")])
+    lines = [k for k in kinds if k not in ("HEADING", "COLUMN")]
+    return lines.index("SAVE")
+
+
 class MenuKeys(unittest.TestCase):
     """The settings menu (F9) is worked with the arrow keys, which also drive the car. While
     the menu is open its keys must not reach the game: until research 64 the car drove off
@@ -848,8 +859,9 @@ class MenuKeys(unittest.TestCase):
             ctl("warp", "66.5", "0.5", "85", "40"); time.sleep(5)   # the quay: nobody runs into the car there
             tap("F9"); time.sleep(1)
             cls.moved_open = hold_up()
+            ctl("shot", "menu")                              # (a picture of the open menu, to look at)
             tap("Right"); time.sleep(0.5)                    # the line the menu opens on: switched on
-            tap(*["Down"] * 30, "Return"); time.sleep(1)   # down to the last line, which saves
+            tap(*["Down"] * downs_to_save(), "Return"); time.sleep(1)   # down to the line that saves (the last of the first column)
             cls.saved = (game / "mm2fix-graphics.ini").read_text() if (game / "mm2fix-graphics.ini").exists() else ""
             tap("F9"); time.sleep(1)
             cls.moved_shut = hold_up()
@@ -1589,6 +1601,7 @@ class Sky(unittest.TestCase):
 
         def back_off(run, ctl):
             ctl(run, "sky"); time.sleep(3); ctl(run, "shot", "back1")
+            time.sleep(10); ctl(run, "shot", "back2")   # (about as long after back1 as back1 is after off2)
 
         cls.dir["day"], cls.log["day"] = paused_at_ggb("test-sky-day", shipped_ini(), "sky", extra=back_off)
         cls.dir["night"], cls.log["night"] = paused_at_ggb("test-sky-night", shipped_ini(), "sky", enter_env={"MM2_TIME": "2"})
@@ -1626,9 +1639,10 @@ class Sky(unittest.TestCase):
 
     def test_off_again_as_before(self):
         """Switched off again, the paused frame is the one before it was switched on, within the
-        paused scene's own noise (as CityJoined measures): the base look is not changed."""
+        paused scene's own noise (as CityJoined measures; also over the same 13 s, in which the
+        cloud shadows drift): the base look is not changed."""
         d = self.dir["day"]
-        noise = pixels_apart(d / "off1.png", d / "off2.png")
+        noise = max(pixels_apart(d / "off1.png", d / "off2.png"), pixels_apart(d / "back1.png", d / "back2.png"))   # (over a second, and over as long as between off2 and back1: drifting cloud shadows)
         apart = pixels_apart(d / "off2.png", d / "back1.png")
         self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"off before and after: {apart} pixels apart; the paused scene by itself {noise}")
 
@@ -1662,14 +1676,19 @@ GGB_NEAR = ("400x60+440+870", "200x80+1060+860") # the car's back below the pane
 class Haze(unittest.TestCase):
     """The haze ([vkr] Haze, an enhanced option, research 88). At the Golden Gate mark by day,
     paused, switched on in the same scene: the far city keeps less of its contrast and its
-    colour moves towards the sky's; the car and the ground near it stay as they were. In fog
-    (with the sky on as well), the game's own fog still hides the far end."""
+    colour moves towards the sky's; the car and the ground near it stay as they were;
+    switched off again the picture is the one before. In fog (with the sky on as well), the
+    game's own fog still hides the far end."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
         cls.dir, cls.log = {}, {}
-        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-haze-day", shipped_ini(), "haze")
+        def back_off(run, ctl):
+            ctl(run, "haze"); time.sleep(3); ctl(run, "shot", "back1")
+            time.sleep(10); ctl(run, "shot", "back2")   # (about as long after back1 as back1 is after off2)
+
+        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-haze-day", shipped_ini(), "haze", extra=back_off)
         cls.dir["fog"], cls.log["fog"] = paused_at_ggb("test-haze-fog", shipped_ini(), ("sky", "haze"), enter_env={"MM2_WEATHER": "2"})
 
     def test_the_far_city_hazier(self):
@@ -1689,6 +1708,12 @@ class Haze(unittest.TestCase):
             with self.subTest(box=box):
                 on, still = mean_diff(d / "on1.png", d / "off1.png", box), mean_diff(d / "off2.png", d / "off1.png", box)
                 self.assertLess(on, max(0.006, 2 * still), f"changed by {on:.4f} with haze; the paused scene by itself {still:.4f}")
+
+    def test_off_again_as_before(self):
+        d = self.dir["day"]
+        noise = max(pixels_apart(d / "off1.png", d / "off2.png"), pixels_apart(d / "back1.png", d / "back2.png"))   # (over a second, and over as long as between off2 and back1: drifting cloud shadows)
+        apart = pixels_apart(d / "off2.png", d / "back1.png")
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"off before and after: {apart} pixels apart; the paused scene by itself {noise}")
 
     def test_in_fog_the_far_end_stays_hidden(self):
         d = self.dir["fog"]
