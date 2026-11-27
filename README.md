@@ -125,8 +125,10 @@ further graphics work):
    displaces items 1 to 4 below until done): groundwork first (the ray-tracing support
    line in the log: done; the city's draws joined: done; motion vectors; the city kept
    between frames: tried on the processor's side, slower, left for ray tracing), then
-   materials, temporal smoothing (done) and motion blur, sky and haze,
-   exposure, bloom and lens, depth of field. Today's modern look is the base: every new
+   materials, temporal smoothing (done) and motion blur (done), sky and haze,
+   exposure, bloom and lens, depth of field (all four done, research 87; the owner's
+   eye and the Nvidia machine owed; open: with automatic exposure on, pausing lightens
+   the picture, the meter reads the pause panel). Today's modern look is the base: every new
    effect sits in an "Enhanced options" column of the F9 menu, off by default;
    optimizations that leave the picture alone are always on, without a menu line.
    Benchmark place: the Golden Gate mark (`scripts/bench.sh`).

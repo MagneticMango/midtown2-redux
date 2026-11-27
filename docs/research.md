@@ -2727,7 +2727,9 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       ground behind it. 300 to 740 draws per frame moved; the first statistics lines
       count jumps (the warp) and three cuts. `race -k MotionVectors` measures both
       pictures. A frame without the option is drawn exactly as before (the pass does not
-      run). Cost: to be measured with the first option that uses it.
+      run); but its final pass named the motion target for the test view, which such a
+      frame never writes (the validation layer objected in every frame; nothing showed):
+      corrected in research 87. Cost: to be measured with the first option that uses it.
 
 85. **The city kept between frames on the processor's side: tried, slower; the grouping's
     hash made cheaper** (2026-11-27; AMD, the Golden Gate mark, 1280x960 capped; runs
@@ -2859,8 +2861,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       settings (bench `exposure-1280`: -3.62 to -3.64; the same at the cruise start), so
       that there the picture stays as it was. Strength 0 is today's fixed exposure, exactly.
     - Found on the way (reproduced): with the game paused the meter reads -4.27 at the
-      mark against -3.63: the pause panel is drawn by the game into the scene, so our
-      renderer meters it. The exposure test therefore stands at the mark unpaused. And the
+      mark against -3.63 (hypothesis from the reading: the game draws the pause panel into
+      the scene, so our renderer meters it). So pausing with automatic exposure on lightens
+      the picture: 2 s after Escape the hill and sky at the top right are 1.17 times as
+      bright in display values as without it (bench pictures `exposure2-1280-paused.png`
+      against `base2-1280-paused.png`, 0.436 against 0.373). Visible and open: the meter
+      could leave out what the game draws over the scene, or the eye could stand still
+      while the game is paused. The exposure test therefore stands at the mark unpaused. And the
       first buffer for the reading was in the first host-visible coherent memory, which
       here is the graphics card's own memory across the bus: reading its 9.6 kB took
       "preparing" from 0.22 to 0.82 ms per frame (bench `exposure-1280`). In memory the
@@ -2917,7 +2924,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       view's part of the picture.
     - The first version focused the lens on the car itself (5 m): at 40 % the street 10 to
       30 m away, the lamp posts and the taxis there were soft too, and the picture looked
-      like a miniature (run `test-dof`, first pictures; seen, judged by eye). A lens that
+      like a miniature (run `test-dof`, its first pictures; seen, judged by eye; those
+      pictures were overwritten by the next run and not kept). A lens that
       softens the far city at all, focused at 5 m, softens 15 m to two thirds of that. So
       the sharp range was widened to four times the car's distance (a choice of look, not
       physics: nothing nearer than the focus is blurred either), and the default lowered
@@ -2925,8 +2933,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Seen (reproduced, `race -k DepthOfField`, paused at the mark, switched on in the same
       scene, at 40 %): the hillside of houses left of the pause panel and the city seen
       through it keep 0.36 and 0.35 of their fine detail, the player's car 1.00; the street,
-      the near lamp post and the taxis stay sharp. At 30 % (bench `dof-1280-paused.png`)
-      the far city is softer by eye, the street sharp.
+      the near lamp post and the taxis stay sharp. At 30 %, as shipped (the same class in
+      the final run): 0.45 and 0.42, the car 1.00; bench `dof-1280-paused.png`.
     - Cost (bench `dof-1280`, 30 %): graphics card 29 %, the processor's work 7.8 to 8.0 ms
       per frame, "passes after" 0.03 ms.
     - Validation: `race -k ValidationEnhanced` (every enhanced option on) is clean. A new
@@ -2954,7 +2962,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       (standing at the mark, all on and then all off; the traffic differs):
       `work/report/camfx/all-day-off-on.png`, `all-night-off-on.png`; each effect's
       pictures beside them. Owed: the owner's eye on every default, and the kit on the
-      Nvidia machine (how we work 5; the validation layer is clean here).
+      Nvidia machine (how we work 5; the validation layer is clean here). Not run or not
+      looked at: bloom alone at night (only together with the others); motion blur's cost
+      while driving; depth of field while driving (its focus is the nearest of 15 depth
+      points each frame, not smoothed: it may jump when something passes close in front
+      of the car); the shaders' variants without multisampling (the kit and the tests use
+      4x). Automatic exposure at night sits at its limit (+0.6 stops), in effect a fixed
+      lift there.
 
 ### Reported, not yet reproduced
 
