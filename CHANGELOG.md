@@ -13,8 +13,8 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 - **The city costs the processor less**: its thousands of small pieces are drawn in a
   few hundred calls, one per texture and state. At the costliest view known (the Golden
-  Gate bridge looking at the city) a frame needs about 1.2 ms (13 %) less of the
-  processor; the picture is the same. `[vkr] BatchCity` (on; 0 only for comparing). [83]
+  Gate bridge looking at the city) a frame needs about 1.4 ms (15 %) less of the
+  processor; the picture is the same. `[vkr] BatchCity` (on; 0 only for comparing). [83, 85]
 - **mm2fix.log says what the graphics card offers** beyond what is used today (ray
   tracing, drawing many draws from one buffer), as the game sees it. [83]
 

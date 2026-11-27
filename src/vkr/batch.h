@@ -33,8 +33,13 @@ static inline uint32_t batch_hash(const uint32_t *w, uint32_t n)
 #ifdef BATCH_TEST_WEAK_HASH
     (void)w; return n & 3u; /* test: everything in a few slots, so that equal hashes of different states occur */
 #else
+    /* The first six words (pipeline, texture, layer, lights) and the last sixteen (the
+     * material's values): the placement between them is the same for all of the city's
+     * pieces, and hashing it cost 3.6 % of the game's processor time at the Golden Gate
+     * mark (research 85). Groups are still told apart by all words (batch_add). */
     uint32_t h = 0x811C9DC5u, i;
-    for (i = 0; i < n; i++) { h = (h ^ w[i]) * 0x01000193u; h ^= h >> 15; }
+    for (i = 0; i < n && i < 6; i++) { h = (h ^ w[i]) * 0x01000193u; h ^= h >> 15; }
+    for (i = n > 22 ? n - 16 : 6; i < n; i++) { h = (h ^ w[i]) * 0x01000193u; h ^= h >> 15; }
     return h;
 #endif
 }

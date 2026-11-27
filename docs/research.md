@@ -2729,6 +2729,37 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       pictures. A frame without the option is drawn exactly as before (the pass does not
       run). Cost: to be measured with the first option that uses it.
 
+85. **The city kept between frames on the processor's side: tried, slower; the grouping's
+    hash made cheaper** (2026-11-27; AMD, the Golden Gate mark, 1280x960 capped; runs
+    `prof-ggb`, `keepcmp`, bench `keep-1280`, `hash-1280` in `work/report/`).
+    - Profile at the mark after research 83 (`perf`, 12 s, `scripts/cpu-funcs.sh ggb`;
+      shares of all the game process's samples): our capture 8.5 %, `wall_layer` 6.1 %,
+      the grouping's hash 3.6 %, `vkr_render` 3.6 %, the bounding spheres 3.3 %, the kept
+      shadow casters' key and lookup 4.6 %, `main_push` 1.9 %.
+    - The experiment (one cheap try before building more, how we work 7): every solid
+      piece of the city, the first time it is seen, stored with its converted vertices,
+      indices, box and wall plane, known again by three vertices' bytes, its counts and a
+      sum over its indices; found, copied in one go (the wall layer still looked up each
+      frame from the kept plane and box: the same result). The picture stayed the same
+      (paused at the mark: 0.13 to 0.21 % of pixels apart, the scene by itself 0.11 to
+      0.30 %; no kept piece changed). But the capture took 2.13 to 2.24 ms against 1.76,
+      and work per frame 8.5 to 8.7 ms against 8.1 to 8.3 (reproduced). A piece is about
+      eight vertices the game has just written, still in the processor's cache; finding
+      it in a store of 45 MB costs several cache misses (table, record, vertices), more
+      than converting it again. Taken out again (hypothesis for why, from the numbers).
+    - So keeping the city pays only where it saves more than the lookup: on the graphics
+      card, where ray tracing needs the city kept anyway (acceleration structures). There
+      the pieces' stable ids would come from the same kind of key; left for that step.
+    - What was done instead: the grouping's hash (`src/vkr/batch.h`) takes the first six
+      words of a draw's key and the last sixteen, not the sixteen of its placement, which
+      are the same for every piece of the city; groups are still compared by all words.
+      Main pass 2.2 to 2.05 ms, probe 0.59 to 0.54, work 8.1 to 8.3 to 7.9 to 8.1 ms per
+      frame (bench `hash-1280` against `batch-1280`). From the baseline of research 83
+      (9.3 to 9.6 ms) that is about 15 % less of the processor's frame at the mark.
+    - Left: the wall layering (6 %) and the kept shadow casters' lookup (4.6 %) are what
+      remains of size in our part; the game's own drawing (about 1.5 ms) and Wine's
+      crossings are outside it.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
