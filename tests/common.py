@@ -140,6 +140,14 @@ def start_game(name, seconds, display="xvfb", profile=None, shots="", game_env=N
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def racesetup_section(enter_env):
+    """[racesetup] for the race enter-race.sh's MM2_TIME and MM2_WEATHER describe (clicks from
+    noon and clear: -1 morning, 1 evening, 2 night; 1 cloudy, 2 foggy, 3 raining), no police."""
+    time = 1 + int(enter_env.get("MM2_TIME", 0))      # the game: 0 morning, 1 noon, 2 evening, 3 night
+    weather = int(enter_env.get("MM2_WEATHER", 0))
+    return f"[racesetup]\nEnabled=1\nTime={time}\nWeather={weather}\nCops=0"
+
+
 def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env=None, script=None, profile="cruise-max"):
     """Free roam in San Francisco (profile cruise-max, no police) on the real GPU in a
     frame-capped gamescope window: enter the race, then drive along the lanes (or stay
@@ -148,6 +156,14 @@ def drive(name, ini, minutes, stay=False, soak_args=(), enter_env=None, game_env
     with the run's name once the race is on, in place of the driver; what it returns is returned.
     `profile`: the saved game settings under work/profiles to start with."""
     secs = int(minutes * 60)
+    # The race's time, weather and police set in the game's memory by module racesetup (a test
+    # aid, research 90) instead of on the Races page: Quick Race then starts it (about 17 s
+    # less). Race kind, race name and city still need the page.
+    env = dict(enter_env or {})
+    if not any(k in env for k in ("MM2_RACE", "MM2_RACENAME", "MM2_CITY", "MM2_COPS")):
+        ini = ini.rstrip("\n") + "\n" + racesetup_section(env) + "\n"
+        env["MM2_FAST"] = "1"
+    enter_env = env
     (run_dir(name) / "soak.log").unlink(missing_ok=True)   # the driver appends: an earlier run's lines must not be read as this one's
     with TestIni(ini):
         proc = start_game(name, secs + 90, display="gamescope", profile=profile, game_env=game_env)

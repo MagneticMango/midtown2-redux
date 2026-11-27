@@ -160,6 +160,12 @@ Things that will trip you:
   on. The `EXCEPTION` record just above it in `mm2fix.log` says where (research 43).
 - Module `lod` (`[lod] Scale`, percent) multiplies the distances at which the game
   changes an object's version (research 67); on in the kit.
+- Fast race start (research 90): module racesetup (test aid, `[racesetup] Enabled=1`, `Time`
+  0-3, `Weather` 0-3, `Cops`/`Traffic`/`Pedestrians` percent) sets the race in the game's
+  memory; `MM2_FAST=1 scripts/enter-race.sh` then needs only Quick Race and Go Drive.
+  `drive()`, `spot.sh` and `bench.sh` use it unless a class needs the Races page
+  (MM2_RACE, MM2_RACENAME, MM2_CITY). Race classes end the game when their script is done.
+  Run each new class once; the full race level once per package (see memory, the owner).
 - `scripts/enter-race.sh` takes `MM2_RACE` (cruise, blitz, checkpoint, circuit; the last
   two have opponents), `MM2_RACENAME` (clicks on the race name: Blitz 2 = Amazing Grace), `MM2_VEHICLE` (clicks on the vehicle page: -7 the VW New
   Beetle), `MM2_TIME` (-1 morning, 1 evening, 2 night),

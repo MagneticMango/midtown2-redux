@@ -10,7 +10,14 @@ waitfor() { # <pattern> <count> <seconds>: until the log holds <count> matching 
     i=$((i + 1)); [ "$i" -gt "$3" ] && { echo "timeout waiting for $1" >&2; return 1; }; sleep 1; done
 }
 waitfor 'Just before GameLoop' 1 120 || exit 1
-if [ "${MM2_COPS:-0}" = 1 ]; then
+if [ "${MM2_FAST:-0}" = 1 ]; then
+  # Module racesetup (a test aid, research 90) has already set time, weather and the police
+  # in the game's session state: Quick Race starts that race at once (about 6 s instead of
+  # 23 through the Races page). The caller switched the module on in mm2fix.ini
+  # (tests/common.py, scripts/spot.sh); MM2_RACE, MM2_RACENAME and MM2_CITY need the page.
+  sleep 1; "$C" "$NAME" click 525 447    # main menu: Quick Race
+  sleep 3
+elif [ "${MM2_COPS:-0}" = 1 ]; then
   sleep 2; "$C" "$NAME" click 525 447    # main menu: Quick Race (settings as last saved, police included)
 else
   # No police (the owner's wish for every cruise test): through the Races page, where the
@@ -55,6 +62,6 @@ if [ "${MM2_VEHICLE:-0}" != 0 ] || [ "${MM2_COLOR:-0}" != 0 ]; then
   varrows "${MM2_COLOR:-0}" 622 318 334
   sleep 1; "$C" "$NAME" shot vehicle-page >/dev/null
 fi
-sleep 6; "$C" "$NAME" click 525 447      # vehicle select: Go Drive
+[ "${MM2_FAST:-0}" = 1 ] || sleep 6; "$C" "$NAME" click 525 447      # vehicle select: Go Drive
 waitfor 'Just before GameLoop' 2 180 || exit 1
 sleep 3; echo "race running"

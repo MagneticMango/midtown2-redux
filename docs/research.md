@@ -3270,6 +3270,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       without multisampling not looked at; the validation classes run at night in rain,
       where the sun's branch does not run (it adds no descriptor or picture).
 
+90. **Faster game tests: a race set up in memory, and no waiting for the run timer**
+    (2026-11-27; the owner found the game tests far too slow).
+    - Where a race class's time went (reproduced, run `test-taa`): the game reaches its menu
+      a second after our DLL loads; clicking through the Races page (police slider 20
+      times, time, weather, vehicle page, fixed pauses) took 23 s; the race itself loads in
+      under half a second; and every class then waited for the game's run timer (150 s for
+      a one-minute class) although its script was done after 60 to 70 s.
+    - The run timer: `drive()` (tests/common.py) ends the game with `pkill -x midtown2.exe`
+      as soon as the drive or script is done (commit cb9be8c).
+    - The Races page: what it chooses is kept only in memory, in the session state behind
+      GAME_STATE_PTR (`players/player0.cfg` came out of a race start byte for byte the same;
+      `player0.sav` holds the car's name, "vpbug" for the New Beetle, and the city). Its
+      layout was read in mm2hook as a cross-check (its dgStatePack; names not taken) and
+      confirmed by our own dumps (`[racesetup] Enabled=1` and a file `mm2fix.statedump`; run
+      `rs1`): police density a float at +0x10 went from 1.0 to 0 as the slider went down,
+      the time of day at +0x54 from 1 to 3 after two steps to night, the weather at +0x58
+      from 0 to 3. +0x08 held 0.5 and +0x0C 0.25 (traffic and pedestrians by the
+      reference); +0x14 held 8.0, a count, not a density.
+    - Module racesetup (a test aid, off by default): writes the values of `[racesetup]`
+      (Time, Weather, Cops, Traffic, Pedestrians) into that state on every tick; the menu
+      resets them once as it loads, and they are written again. Then one click on Quick
+      Race and one on Go Drive start the race as wanted: menu to race in 6 s (run `rs2`:
+      night, rain, no police, as the screenshot shows). `scripts/enter-race.sh` has the fast
+      way (`MM2_FAST=1`); `drive()` uses it with the section made from MM2_TIME and
+      MM2_WEATHER unless a class needs the Races page (MM2_RACE, MM2_RACENAME, MM2_CITY);
+      `scripts/spot.sh` and `scripts/bench.sh` use it too.
+    - Together: `race -k Lens` took 64 s, against 154 s for a class of that kind before.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

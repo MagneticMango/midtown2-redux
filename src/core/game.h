@@ -351,6 +351,13 @@
 #define GAME_TEXTURE_NEXT_LOD 0x2C
 #define GAME_STATE_PTR 0x6276F8
 #define GAME_STATE_WEATHER 0x58
+/* More of the session state (module racesetup, research 90): the densities as floats 0..1
+ * (traffic +0x08, pedestrians +0x0C, police +0x10) and the time of day (0 morning ... 3
+ * night) just before the weather. Layout read in mm2hook (its dgStatePack: a cross-check,
+ * names not taken); confirmed by dumps of the state on the Races page: police 1.0 -> 0
+ * after the slider went down, time 1 -> 3 after two steps to night, weather 0 -> 3. */
+#define GAME_STATE_TRAFFIC 0x08
+#define GAME_STATE_TIME 0x54
 #define GAME_WEATHER_PARTICLES_PTR 0x62770C
 /* The sky: thiscall on the object at 0x628728, called from the function that then goes on
  * to the rooms; the first draw of a frame comes from it. */

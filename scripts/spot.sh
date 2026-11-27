@@ -24,13 +24,14 @@ pgrep -x midtown2.exe >/dev/null && { echo "spot.sh: a game is already running" 
 [ -f work/mm2fix.ini ] && cp work/mm2fix.ini work/mm2fix.ini.owner
 trap '[ -f work/mm2fix.ini.owner ] && mv work/mm2fix.ini.owner work/mm2fix.ini' EXIT
 # The ini given, with the warp test aid; module scene must be on for the warp.
-{ sed 's/^AutoSetup=1/AutoSetup=0/' "$INI"; printf '\n[warp]\nEnabled=1\n'; } > work/mm2fix.ini
+# (module racesetup, research 90: noon or MM2_TIME/MM2_WEATHER as for enter-race.sh, no police; Quick Race starts it)
+{ sed 's/^AutoSetup=1/AutoSetup=0/' "$INI"; printf '\n[warp]\nEnabled=1\n[racesetup]\nEnabled=1\nTime=%d\nWeather=%d\nCops=0\n' $((1 + ${MM2_TIME:-0})) "${MM2_WEATHER:-0}"; } > work/mm2fix.ini
 rm -f "work/run/$NAME/game/mm2fix-graphics.ini"
 MM2_DISPLAY=gamescope MM2_DESKTOP=off MM2_RUN_FOR=0 MM2_SHOTS="" MM2_EULA=0 \
   MM2_PROFILE=cruise-max scripts/run-wine.sh "$NAME" -nomovie -noaudio >/dev/null 2>&1 &
 sleep 8
 mv work/mm2fix.ini.owner work/mm2fix.ini 2>/dev/null   # the run has its copy
-MM2_SCALE=${MM2_SCALE:-2} MM2_XOFF=${MM2_XOFF:-0} scripts/enter-race.sh "$NAME" || exit 1
+MM2_FAST=1 MM2_SCALE=${MM2_SCALE:-2} MM2_XOFF=${MM2_XOFF:-0} scripts/enter-race.sh "$NAME" || exit 1
 sleep 4
 scripts/ctl.sh "$NAME" warp $CAR; sleep 6
 STATUS="work/run/$NAME/game/mm2fix.status"
