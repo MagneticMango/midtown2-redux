@@ -82,7 +82,7 @@ static int g_tex_retry = 60; /* a texture the renderer refused is tried again af
 static LONGLONG st_tex_refused, st_tex_waiting; /* textures refused by the renderer; uses of one while it waits for its next try */
 static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: temporal smoothing and its sharpening (research 86) */
 /* enhanced options, the camera effects (research 87): each a switch and a strength (vkr_settings.inc) */
-static int g_mblur, g_bloom, g_autoexp, g_lens, g_dof; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f, g_dof_strength = 0.3f;
+static int g_mblur, g_bloom, g_autoexp, g_lens; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f;
 static int g_sky, g_haze; static float g_sky_strength = 1.0f, g_haze_strength = 1.0f; /* enhanced options: the sky and the haze (research 88) */
 static int g_materials; static float g_material_shine = 1.0f; /* enhanced option: physical materials (research 89) */
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
@@ -268,7 +268,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     plant_extents();
     f_frame.taa = g_taa ? 1.0f : 0.0f; f_frame.taa_sharpen = g_taa_sharpen;
     f_frame.motion_blur = g_mblur ? g_mblur_strength : 0.0f; f_frame.bloom = g_bloom ? g_bloom_strength : 0.0f; f_frame.auto_exposure = g_autoexp ? g_autoexp_strength : 0.0f;
-    f_frame.lens = g_lens ? g_lens_strength : 0.0f; f_frame.dof = g_dof ? g_dof_strength : 0.0f;
+    f_frame.lens = g_lens ? g_lens_strength : 0.0f;
     motion_frame(); /* (vkr_motion.inc) */
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     {   /* say when the sun's shadows start or stop being drawn */
@@ -515,10 +515,10 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
             if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
             if (g_modern) lights_statistics(); /* (vkr_lights.inc) */
-            if (g_motion_on || (g_modern && (g_mblur || g_bloom || g_autoexp || g_lens || g_dof))) {
+            if (g_motion_on || (g_modern && (g_mblur || g_bloom || g_autoexp || g_lens))) {
                 unsigned e = vkr_enhanced_drawn();
-                log_printf("vkr: enhanced passes drawn in the last frame: motion vectors %d, temporal smoothing %d, motion blur %d, depth of field %d, bloom %d, automatic exposure %d, lens %d",
-                           vkr_motion_drawn(), vkr_taa_drawn(), (e & VKR_ENH_MOTION_BLUR) != 0, (e & VKR_ENH_DOF) != 0, (e & VKR_ENH_BLOOM) != 0, (e & VKR_ENH_EXPOSURE) != 0, (e & VKR_ENH_LENS) != 0);
+                log_printf("vkr: enhanced passes drawn in the last frame: motion vectors %d, temporal smoothing %d, motion blur %d, bloom %d, automatic exposure %d, lens %d",
+                           vkr_motion_drawn(), vkr_taa_drawn(), (e & VKR_ENH_MOTION_BLUR) != 0, (e & VKR_ENH_BLOOM) != 0, (e & VKR_ENH_EXPOSURE) != 0, (e & VKR_ENH_LENS) != 0);
                 if (e & VKR_ENH_EXPOSURE) { float m, a, x; vkr_exposure_info(&m, &a, &x); log_printf("vkr: automatic exposure: the meter reads %.2f, the eye %.2f (log2 of the luminance), the picture times %.3f", (double)m, (double)a, (double)x); }
             }
             if (g_modern && (g_sky || g_haze)) {

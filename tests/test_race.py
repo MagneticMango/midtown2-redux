@@ -969,7 +969,7 @@ class ValidationEnhanced(Validation):
     """The same with every enhanced option on (research 86 on): their passes after the scene
     are under the layer too."""
     NAME = "test-validation-enh"
-    RAN = "temporal smoothing 1, motion blur 1, depth of field 1, bloom 1, automatic exposure 1, lens 1"
+    RAN = "temporal smoothing 1, motion blur 1, bloom 1, automatic exposure 1, lens 1"
 
     @staticmethod
     def ini():
@@ -985,7 +985,7 @@ class ValidationEnhancedEach(Validation):
     options, research 87); each option on for 4 s."""
     NAME = "test-validation-each"
     RAN = "(modern mode only)"                      # the toggles' log lines
-    TOGGLES = ("taa", "motionblur", "dof", "bloom", "exposure", "lens", "sky", "haze", "materials")
+    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "lens", "sky", "haze", "materials")
 
     @classmethod
     def script(cls):
@@ -1001,10 +1001,10 @@ class ValidationEnhancedEach(Validation):
         return run
 
     def test_each_was_switched(self):
-        for what in ("temporal smoothing", "motion blur", "depth of field", "bloom", "automatic exposure", "lens", "sky", "haze", "materials"):
+        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "lens", "sky", "haze", "materials"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
             self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
-        self.assertIn("motion blur 1, depth of field 1, bloom 1, automatic exposure 1, lens 1", self.log)
+        self.assertIn("motion blur 1, bloom 1, automatic exposure 1, lens 1", self.log)
 
     def test_survives(self):
         self.assertNotIn("EXCEPTION #", self.log)
@@ -1532,35 +1532,6 @@ class MotionBlur(unittest.TestCase):
         self.assertNotRegex(self.log["sharp"], r"enhanced passes drawn")
         for which in ("blur", "sharp"):
             self.assertNotIn("EXCEPTION #", self.log[which])
-
-
-class DepthOfField(unittest.TestCase):
-    """Depth of field ([vkr] DepthOfField, an enhanced option, research 87) at the Golden Gate
-    mark, paused, switched on in the same scene: the city far off loses fine detail, the
-    player's car (in focus) keeps it."""
-
-    CITY = ("250x110+0+150", "600x70+400+130")     # the hillside of houses left of the panel, and seen through it
-    CAR = "400x60+440+870"                          # the car's back below the panel
-
-    @classmethod
-    def setUpClass(cls):
-        need_free_machine()
-        cls.dir, cls.log = paused_at_ggb("test-dof", shipped_ini(), "dof")
-
-    def test_the_city_softer(self):
-        for box in self.CITY:
-            with self.subTest(box=box):
-                on, off, again = (detail(self.dir / f"{s}.png", box) for s in ("on1", "off1", "off2"))
-                self.assertLess(on, 0.8 * off, f"fine detail {on:.4f} with depth of field, {off:.4f} without ({again:.4f} a second later)")
-
-    def test_the_car_sharp(self):
-        on, off = (detail(self.dir / f"{s}.png", self.CAR) for s in ("on1", "off1"))
-        self.assertGreater(on, 0.95 * off, f"the car's fine detail {on:.4f} with depth of field, {off:.4f} without")
-
-    def test_it_ran(self):
-        self.assertIn("vkr: depth of field on", self.log)
-        self.assertRegex(self.log, r"enhanced passes drawn in the last frame: .*depth of field 1")
-        self.assertNotIn("EXCEPTION #", self.log)
 
 
 def colour_mean(png, box):

@@ -337,15 +337,15 @@ static int make_env_map(void)
  * layer's bands (post = 0) or the modern mode's last step (post = 1). */
 /* post: 0 the 2D layer, 1 the final pass, 2 the ambient occlusion pass, 3 the reflection pass; the enhanced options'
  * (vkr_vk_post.inc): 4 the camera's motion, 5 the scene composed, 6 temporal smoothing, 7 their final pass;
- * (vkr_vk_post2.inc) 8 depth of field, 9 motion blur, 10 the bloom chain's halving, 11 its way back up.
+ * (vkr_vk_post2.inc) 8 motion blur, 9 the bloom chain's halving, 10 its way back up.
  * The window's pass (with its samples): 0, 1, 7; the occlusion pass's shape: 2, 4; all others the reflection pass's. */
 static int make_cover_pipeline(int post, VkPipeline *out)
 {
-    VkShaderModule fs[12] = { g_ov_fs, g_post_fs, g_ao_fs, g_refl_fs, g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs, g_dof_fs, g_mblur_fs, g_bdown_fs, g_bup_fs };
+    VkShaderModule fs[11] = { g_ov_fs, g_post_fs, g_ao_fs, g_refl_fs, g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs, g_mblur_fs, g_bdown_fs, g_bup_fs };
     int window = post == 0 || post == 1 || post == 7;
     VkPipelineShaderStageCreateInfo stages[2] = {
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = post ? g_post_vs : g_ov_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post >= 0 && post < 12 ? fs[post] : VK_NULL_HANDLE, .pName = "main" } };
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post >= 0 && post < 11 ? fs[post] : VK_NULL_HANDLE, .pName = "main" } };
     VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = post ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };

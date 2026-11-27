@@ -67,8 +67,7 @@ Modern look (experimental)
   MotionBlurStrength); bloom (bright light spreads a little into its surroundings;
   [vkr] Bloom, BloomStrength); automatic exposure (the brightness follows the scene
   over about a second, within limits: night stays night; [vkr] AutoExposure,
-  AutoExposureStrength); depth of field (your car and the street around it sharp,
-  the far distance gently softer; [vkr] DepthOfField, DepthOfFieldStrength); the lens
+  AutoExposureStrength); the lens
   (corners a little darker, colour fringes of a pixel or two towards the edges, fine
   film grain; [vkr] Lens, LensStrength); a physical sky (by day a clear sky worked out
   from the sun's height where the game's sky is blue, the sun's disc and glow; the

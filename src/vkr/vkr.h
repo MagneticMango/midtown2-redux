@@ -166,7 +166,6 @@ typedef struct {
     float bloom;                       /* bloom: 1 = the default share of light spread around */
     float auto_exposure;               /* automatic exposure: 1 = the full way towards the target brightness (within limits) */
     float lens;                        /* vignette, colour fringes towards the edges, film grain: 1 = the default amount */
-    float dof;                         /* depth of field: 1 = the default largest blur of the far distance */
     /* the sky and the haze (research 88): 0 = off */
     float sky;                         /* a physically based clear sky in the sky's coloured parts (kind VKR_KIND_SKY): 1 = all of them */
     float haze;                        /* aerial perspective: 1 = a clear day's haze */
@@ -225,7 +224,7 @@ int vkr_env_drawn(void); /* the last frame had the sky map */
 int vkr_motion_drawn(void); /* the last frame had motion vectors (research 84) */
 int vkr_taa_drawn(void); /* the last frame was smoothed with the earlier ones (research 86) */
 /* The camera effects the last frame had (research 87): bits of VKR_ENH_... */
-enum { VKR_ENH_MOTION_BLUR = 1, VKR_ENH_DOF = 2, VKR_ENH_BLOOM = 4, VKR_ENH_EXPOSURE = 8, VKR_ENH_LENS = 16 };
+enum { VKR_ENH_MOTION_BLUR = 1, VKR_ENH_BLOOM = 4, VKR_ENH_EXPOSURE = 8, VKR_ENH_LENS = 16 };
 unsigned vkr_enhanced_drawn(void);
 /* Automatic exposure: the light meter's last reading and the eye's state (log2 of the scene's
  * luminance), and the factor the picture is multiplied by (1 = none). */

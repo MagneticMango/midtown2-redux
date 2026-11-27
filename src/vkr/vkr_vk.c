@@ -76,8 +76,8 @@ typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4]
                  float enh[12][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
                                      * (fraction of the picture's width); [1] bloom: x its share (0 = off), y 1 / the levels summed; [2] automatic
                                      * exposure: x the factor (1 = none); [3] lens: x vignette, y colour fringes, z grain, w the frame's number (the
-                                     * grain's seed); [4] depth of field: x the largest radius in pixels (0 = off), y z the nearest and farthest focus
-                                     * (metres); [5] to [11] the sky and the haze (research 88; src/vkr/sky.h, sky_values) */
+                                     * grain's seed); [4] unused (was depth of field, removed: research 87);
+                                     * [5] to [11] the sky and the haze (research 88; src/vkr/sky.h, sky_values) */
                  float mat[3][4];   /* the physical materials (research 89; src/vkr/material.h, mat_values; MAT_SLOTS rows): 0 = off */ } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;
 typedef struct { float count[4], pos[VKR_MAX_LOCAL_LIGHTS][4], col[VKR_MAX_LOCAL_LIGHTS][4], dir[VKR_MAX_LOCAL_LIGHTS][4], ext[VKR_MAX_LOCAL_LIGHTS][4]; } local_ubo; /* the lights at places, one block per frame */
@@ -318,7 +318,7 @@ static int make_image_in(VkImage *img, VkDeviceMemory *mem, VkImageView *view, u
 
 /* the enhanced options' passes (vkr_vk_post.inc): what the parts before it need of them */
 static VkImageView g_vel_view, g_taa_view[2];
-static VkShaderModule g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs, g_dof_fs, g_mblur_fs, g_bdown_fs, g_bup_fs; /* (the last four: vkr_vk_post2.inc) */
+static VkShaderModule g_mcam_fs, g_compose_fs, g_taa_fs, g_final_fs, g_mblur_fs, g_bdown_fs, g_bup_fs; /* (the last three: vkr_vk_post2.inc) */
 static int enh_shaders(void);
 static int enh_images(void);
 static void enh_destroy_images(void);

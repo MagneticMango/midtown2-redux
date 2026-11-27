@@ -46,8 +46,6 @@ static menu_item g_menu[] = {
     { "BLOOM STRENGTH", MENU_PERCENT, &g_bloom_strength, "BloomStrength", 10, 300 },
     { "AUTOMATIC EXPOSURE", MENU_SWITCH, &g_autoexp, "AutoExposure", 0, 0 },
     { "EXPOSURE ADAPTATION", MENU_PERCENT, &g_autoexp_strength, "AutoExposureStrength", 10, 100 },
-    { "DEPTH OF FIELD", MENU_SWITCH, &g_dof, "DepthOfField", 0, 0 },
-    { "DEPTH OF FIELD STRENGTH", MENU_PERCENT, &g_dof_strength, "DepthOfFieldStrength", 10, 300 },
     { "LENS: VIGNETTE, FRINGES, GRAIN", MENU_SWITCH, &g_lens, "Lens", 0, 0 },
     { "LENS STRENGTH", MENU_PERCENT, &g_lens_strength, "LensStrength", 10, 300 },
     { "SKY AND AIR", MENU_HEADING, NULL, NULL, 0, 0 },
@@ -64,7 +62,7 @@ static menu_item g_menu[] = {
 static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
-        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur }, { "dof", "depth of field", &g_dof },
+        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur },
         { "sky", "sky", &g_sky }, { "haze", "haze", &g_haze }, { "materials", "materials", &g_materials },
     };
     unsigned k;
@@ -137,7 +135,6 @@ static void read_settings(void)
     g_lens = cfg_int("vkr", "Lens", 0); g_lens_strength = (float)cfg_int("vkr", "LensStrength", 100) / 100.0f; /* enhanced options, research 87 */
     g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f;
     g_mblur = cfg_int("vkr", "MotionBlur", 0); g_mblur_strength = (float)cfg_int("vkr", "MotionBlurStrength", 50) / 100.0f;
-    g_dof = cfg_int("vkr", "DepthOfField", 0); g_dof_strength = (float)cfg_int("vkr", "DepthOfFieldStrength", 30) / 100.0f;
     g_sky = cfg_int("vkr", "Sky", 0); g_sky_strength = (float)cfg_int("vkr", "SkyStrength", 100) / 100.0f; /* enhanced options, research 88 */
     g_haze = cfg_int("vkr", "Haze", 0); g_haze_strength = (float)cfg_int("vkr", "HazeStrength", 100) / 100.0f;
     g_materials = cfg_int("vkr", "Materials", 0); g_material_shine = (float)cfg_int("vkr", "MaterialShine", 100) / 100.0f; /* enhanced option, research 89 */

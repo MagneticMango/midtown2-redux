@@ -126,8 +126,8 @@ further graphics work):
    line in the log: done; the city's draws joined: done; motion vectors; the city kept
    between frames: tried on the processor's side, slower, left for ray tracing), then
    materials (done), temporal smoothing (done) and motion blur (done), sky and haze (done,
-   research 88; the owner's eye and the Nvidia machine owed), exposure, bloom and lens,
-   depth of field (all four done, research 87; the owner's eye and the Nvidia machine
+   research 88; the owner's eye and the Nvidia machine owed), exposure, bloom and lens
+   (all three done, research 87; depth of field built and dropped by the owner's verdict, 2026-11-27; the owner's eye and the Nvidia machine
    owed; open: with automatic exposure on, pausing lightens the picture, the meter reads
    the pause panel), materials (done, research 89; the owner's eye and the Nvidia machine
    owed). The first tier is complete: items 1 to 4 below are next. Today's modern look is the base: every new
@@ -169,7 +169,7 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights; police (72) and traffic (78) behind the camera |
 | 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
-| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | done (82 to 89): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure, motion blur, depth of field (87); sky and haze (88); physical materials (89): the first tier is complete |
+| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | done (82 to 89): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure, motion blur (87; depth of field built, then dropped); sky and haze (88); physical materials (89): the first tier is complete |
 | 11 | Ray tracing, VR | later (the device offers ray queries under Wine here: 83) |
 
 **Step 8, surface detail.** The game's textures are flat pictures of 64 to 256 pixels.

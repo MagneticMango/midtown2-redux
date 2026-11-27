@@ -2969,6 +2969,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       of the car); the shaders' variants without multisampling (the kit and the tests use
       4x). Automatic exposure at night sits at its limit (+0.6 stops), in effect a fixed
       lift there.
+    - Dropped: depth of field (2026-11-27). The owner looked at it live and found it "just
+      terrible"; asked whether to redo it subtly or drop it, the owner chose to drop it.
+      The pass, `dof.frag`, its settings (`[vkr] DepthOfField`, `DepthOfFieldStrength`),
+      menu line, switch file and race class are gone; `frame_ubo.enh[4]` is unused. The
+      cover pipelines after the temporal smoothing are numbered 8 motion blur, 9 and 10
+      the bloom chain. What is written above about it stays as the record of what was
+      built.
 
 88. **The sky and the haze, two enhanced options** (2026-11-27; `[vkr] Sky`, `SkyStrength`,
     `[vkr] Haze`, `HazeStrength`, each off as shipped; AMD, the Golden Gate mark at 1280x960

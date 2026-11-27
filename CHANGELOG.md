@@ -26,10 +26,6 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   brightness follows the scene over about a second, as a camera's light meter does; by
   day in the city it stays as it was, a dark scene is lifted by at most 0.6 stops, so
   night stays night (`[vkr] AutoExposure`, `AutoExposureStrength`). [87]
-- **Depth of field** (an enhanced option, off as installed): your car and the street
-  around it stay sharp, what lies farther gets gently softer the farther away it is, as
-  through a real lens; nothing blurred is laid over the car (`[vkr] DepthOfField`,
-  `DepthOfFieldStrength`). [87]
 - **The lens** (an enhanced option, off as installed): corners a little darker, colour
   fringes of a pixel or two towards the edges and fine film grain, as a real camera
   gives (`[vkr] Lens`, `LensStrength`). A point or three more load on the graphics card

@@ -65,7 +65,6 @@ case "$CMD" in
   materials) : > "$RUN/game/mm2fix.materials" ;;  # module vkr, enhanced option: the physical materials on or off (research 89)
   exposure) : > "$RUN/game/mm2fix.exposure" ;;  # module vkr, enhanced option: automatic exposure on or off (research 87)
   motionblur) : > "$RUN/game/mm2fix.motionblur" ;;  # module vkr, enhanced option: motion blur on or off (research 87)
-  dof) : > "$RUN/game/mm2fix.dof" ;;          # module vkr, enhanced option: depth of field on or off (research 87)
   batch) : > "$RUN/game/mm2fix.batch" ;;       # module vkr: the city's draws joined or one by one (research 83; the picture must not change)
   mark) : > "$RUN/game/mm2fix.mark" ;;   # module where: log the position and dump the frame to game/mm2fix.markN.frame
   fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;

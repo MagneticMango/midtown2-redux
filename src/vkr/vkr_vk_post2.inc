@@ -1,6 +1,6 @@
 /* Part of vkr_vk.c (included by vkr_vk_post.inc, shares its state): the camera effects among
  * the enhanced options (research 87). They run in the enhanced options' chain after the scene
- * was composed and, if that is on, smoothed: depth of field and motion blur each from one
+ * was composed and, if that is on, smoothed: motion blur from one
  * picture into the other of a pair (the composed one and a scratch picture of the same
  * shape); the bloom chain (halvings of the picture and back up, bloom.frag), one of whose
  * small levels automatic exposure reads back for the processor's light meter; then the final
@@ -12,8 +12,6 @@
 #include "bloom_up_frag.h"
 #include "mblur_frag.h"
 #include "mblur_ms_frag.h"
-#include "dof_frag.h"
-#include "dof_ms_frag.h"
 
 static VkImage g_scr; static VkDeviceMemory g_scr_mem; static VkImageView g_scr_view; /* the scratch picture */
 static VkFramebuffer g_scr_fb; static VkDescriptorSet g_scr_set;
@@ -28,7 +26,7 @@ static VkImage g_bd[CAMFX_LEVELS], g_bu[CAMFX_LEVELS]; static VkDeviceMemory g_b
 static VkImageView g_bd_view[CAMFX_LEVELS], g_bu_view[CAMFX_LEVELS]; static VkFramebuffer g_bd_fb[CAMFX_LEVELS], g_bu_fb[CAMFX_LEVELS];
 static VkDescriptorSet g_bd_set[CAMFX_LEVELS];
 static int g_nb, g_bw[CAMFX_LEVELS], g_bh[CAMFX_LEVELS];
-static VkPipeline g_bdown_pipe, g_bup_pipe, g_mblur_pipe, g_dof_pipe;
+static VkPipeline g_bdown_pipe, g_bup_pipe, g_mblur_pipe;
 
 static int cam_shaders(void)
 {
@@ -36,8 +34,6 @@ static int cam_shaders(void)
     int ms = g_samples != VK_SAMPLE_COUNT_1_BIT; /* (the shaders that read the scene's depth: its first sample) */
     m.codeSize = ms ? sizeof(mblur_ms_frag) : sizeof(mblur_frag); m.pCode = ms ? mblur_ms_frag : mblur_frag;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mblur_fs));
-    m.codeSize = ms ? sizeof(dof_ms_frag) : sizeof(dof_frag); m.pCode = ms ? dof_ms_frag : dof_frag;
-    CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_dof_fs));
     m.codeSize = sizeof(bloom_frag); m.pCode = bloom_frag;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_bdown_fs));
     m.codeSize = sizeof(bloom_up_frag); m.pCode = bloom_up_frag;
@@ -50,7 +46,7 @@ static float cam_meter_read(int slot, float strength); /* (automatic exposure, b
 /* What the camera effects need of the chain this frame. */
 static int cam_wanted(const vkr_frame *f)
 {
-    return f->lens > 0.0f || f->bloom > 0.0f || f->auto_exposure > 0.0f || f->dof > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn);
+    return f->lens > 0.0f || f->bloom > 0.0f || f->auto_exposure > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn);
 }
 
 /* One picture of the bloom chain and its pass. */
@@ -114,11 +110,6 @@ static void cam_ubo(frame_ubo *u, const vkr_frame *f, int road_view, int modern)
         u->enh[0][0] = f->motion_blur;     /* the shutter: the share of the frame's time it is open */
         u->enh[0][1] = 0.04f;              /* the longest blur: 4 % of the picture's width */
         u->enh[0][2] = (float)(g_serial & 0xFFFFFu);
-    }
-    if (f->dof > 0.0f) {
-        u->enh[4][0] = 0.006f * (float)g_extent.width * f->dof; /* the largest blur's radius in pixels (far away): 0.6 % of the width at 100 % */
-        u->enh[4][1] = 3.0f; u->enh[4][2] = 40.0f;               /* the focus (the car) is kept within 3 and 40 m */
-        u->enh[4][3] = 4.0f;                                      /* sharp out to four times that: the street around the car */
     }
     if (f->bloom > 0.0f && g_nb >= 2) {
         u->enh[1][0] = 0.05f * f->bloom;   /* the bloom's share of the picture */
@@ -275,23 +266,17 @@ static void cam_meter_copy(VkCommandBuffer cmd, int slot, int level)
 static VkDescriptorSet cam_chain(VkCommandBuffer cmd, const vkr_frame *f, int slot, uint32_t view, VkDescriptorSet set)
 {
     int W = (int)g_extent.width, H = (int)g_extent.height;
-    if (f->dof > 0.0f && (g_dof_pipe || make_cover_pipeline(8, &g_dof_pipe))) {
-        int to_scr = set != g_scr_set;
-        cam_pass(cmd, to_scr ? g_scr_fb : g_comp_fb, W, H, g_dof_pipe, set, slot, view, NULL);
-        set = to_scr ? g_scr_set : g_comp_set;
-        g_enh_drawn |= VKR_ENH_DOF;
-    }
-    if (f->motion_blur > 0.0f && f->motion && g_motion_drawn && (g_mblur_pipe || make_cover_pipeline(9, &g_mblur_pipe))) {
+    if (f->motion_blur > 0.0f && f->motion && g_motion_drawn && (g_mblur_pipe || make_cover_pipeline(8, &g_mblur_pipe))) {
         int to_scr = set != g_scr_set;
         cam_pass(cmd, to_scr ? g_scr_fb : g_comp_fb, W, H, g_mblur_pipe, set, slot, view, NULL);
         set = to_scr ? g_scr_set : g_comp_set;
         g_enh_drawn |= VKR_ENH_MOTION_BLUR;
     }
-    if (f->bloom > 0.0f && g_nb >= 2 && (g_bdown_pipe || make_cover_pipeline(10, &g_bdown_pipe)) && (g_bup_pipe || make_cover_pipeline(11, &g_bup_pipe))) {
+    if (f->bloom > 0.0f && g_nb >= 2 && (g_bdown_pipe || make_cover_pipeline(9, &g_bdown_pipe)) && (g_bup_pipe || make_cover_pipeline(10, &g_bup_pipe))) {
         cam_bloom(cmd, set, slot, view, g_nb - 1, 1);
         g_enh_drawn |= VKR_ENH_BLOOM;
     }
-    if (f->auto_exposure > 0.0f && g_nb >= 2 && (g_bdown_pipe || make_cover_pipeline(10, &g_bdown_pipe))) {
+    if (f->auto_exposure > 0.0f && g_nb >= 2 && (g_bdown_pipe || make_cover_pipeline(9, &g_bdown_pipe))) {
         int level = camfx_meter_level(g_bw, g_nb);
         if (!(g_enh_drawn & VKR_ENH_BLOOM)) cam_bloom(cmd, set, slot, view, level, 0); /* (the halvings down to the meter's level only) */
         cam_meter_copy(cmd, slot, level);
