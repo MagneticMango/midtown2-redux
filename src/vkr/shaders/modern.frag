@@ -35,7 +35,7 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 prevviewproj;
     vec4 motion;
     vec4 taa;
-    vec4 enh[12];      // the enhanced options (vkr_vk.c, frame_ubo); here [5] to [11]: the sky and the haze (src/vkr/sky.h)
+    vec4 enh[12];      // the enhanced options (vkr_vk.c, frame_ubo); here [3] the fog (src/vkr/fog.h), [5] to [11] the sky (src/vkr/sky.h)
     vec4 mat[3];       // the physical materials (research 89; src/vkr/material.h, material.glsl): [0].x = 0 when off
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
@@ -78,7 +78,7 @@ vec3 env(vec3 d)
 
 #include "noise.glsl"
 
-// The sky and the haze (research 88; enhanced options): the same as src/vkr/sky.h, whose
+// The sky (research 88; an enhanced option): the same as src/vkr/sky.h, whose
 // host test checks it. fr.enh[5].xyz the way to the sun; [6], [7], [8] Perez A B C D of
 // brightness and colour, [9].xyz their E, [9].w and [10].xy the scales.
 float sky_perez(vec4 k, float e, float ct, float g)
@@ -115,17 +115,18 @@ vec3 sky_shaped(vec3 game, vec3 v)
     float k = b > 1e-9 ? clamp(dot(sky_clear(v), vec3(0.2126, 0.7152, 0.0722)) / b, 0.5, 2.5) : 1.0; // SKY_SHAPE_LOW, SKY_SHAPE_HIGH
     return game * k;
 }
-// The haze's own light per channel (research 92; sky.h, sky_air): the molecules' share (tr) in
-// the clear sky's blue, the aerosols' (ta) in the haze colour.
-vec3 sky_air(vec3 blue, vec3 fogc, vec3 tr, float ta)
+
+// The distance fog reshaped (research 95; enhanced option Fog; src/vkr/fog.h, fog_seen, whose
+// host test checks it): how much of a surface is seen, from the game's linear visibility and
+// the surface's height. enh[3]: x strength (0 = the game's fog), y the low share.
+float fog_seen(float game, float y)
 {
-    vec3 sum = tr + vec3(ta);
-    return mix(fogc, (tr * blue + ta * fogc) / max(sum, vec3(1e-12)), step(vec3(1e-12), sum));
-}
-float haze_path(float y0, float y1, float d, float h) // the aerosols' optical depth per unit of their sea-level extinction, thinning with height
-{
-    float x = (y1 - y0) / h, f = abs(x) > 1e-3 ? (1.0 - exp(-x)) / x : 1.0 - 0.5 * x;
-    return exp(-max(y0, 0.0) / h) * d * f;
+    float f = 1.0 - clamp(game, 0.0, 1.0);
+    if (fr.enh[3].x <= 0.0) return 1.0 - f;
+    float late = pow(f, 1.0 + 2.0 * fr.enh[3].x); // FOG_LATE
+    float low = exp(-max(y - 0.0, 0.0) / 60.0); // FOG_GROUND, FOG_THIN
+    float h = late * (1.0 - fr.enh[3].y + fr.enh[3].y * low);
+    return 1.0 - clamp(max(h, smoothstep(0.8, 1.0, f)), 0.0, 1.0); // FOG_END_FROM: the end stays hidden
 }
 
 // 0 within the sun shadows' reach, 1 beyond it.
@@ -150,6 +151,7 @@ void main()
 {
     int flags = int(dr.emissive_flags.w);
     int kind = int(dr.depth.w);
+    float vis = fog_seen(vfog, vworld.y); // how much the fog leaves of this surface (research 95: the game's, or reshaped)
     vec4 c = vcol;
     // How the place in the world and in the texture change from one screen pixel to the
     // next, taken here once for everything below. Taken inside a branch that only some
@@ -422,7 +424,7 @@ void main()
     bool solid_kind = kind != 1 && kind != 8 && kind != 9 && kind != 10;
     bool water = (flags & 256) != 0; // the sea, a river: told by the game's name for the texture
     if (fr.misc.y > 0.0 && solid_kind && (flags & 64) == 0) {
-        float strength = min(fr.misc.y, 1.0) * clamp(vfog, 0.0, 1.0);
+        float strength = min(fr.misc.y, 1.0) * vis;
         vec3 view = normalize(vworld - fr.cam.xyz);
         if (water) {
             // Water: a moving surface that shows the sky, more the flatter one looks at it,
@@ -565,7 +567,7 @@ void main()
         vec3 gseen = env(gr) * 0.2;
         for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; gseen += env(normalize(gr + (gside * cos(a) + gover * sin(a)) * (i % 2 == 0 ? 0.22 : 0.11))) * 0.1; }
         if (fr.sun.w > 0.0) gseen += vec3(1.0, 0.93, 0.8) * 5.0 * pow(max(dot(gr, -fr.sun.xyz), 0.0), 300.0) * sun; // the sun itself in the pane
-        mirrored += gseen * gamount * clamp(vfog, 0.0, 1.0);
+        mirrored += gseen * gamount * vis;
         c.a = mix(c.a, 1.0, 0.7 * gamount);
         c.rgb *= 1.0 - 0.5 * gamount;
     }
@@ -627,12 +629,12 @@ void main()
                 vec3 r = reflect(view, pane);
                 if (fr.sun.w > 0.0) { // the sun in the pane: a small bright flash and a wider sheen round it
                     float toward = max(dot(r, -fr.sun.xyz), 0.0);
-                    mirrored += vec3(1.0, 0.93, 0.8) * (6.0 * pow(toward, 400.0) + 0.35 * pow(toward, 30.0)) * glassy * sun * clamp(vfog, 0.0, 1.0);
+                    mirrored += vec3(1.0, 0.93, 0.8) * (6.0 * pow(toward, 400.0) + 0.35 * pow(toward, 30.0)) * glassy * sun * vis;
                 }
                 vec3 side = normalize(cross(r, abs(r.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), over = cross(r, side);
                 vec3 seen = env(r) * 0.4; // old glass is not a perfect mirror: the mean over a small cone
                 for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708; seen += env(normalize(r + (side * cos(a) + over * sin(a)) * 0.06)) * 0.15; }
-                mirrored += seen * amount * clamp(vfog, 0.0, 1.0);
+                mirrored += seen * amount * vis;
                 c.rgb *= 1.0 - 0.5 * amount;
             }
         }
@@ -670,7 +672,7 @@ void main()
         sum *= fr.local.y;
         float much = dot(sum, vec3(0.3, 0.5, 0.2));
         sum /= 1.0 + much / 12.0;
-        lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * clamp(vfog, 0.0, 1.0);
+        lamps = pow(max(own, vec3(0.0)), vec3(2.2)) * sum * vis;
         if ((flags & 1024) != 0) lamps *= 0.15; // a see-through pane: a beam goes through it, little of it shows on the glass
         lamps *= 1.0 + 1.3 * ground_paint; // road paint has glass beads in it: it throws a headlight's light back
     }
@@ -688,12 +690,13 @@ void main()
         if (dot(ground_n, ground_n) > 0.0) mn = ground_n;                    // the sides of the pavement's joints
         if (dot(mn, mview) > 0.0) mn = -mn;
         float mamount = (1.0 - map_glass) * ((flags & 2048) != 0 ? 1.0 - clamp(fr.misc.x, 0.0, 1.0) : 1.0); // (wet ground mirrors in its own way)
-        mat_shade(c.rgb, lamps, flags, albedo, uv, ground_paint, mn, mview, vworld, sun, game_light, mamount, clamp(vfog, 0.0, 1.0));
+        mat_shade(c.rgb, lamps, flags, albedo, uv, ground_paint, mn, mview, vworld, sun, game_light, mamount, vis);
     }
-    // The sky and the haze (research 88; enhanced options, values 0 when off: then nothing
-    // here runs and the game's fog fades to its own colour as before).
+    // The sky (research 88; an enhanced option, values 0 when off: then nothing here runs and
+    // the game's fog fades to its own colour as before; the haze once here was dropped for the
+    // reshaped fog, research 95).
     vec3 fogc = fr.fogcolor.rgb; // what the game's fog fades to
-    if (fr.enh[5].w > 0.0 || fr.enh[10].z > 0.0 || fr.enh[11].x > 0.0) {
+    if (fr.enh[5].w > 0.0 || fr.enh[10].z > 0.0) {
         vec3 to = vworld - fr.cam.xyz;
         float dist = length(to);
         vec3 v = dist > 1e-4 ? to / dist : vec3(0.0, 1.0, 0.0);
@@ -720,27 +723,9 @@ void main()
             float ring = 0.8 * exp(-off * 2000.0) + 0.25 * exp(-off * 150.0);
             lamps = sky_clear(fr.enh[5].xyz) * (20.0 * disc + ring) * (1.0 - 0.5 * cloud) * fr.enh[10].z;
         }
-        if (fr.enh[11].x > 0.0 && kind != 1 && (flags & 8) != 0) { // (what the game fogs: its world; not the pause panel, which it draws into the scene with a camera of its own)
-            // Haze: the surface's light dimmed on its way (Rayleigh's blue more than red, the
-            // aerosols thinning with height) and the air's own light in its place. Light that
-            // is added (glows) is dimmed only.
-            vec3 tr = vec3(5.8e-6, 13.5e-6, 33.1e-6) * fr.enh[11].z * dist;
-            float ta = fr.enh[11].x * haze_path(fr.cam.y, vworld.y, dist, fr.enh[11].y);
-            vec3 t = exp(-(tr + vec3(ta)));
-            // the air's own light (research 92): the molecules' share in the clear sky's blue 30
-            // degrees up along the view (the haze colour where the model has no share), the
-            // aerosols' in the air's colour as before
-            vec3 along = vec3(v.x, 0.0, v.z);
-            along = dot(along, along) > 1e-8 ? normalize(along) : vec3(1.0, 0.0, 0.0);
-            vec3 blue = mix(fogl, sky_clear(along * 0.866 + vec3(0.0, 0.5, 0.0)), fr.enh[10].w);
-            vec3 l = pow(max(c.rgb, vec3(0.0)), vec3(2.2));
-            l = (flags & 64) != 0 ? l * t : l * t + sky_air(blue, air, tr, ta) * (1.0 - t);
-            c.rgb = pow(l, vec3(1.0 / 2.2));
-            mirrored *= t; lamps *= t; mirror *= dot(t, vec3(1.0 / 3.0));
-        }
     }
-    mirror *= clamp(vfog, 0.0, 1.0); // what the haze has swallowed mirrors nothing
-    vec3 shown = mix(fogc, c.rgb, vfog);
+    mirror *= vis; // what the fog has swallowed mirrors nothing
+    vec3 shown = mix(fogc, c.rgb, vis);
     if (dr.depth.z > 0.5) { // debugging: tint by what the draw belongs to (kind + 1)
         const vec3 tint[12] = vec3[12](vec3(1, 0, 1), vec3(0.3, 0.6, 1), vec3(0.6, 0.6, 0.6), vec3(0.9, 0.6, 0.2), vec3(1, 0.1, 0.1), vec3(1, 1, 0),
                                        vec3(0.1, 0.8, 0.1), vec3(0, 1, 1), vec3(0, 0, 0), vec3(1, 1, 1), vec3(0.6, 0.2, 1), vec3(1, 0, 1));

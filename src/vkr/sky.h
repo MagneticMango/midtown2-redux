@@ -1,4 +1,5 @@
-/* Plain logic of the sky and the haze (research 88; enhanced options, both off as shipped):
+/* Plain logic of the sky (research 88; an enhanced option, off as shipped; the haze once here
+ * was dropped for the reshaped fog, research 95, src/vkr/fog.h):
  * what the processor works out for them each frame, mirrored by modern.frag.
  *
  * The clear sky is the analytic daylight model of Preetham, Shirley and Smits (1999): its
@@ -13,13 +14,6 @@
  * brighter, and the whole view went white), and the colour is SKY_SATURATION times as far
  * from grey as the model's (Preetham's day sky is paler than a photograph of one).
  *
- * The haze: light from a surface at distance d is dimmed by exp(-tau) and replaced by
- * in-scattered light. tau is Rayleigh's (blue more than red) plus the aerosols' (grey), the
- * latter thinning with height (exponential, SKY_HAZE_HEIGHT). The game's world is small: its
- * far city stands about a kilometre away and its own fog ends there, so the air is taken
- * SKY_HAZE_SCALE times as thick as real air to show what a real view shows over several
- * kilometres.
- *
  * What the renderer passes to the shaders (frame_ubo.enh[5] to [11], SKY_SLOTS values of four):
  *   [5]  xyz the way to the sun (unit), w the model's share in the sky's clear parts (0 = none: the sky off, night, a low sun)
  *   [6]  Perez coefficients A B C D of the brightness Y
@@ -28,10 +22,8 @@
  *   [9]  E of Y, x, y; w = Y's scale (the zenith's brightness over F(0, the sun's angle), in
  *        the picture's linear light)
  *   [10] x's scale, y's scale; z = the sun's disc and glow, also with a low sun (0 = none: the sky off, night, overcast);
- *        w = the model's share in the colour of the haze and the fog (the rest: the game's haze colour)
- *   [11] x = the aerosols' extinction at sea level per metre (0 = the haze off), y = their
- *        height scale in metres, z = Rayleigh's multiplier (SKY_HAZE_SCALE, 0 with the haze
- *        off), w = the brightness the sky rolls off towards (linear light)
+ *        w = the model's share in the colour the fog fades to (the rest: the game's haze colour)
+ *   [11] xyz unused (the haze's until research 95), w = the brightness the sky rolls off towards (linear light)
  * With [5].w above 0 the game's own fog fades to the sky's colour in each direction.
  * No allocation, no state of its own. */
 #ifndef VKR_SKY_H
@@ -44,10 +36,6 @@
 #define SKY_ANCHOR 0.75f          /* the clear horizon at right angles to the sun, against the game's haze colour */
 #define SKY_CAP 3.0f              /* the brightness the sky rolls off towards, in those units */
 #define SKY_SATURATION 1.3f
-#define SKY_HAZE_BETA 2.0e-5f     /* the aerosols' extinction at sea level on such a day, per metre (visibility about 50 km... */
-#define SKY_HAZE_SCALE 4.0f       /* ...over a world about this much smaller than it looks; 8 until research 92: on top of the game's own fog it greyed the hill and the city) */
-#define SKY_HAZE_HEIGHT 600.0f    /* metres over which the aerosols thin to 1/e: hazier over the bay than on the hills */
-static const float sky_rayleigh[3] = { 5.8e-6f, 13.5e-6f, 33.1e-6f }; /* Rayleigh's extinction at sea level per metre, red green blue */
 
 static inline float sky_lum(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
 static inline float sky_clampf(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
@@ -144,18 +132,18 @@ static inline void sky_weather(int weather, float *clear, float *sun, float *thi
 /* The display value of the game's haze colour as linear light. */
 static inline float sky_linear(float d) { return d > 0.0f ? powf(d, 2.2f) : 0.0f; }
 
-/* Everything the shaders get for one view. sky, haze: the options' strengths (0 = off; sky
- * 1 = the clear parts all the model's, haze 1 = SKY_HAZE_BETA). travel, colour: the game's
- * sun (sky_daylight); fog: the view's haze colour (display values). With both strengths 0
- * every value is 0: the shaders leave the picture as it was. */
-static inline void sky_values(float sky, float haze, const float travel[3], const float colour[3], int weather, const float fog[3], float (*e)[4] /* SKY_SLOTS rows */)
+/* Everything the shaders get for one view. sky: the option's strength (0 = off; 1 = the clear
+ * parts all the model's). travel, colour: the game's sun (sky_daylight); fog: the view's haze
+ * colour (display values). With the strength 0 every value is 0: the shaders leave the
+ * picture as it was. */
+static inline void sky_values(float sky, const float travel[3], const float colour[3], int weather, const float fog[3], float (*e)[4] /* SKY_SLOTS rows */)
 {
     float toward[3], len = sqrtf(travel[0] * travel[0] + travel[1] * travel[1] + travel[2] * travel[2]), day, clear, sun, thick, ts, f0[3], side[3], want, have, ct, g, high;
     float cy[5], cx[5], cc[5];
     sky_model m;
     int i;
     memset(e, 0, sizeof(float) * SKY_SLOTS * 4);
-    if (!(sky > 0.0f) && !(haze > 0.0f)) return;
+    if (!(sky > 0.0f)) return;
     if (len > 1e-6f) {
         float unit[3];
         for (i = 0; i < 3; i++) { unit[i] = travel[i] / len; toward[i] = -unit[i]; }
@@ -191,30 +179,10 @@ static inline void sky_values(float sky, float haze, const float travel[3], cons
     want = SKY_ANCHOR * sky_lum(f0); have = e[4][3] * sky_perez(cy, ct, g);
     e[4][3] *= have > 1e-9f ? want / (1.0f - 1.0f / SKY_CAP) / have : 0.0f;
     e[6][3] = want > 1e-9f ? SKY_CAP * want : 0.0f;
-    e[0][3] = sky > 0.0f ? sky_clampf(sky, 0.0f, 1.0f) * day * clear * high : 0.0f;
-    e[5][2] = sky > 0.0f ? sky_clampf(sky, 0.0f, 1.0f) * day * sun : 0.0f;
-    e[5][3] = sky > 0.0f ? e[0][3] : day * clear;
-    e[6][0] = haze > 0.0f ? SKY_HAZE_BETA * SKY_HAZE_SCALE * haze * thick : 0.0f;
-    e[6][1] = SKY_HAZE_HEIGHT;
-    e[6][2] = haze > 0.0f ? SKY_HAZE_SCALE * haze : 0.0f;
-}
-
-/* The haze's optical depth (aerosols only, per unit of their sea-level extinction) along
- * the straight path from a camera at height y0 to a point at height y1, d metres away:
- * the integral of exp(-height / H) along it. */
-static inline float sky_haze_path(float y0, float y1, float d, float H)
-{
-    float x = (y1 - y0) / H, f = fabsf(x) > 1e-3f ? (1.0f - expf(-x)) / x : 1.0f - 0.5f * x;
-    return expf(-(y0 > 0.0f ? y0 : 0.0f) / H) * d * f;
-}
-
-/* How much of a surface's light gets through the haze (red, green, blue), as modern.frag
- * works it out from the packed values: from a camera at height y0 to a point at height y1, d
- * metres away. */
-static inline void sky_haze_through(const float e[SKY_SLOTS][4], float y0, float y1, float d, float t[3])
-{
-    int i;
-    for (i = 0; i < 3; i++) t[i] = e[6][0] > 0.0f ? expf(-(sky_rayleigh[i] * e[6][2] * d + e[6][0] * sky_haze_path(y0, y1, d, e[6][1]))) : 1.0f; /* (off: the shader does not run it) */
+    e[0][3] = sky_clampf(sky, 0.0f, 1.0f) * day * clear * high;
+    e[5][2] = sky_clampf(sky, 0.0f, 1.0f) * day * sun;
+    e[5][3] = e[0][3];
+    (void)thick;
 }
 
 
@@ -245,18 +213,4 @@ static inline void sky_shaped(const float e[SKY_SLOTS][4], const float game[3], 
     for (i = 0; i < 3; i++) rgb[i] = game[i] * k;
 }
 
-/* The light the haze puts in place of what it dims, per channel (research 92): each part of
- * the air scatters in its own colour, in proportion to its share of the dimming: the air's
- * molecules (Rayleigh: tr, their optical depth per channel) the blue of the clear sky
- * (blue: linear light; modern.frag takes the model 30 degrees up in the direction looked
- * along), the aerosols (ta) the haze colour (fog: linear light). Before, all of it was the
- * haze colour, which by day is pale, and the far city went grey. */
-static inline void sky_air(const float blue[3], const float fog[3], const float tr[3], float ta, float air[3])
-{
-    int i;
-    for (i = 0; i < 3; i++) {
-        float sum = tr[i] + ta;
-        air[i] = sum > 1e-12f ? (tr[i] * blue[i] + ta * fog[i]) / sum : fog[i];
-    }
-}
 #endif

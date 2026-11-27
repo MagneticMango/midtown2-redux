@@ -82,8 +82,8 @@ static int g_tex_retry = 60; /* a texture the renderer refused is tried again af
 static LONGLONG st_tex_refused, st_tex_waiting; /* textures refused by the renderer; uses of one while it waits for its next try */
 static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: temporal smoothing and its sharpening (research 86) */
 /* enhanced options, the camera effects (research 87): each a switch and a strength (vkr_settings.inc) */
-static int g_mblur, g_bloom, g_autoexp, g_lens; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f, g_lens_strength = 1.0f;
-static int g_sky, g_haze; static float g_sky_strength = 1.0f, g_haze_strength = 1.0f; /* enhanced options: the sky and the haze (research 88) */
+static int g_mblur, g_bloom, g_autoexp; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f; /* (the lens was dropped: research 87) */
+static int g_sky, g_fog; static float g_sky_strength = 1.0f, g_fog_strength = 1.0f, g_fog_low = 0.0f; /* enhanced options: the sky (research 88) and the fog reshaped (research 95; the haze before it was dropped) */
 static int g_materials; static float g_material_shine = 1.0f; /* enhanced option: physical materials (research 89) */
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
 static int g_report_car; /* [vkr] ReportCar=n: list what we make of each piece of the car nearest the camera, n times (diagnostic) */
@@ -137,7 +137,7 @@ static unsigned long long cur_capture_ticks; /* this frame's capture so far, in 
 static int g_capture_timed = 1;
 static LONGLONG st_capture_frames; /* frames whose capture was timed */
 static LONG st_frames, st_draws, st_skipped, st_tex_uploads, st_vb_copies, st_camera_changes, st_mismatch;
-static DWORD st_last_log;
+static DWORD st_last_log, g_stats_every = 10000; /* the statistics lines' interval, ms; [vkr] TestStatsEvery (seconds, a test aid: the race tests wait for lines, not a fixed time) */
 
 static float as_float(DWORD v) { float f; memcpy(&f, &v, 4); return f; } /* some render states hold floats */
 static LONGLONG now_us(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * 1000000 / g_qpf.QuadPart; }
@@ -259,16 +259,15 @@ static int present_frame(IDirectDrawSurface7 *rend)
             memcpy(f_frame.sun_dir, f_sets[k].lights[best].dir, 12);
             f_frame.shadow_strength = g_shadow_strength * by_weather[weather];
         }
-        /* the sky and the haze (research 88) need module scene: the sky's draws and the weather */
+        /* the sky (research 88) needs module scene: the sky's draws and the weather */
         f_frame.weather = weather;
         f_frame.sky = g_sky && weather >= 0 ? g_sky_strength : 0.0f;
-        f_frame.haze = g_haze && weather >= 0 ? g_haze_strength : 0.0f;
         f_frame.materials = g_materials && weather >= 0 ? g_material_shine : 0.0f; /* (research 89: needs the kinds of module scene) */
     }
+    f_frame.fog = g_fog ? g_fog_strength : 0.0f; f_frame.fog_low = g_fog_low; /* (research 95; without module scene the weather is not known: as clear) */
     plant_extents();
     f_frame.taa = g_taa ? 1.0f : 0.0f; f_frame.taa_sharpen = g_taa_sharpen;
     f_frame.motion_blur = g_mblur ? g_mblur_strength : 0.0f; f_frame.bloom = g_bloom ? g_bloom_strength : 0.0f; f_frame.auto_exposure = g_autoexp ? g_autoexp_strength : 0.0f;
-    f_frame.lens = g_lens ? g_lens_strength : 0.0f;
     motion_frame(); /* (vkr_motion.inc) */
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     {   /* say when the sun's shadows start or stop being drawn */
@@ -362,7 +361,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
         }
         g_frame_no++;
     }
-    if (GetTickCount() - st_last_log > 10000) {
+    if (GetTickCount() - st_last_log > g_stats_every) {
         log_printf("vkr: textures written by the game and copied %ld; loads: no source %ld, part patched %ld, no description %ld, source lock failed %ld, not followed %ld, whole copied %ld; read back: never loaded %ld, loaded %ld",
                    st_written, st_why[0], st_why[1], st_why[2], st_why[3], st_why[4], st_why[5], st_why[6], st_why[7]);
         memset(st_why, 0, sizeof(st_why));
@@ -375,7 +374,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                                (unsigned long)f_pass_fog[v].draws, (double)f_pass_fog[v].first[0], (double)f_pass_fog[v].first[1], (unsigned long)f_pass_fog[v].ranges);
             if (f_npasses) log_printf("vkr: views of the last frame: %s", line);
         }
-        {   /* the game's own light and haze of the last frame: what the sky and the haze are made from (research 88) */
+        {   /* the game's own light and haze of the last frame: what the sky is made from (research 88) */
             char line[600]; int at = 0; uint32_t k, b;
             for (k = 0; k < f_nsets && !f_sets[k].nlights; k++) {}
             if (k < f_nsets) {
@@ -515,17 +514,17 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
             if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
             if (g_modern) lights_statistics(); /* (vkr_lights.inc) */
-            if (g_motion_on || (g_modern && (g_mblur || g_bloom || g_autoexp || g_lens))) {
+            if (g_motion_on || (g_modern && (g_mblur || g_bloom || g_autoexp))) {
                 unsigned e = vkr_enhanced_drawn();
-                log_printf("vkr: enhanced passes drawn in the last frame: motion vectors %d, temporal smoothing %d, motion blur %d, bloom %d, automatic exposure %d, lens %d",
-                           vkr_motion_drawn(), vkr_taa_drawn(), (e & VKR_ENH_MOTION_BLUR) != 0, (e & VKR_ENH_BLOOM) != 0, (e & VKR_ENH_EXPOSURE) != 0, (e & VKR_ENH_LENS) != 0);
+                log_printf("vkr: enhanced passes drawn in the last frame: motion vectors %d, temporal smoothing %d, motion blur %d, bloom %d, automatic exposure %d",
+                           vkr_motion_drawn(), vkr_taa_drawn(), (e & VKR_ENH_MOTION_BLUR) != 0, (e & VKR_ENH_BLOOM) != 0, (e & VKR_ENH_EXPOSURE) != 0);
                 if (e & VKR_ENH_EXPOSURE) { float m, a, x; vkr_exposure_info(&m, &a, &x); log_printf("vkr: automatic exposure: the meter reads %.2f, the eye %.2f (log2 of the luminance), the picture times %.3f", (double)m, (double)a, (double)x); }
             }
-            if (g_modern && (g_sky || g_haze)) {
+            if (g_modern && (g_sky || g_fog)) {
                 float s, d, h, a;
                 vkr_sky_info(&s, &d, &h, &a);
-                log_printf("vkr: sky %s, haze %s in the last frame: the model's share in the sky %.2f, the sun's disc %.2f, the haze's extinction %.2g per metre, the model's share in the air's colour %.2f; the game's sun travels %.2f %.2f %.2f, colour %.2f %.2f %.2f; weather %d",
-                           g_sky ? "on" : "off", g_haze ? "on" : "off", (double)s, (double)d, (double)h, (double)a, (double)f_frame.sun_travel[0], (double)f_frame.sun_travel[1], (double)f_frame.sun_travel[2],
+                log_printf("vkr: sky %s, fog %s in the last frame: the model's share in the sky %.2f, the sun's disc %.2f, the fog's strength %.2f, its low share %.2f; the game's sun travels %.2f %.2f %.2f, colour %.2f %.2f %.2f; weather %d",
+                           g_sky ? "on" : "off", g_fog ? "on" : "off", (double)s, (double)d, (double)h, (double)a, (double)f_frame.sun_travel[0], (double)f_frame.sun_travel[1], (double)f_frame.sun_travel[2],
                            (double)f_frame.sun_color[0], (double)f_frame.sun_color[1], (double)f_frame.sun_color[2], f_frame.weather);
             }
             if (g_modern && g_materials) {

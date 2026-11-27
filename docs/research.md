@@ -2857,7 +2857,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       weighted towards the centre (1 at the centre, 0.25 at the corners; what is not a
       number left out); the eye follows it with a time constant of 1 s (wall-clock time,
       as paused scenes keep drawing); the picture is multiplied before the tone curve by
-      2 to the power of strength x (target - eye), within +0.6 and -1.5 stops. The target,
+      2 to the power of strength x (target - eye), within +0.6 and -1.5 stops (since research 95 within 0 and +0.6: it never darkens). The target,
       -3.6, is the meter's reading standing at the Golden Gate mark by day with the kit's
       settings (bench `exposure-1280`: -3.62 to -3.64; the same at the cruise start), so
       that there the picture stays as it was. Strength 0 is today's fixed exposure, exactly.
@@ -2970,6 +2970,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       of the car); the shaders' variants without multisampling (the kit and the tests use
       4x). Automatic exposure at night sits at its limit (+0.6 stops), in effect a fixed
       lift there.
+    - Dropped: the lens (2026-11-27). In a live session with every enhanced option on the
+      owner found that it "makes everything blurry which I hate" (the colour fringes shift
+      red and blue apart by up to two pixels towards the edges); asked whether to keep the
+      corners and the grain without the fringes, the owner chose to drop it all. The
+      vignette, fringes and grain in `post.frag`, `[vkr] Lens` and `LensStrength`, the menu
+      line, the switch file and race class `Lens` are gone; `frame_ubo.enh[3]` is unused.
     - Dropped: depth of field (2026-11-27). The owner looked at it live and found it "just
       terrible"; asked whether to redo it subtly or drop it, the owner chose to drop it.
       The pass, `dof.frag`, its settings (`[vkr] DepthOfField`, `DepthOfFieldStrength`),
@@ -3139,6 +3145,12 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       seen above the horizon; London not looked at; the rear mirror's view not looked at;
       the sky while driving and turning (only standing views were taken); the shaders'
       variant without multisampling not run.
+    - Dropped: the haze (2026-11-27). In a live session with every enhanced option on the
+      owner found that it "makes distant objects dull and boring"; asked, the owner chose to
+      drop it and to have the game's own fog reshaped in its place (research 95). Its code
+      (`sky_haze_path`, `sky_haze_through`, `sky_air`, the Rayleigh constants, `[vkr] Haze`,
+      `HazeStrength`, the switch file, race class `Haze`) is gone; `frame_ubo.enh[11]` keeps
+      only the sky's roll-off in w.
 
 89. **Physical materials, an enhanced option** (2026-11-27; `[vkr] Materials`,
     `MaterialShine`, off as shipped; AMD, the Golden Gate mark at 1280x960 capped at 60
@@ -3510,6 +3522,60 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Also from that session: the owner could not start a rainy night race. The live ini had
       `[racesetup] Enabled=1` (a test aid), which sets every race to its time and weather:
       noon and clear. Live sessions no longer get it.
+
+95. **The distance fog reshaped, in place of the haze; the lens dropped; automatic exposure only lifts** (2026-11-27; the
+    owner in a live session with every enhanced option on: "the lens effects makes everything
+    blurry which I hate and the distance haze makes distant objects dull and boring").
+    - Asked, the owner chose to drop both (the lens: research 87; the haze: research 88), then
+      asked whether the haze could rather "look like the usual fog, like replace the fog".
+    - What the game's fog is (reproduced, research 88's logs): linear in distance from its
+      start to its end (by day in San Francisco 600 to 1000 m), to one colour. It hides where
+      the game stops drawing; everything beyond its start loses colour and contrast evenly.
+    - Enhanced option `[vkr] Fog` (off as shipped; `FogStrength` percent, `FogLow` percent;
+      `scripts/ctl.sh <run> fog`): `src/vkr/fog.h` (`fog_seen`, host test `test_fog.c`;
+      `modern.frag` has a copy the static level checks) takes the game's fog f (0 at its
+      start, 1 at its end) to f^(1 + 2 x strength): at strength 100 half way through the
+      range 0.125 of fog instead of 0.5. From 80 % of the way the game's own fog comes back
+      (a smoothstep to all fog at the end), so the edge stays hidden. `FogLow` lets a share of
+      it lie low: above the water it thins by e every 60 m. In the game's fog and rain
+      (weather 2, 3) nothing changes: there the fog is the weather. It acts only on draws the
+      game fogs (the pause panel stays out); `frame_ubo.enh[3]` carries strength and low share.
+    - The target agreed first (rule 4): stills at the Golden Gate mark, unpaused (runs
+      `fog-late-u`, `fog-low-u`; `work/report/fog-stills-unpaused.png`): the game's own
+      renderer, the modern look with the game's fog, reshaped, reshaped and lying low. The
+      owner chose "clear for longer" (`FogLow=0` by default). Measured in those stills (fine
+      detail of the city seen above the pause panel's place, mean difference to a 2-pixel
+      blur, display values): the game's renderer 4.20, the modern look with the game's fog
+      4.15, reshaped 5.01, lying low as well 5.54; the hillside's colour (chroma) about the
+      same in all (42.5 to 42.7). The first stills were taken paused (runs `fog-late`,
+      `fog-low`): the panel hides the far city, useless for judging.
+    - The lens was taken out whole (`post.frag`'s fringes, vignette and grain, the menu
+      lines, `[vkr] Lens`, race class `Lens`); `frame_ubo.enh[3]` went to the fog.
+    - Automatic exposure only lifts now (the owner, 2026-11-27: "should never make the picture
+      darker than the baseline. It does not look good on noon"): `camfx_exposure` no longer
+      lowers a bright scene (until now by up to 1.5 stops, `CAMFX_DOWN_EV`, gone); host test
+      `test_camfx.c` and race class `AutoExposure` (`test_never_darker_than_the_base`: every
+      logged factor at least 1, by day and at night) check it.
+    - Also: the race classes that pause at the mark lingered (the owner: "these tests linger
+      and wait at the end for no good reason once the menu is opened"): they slept 22 s for
+      two statistics lines every 10 s. Test switch `[vkr] TestStatsEvery` (seconds) and
+      `wait_stats` in `tests/test_race.py`: they now ask for a line every 3 s and wait for two.
+      Its first run (`work/report/race-fog-2013.log`): the night start of class `AutoExposure`
+      stayed at the menu (no second "Just before GameLoop" in 180 s); not explained. The
+      faster statistics are not the cause by how the wait reads the log (`enter-race.sh`
+      counts the marker over the whole log); the same class went through in the next two runs (`race-fog2`, `race-fog3`).
+    - Test: race class `Fog` (paused at the mark: the far city's fine detail at least 1.1
+      times and its colour farther from the sky's with the option on, the car's back and the
+      grass beside it unchanged, off again as before; in fog weather nothing changes).
+    - Cost (AMD, the Golden Gate mark at 1280x960 capped at 60, `scripts/bench.sh` with the kit's
+      ini and Fog 0 and 1: `fog0-1280`, `fog1-1280`): the graphics card's load 25 % and 26 %
+      (mean of 30 s), the renderer's processor time 4.17 to 4.34 ms and 4.22 to 4.44 ms per
+      frame: within the noise.
+    - Race runs (`work/report/race-fog2-*.log`, `race-fog3-*.log`): AutoExposure, Bloom,
+      Colours; then AutoExposure, Fog, KeptCasters, Materials, Sky, WallShade, Validation
+      (all its classes), Colours with the exposure change: 45 tests pass. By day the logged
+      exposure factor stays 1.000, at night 1.516 (the limit, 2 to the 0.6).
+    - Not yet: the Nvidia machine, London.
 
 ### Reported, not yet reproduced
 

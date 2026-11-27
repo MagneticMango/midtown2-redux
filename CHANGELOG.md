@@ -25,21 +25,20 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **Automatic exposure** (an enhanced option, off as installed): the picture's
   brightness follows the scene over about a second, as a camera's light meter does; by
   day in the city it stays as it was, a dark scene is lifted by at most 0.6 stops, so
-  night stays night (`[vkr] AutoExposure`, `AutoExposureStrength`). [87]
-- **The lens** (an enhanced option, off as installed): corners a little darker, colour
-  fringes of a pixel or two towards the edges and fine film grain, as a real camera
-  gives (`[vkr] Lens`, `LensStrength`). A point or three more load on the graphics card
-  at 1280x960 (about what the reading moves by between runs). [87]
+  night stays night; it never makes the picture darker than the fixed exposure
+  (`[vkr] AutoExposure`, `AutoExposureStrength`). [87, 95]
 - **Physical sky** (an enhanced option, off as installed): by day the sky keeps the
   game's blue and gets the light of a clear sky worked out from the sun's height (deeper
   overhead, brighter round the sun), and the sun shows as a disc with a glow, also low
   in the morning and evening; the game's clouds and its dawn, dusk, night, fog and rain
   skies stay, and the city's far end fades into the sky behind it. Reflections show the
   same sky (`[vkr] Sky`, `SkyStrength`). [88, 92]
-- **Distance haze** (an enhanced option, off as installed): far surfaces get hazier and
-  bluer, warmer and brighter towards the sun, as through real air; thinner on the hills
-  than over the bay; the game's own fog still hides the end of the view (`[vkr] Haze`,
-  `HazeStrength`). [88, 92]
+- **Distance fog, reshaped** (an enhanced option, off as installed): the game's fog keeps
+  hiding where it stops drawing, but the view stays clear and colourful for longer and the
+  fog closes in only towards its end; with the physical sky on it fades into the sky
+  behind. The game's fog and rain stay as they are (`[vkr] Fog`, `FogStrength`, `FogLow`:
+  how much of it lies low over the water). It replaces the physical haze, which made the
+  distance dull. [95]
 - **Physical materials** (an enhanced option, off as installed): roads, pavements,
   walls, plants, metal poles and painted signs get a sheen of their own as real surfaces
   do. The sun makes a broad sheen on asphalt looking towards it (most with a low sun
@@ -61,7 +60,7 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   stays as it was. [93]
 - **The enhanced options keep the game's colours**: with all of them on, the picture by
   day had lost over a quarter of its colour and the sky was grey-lavender. Now the sky
-  keeps the game's blue, the haze is half as thick and its own light bluer, the
+  keeps the game's blue, the haze (since replaced by the reshaped fog) half as thick, the
   materials' sheen keeps the colour of rough surfaces, and bloom spreads only bright
   light. Measured at the Golden Gate mark: all on keeps 97 % of the base's colour, the
   sky is a little bluer than the base's. [92]

@@ -46,13 +46,12 @@ static menu_item g_menu[] = {
     { "BLOOM STRENGTH", MENU_PERCENT, &g_bloom_strength, "BloomStrength", 10, 300 },
     { "AUTOMATIC EXPOSURE", MENU_SWITCH, &g_autoexp, "AutoExposure", 0, 0 },
     { "EXPOSURE ADAPTATION", MENU_PERCENT, &g_autoexp_strength, "AutoExposureStrength", 10, 100 },
-    { "LENS: VIGNETTE, FRINGES, GRAIN", MENU_SWITCH, &g_lens, "Lens", 0, 0 },
-    { "LENS STRENGTH", MENU_PERCENT, &g_lens_strength, "LensStrength", 10, 300 },
     { "SKY AND AIR", MENU_HEADING, NULL, NULL, 0, 0 },
     { "PHYSICAL SKY", MENU_SWITCH, &g_sky, "Sky", 0, 0 },
     { "SKY STRENGTH", MENU_PERCENT, &g_sky_strength, "SkyStrength", 10, 100 },
-    { "DISTANCE HAZE", MENU_SWITCH, &g_haze, "Haze", 0, 0 },
-    { "HAZE STRENGTH", MENU_PERCENT, &g_haze_strength, "HazeStrength", 10, 300 },
+    { "DISTANCE FOG", MENU_SWITCH, &g_fog, "Fog", 0, 0 },
+    { "FOG CLEAR FOR LONGER", MENU_PERCENT, &g_fog_strength, "FogStrength", 10, 300 },
+    { "FOG LYING LOW", MENU_PERCENT, &g_fog_low, "FogLow", 0, 100 },
     { "MATERIALS", MENU_HEADING, NULL, NULL, 0, 0 },
     { "PHYSICAL MATERIALS", MENU_SWITCH, &g_materials, "Materials", 0, 0 },
     { "MATERIAL SHINE", MENU_PERCENT, &g_material_shine, "MaterialShine", 10, 300 },
@@ -62,8 +61,8 @@ static menu_item g_menu[] = {
 static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
-        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur },
-        { "sky", "sky", &g_sky }, { "haze", "haze", &g_haze }, { "materials", "materials", &g_materials },
+        { "taa", "temporal smoothing", &g_taa }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur },
+        { "sky", "sky", &g_sky }, { "fog", "fog", &g_fog }, { "materials", "materials", &g_materials },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -122,6 +121,7 @@ static void read_settings(void)
     g_light_fade = cfg_int("vkr", "LightFade", 1); /* research 91 */
     g_dump_textures = cfg_int("vkr", "DumpTextures", 0); /* diagnostic: every texture to mm2fix-tex/ */
     g_test_key_always = cfg_int("vkr", "TestKeyAlways", 0);
+    { int s = cfg_int("vkr", "TestStatsEvery", 0); if (s > 0) g_stats_every = (DWORD)s * 1000; } /* test aid: statistics every s seconds (default 10) */
     vkr_test_invalid(cfg_int("vkr", "TestInvalid", 0)); /* test aid: one invalid Vulkan call, so that the validation test knows the layer listens */
     vkr_cull(cfg_int("vkr", "Cull", 1)); /* research 74 */
     vkr_test_refuse(cfg_int("vkr", "TestRefuse", 0)); /* test aid, research 74 */
@@ -132,11 +132,10 @@ static void read_settings(void)
     g_batch_city = cfg_int("vkr", "BatchCity", 1); vkr_batch_city(g_batch_city); /* research 83 */
     g_motion_show = cfg_int("vkr", "MotionShow", 0); /* test view, research 84 */
     g_taa = cfg_int("vkr", "Taa", 0); g_taa_sharpen = (float)cfg_int("vkr", "TaaSharpen", 50) / 100.0f; /* enhanced options, research 86 */
-    g_lens = cfg_int("vkr", "Lens", 0); g_lens_strength = (float)cfg_int("vkr", "LensStrength", 100) / 100.0f; /* enhanced options, research 87 */
-    g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f;
+    g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f; /* enhanced options, research 87 */
     g_mblur = cfg_int("vkr", "MotionBlur", 0); g_mblur_strength = (float)cfg_int("vkr", "MotionBlurStrength", 50) / 100.0f;
     g_sky = cfg_int("vkr", "Sky", 0); g_sky_strength = (float)cfg_int("vkr", "SkyStrength", 100) / 100.0f; /* enhanced options, research 88 */
-    g_haze = cfg_int("vkr", "Haze", 0); g_haze_strength = (float)cfg_int("vkr", "HazeStrength", 100) / 100.0f;
+    g_fog = cfg_int("vkr", "Fog", 0); g_fog_strength = (float)cfg_int("vkr", "FogStrength", 100) / 100.0f; g_fog_low = (float)cfg_int("vkr", "FogLow", 0) / 100.0f; /* research 95 */
     g_materials = cfg_int("vkr", "Materials", 0); g_material_shine = (float)cfg_int("vkr", "MaterialShine", 100) / 100.0f; /* enhanced option, research 89 */
     g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */

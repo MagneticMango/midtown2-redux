@@ -76,8 +76,7 @@ typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4]
                  float taa[4];      /* x = the history's share, y = sharpening, z = 1: the history is there */
                  float enh[12][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
                                      * (fraction of the picture's width); [1] bloom: x its share (0 = off), y 1 / the levels summed; [2] automatic
-                                     * exposure: x the factor (1 = none); [3] lens: x vignette, y colour fringes, z grain, w the frame's number (the
-                                     * grain's seed); [4] unused (was depth of field, removed: research 87);
+                                     * exposure: x the factor (1 = none); [3] unused (was the lens, dropped: research 87); [4] unused (was depth of field, removed: research 87);
                                      * [5] to [11] the sky and the haze (research 88; src/vkr/sky.h, sky_values) */
                  float mat[3][4];   /* the physical materials (research 89; src/vkr/material.h, mat_values; MAT_SLOTS rows): 0 = off */ } frame_ubo;
 typedef struct { float ambient[4], ldir[4][4], lcol[4][4]; } light_ubo;

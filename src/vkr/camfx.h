@@ -4,8 +4,9 @@
  * the centre-weighted mean of the log2 luminance (a camera's light meter), lets the eye
  * follow that over about a second, and gives the exposure that brings the scene towards a
  * target brightness, within limits: a dark scene is lifted by at most CAMFX_UP_EV stops
- * (night stays night), a bright one lowered by at most CAMFX_DOWN_EV. Strength 0 gives
- * exactly 1: today's fixed exposure. No allocation, no state of its own. */
+ * (night stays night); a bright one is never lowered (the owner, 2026-11-27: darker than
+ * the base picture at noon did not look good; until then by up to 1.5 stops). Strength 0
+ * gives exactly 1: today's fixed exposure. No allocation, no state of its own. */
 #ifndef VKR_CAMFX_H
 #define VKR_CAMFX_H
 #include <math.h>
@@ -16,7 +17,6 @@
 #define CAMFX_LOG_FLOOR -14.0f /* log2 of the darkest luminance the meter counts (black is not minus infinity) */
 #define CAMFX_LOG_CEIL 8.0f
 #define CAMFX_UP_EV 0.6f      /* stops a dark scene is lifted by at most */
-#define CAMFX_DOWN_EV 1.5f    /* stops a bright scene is lowered by at most */
 #define CAMFX_BLOOM_KNEE 1.0f   /* linear light above which bloom spreads it (research 92: below it, the picture's colours stay as they are) */
 #define CAMFX_BLOOM_SOFT 0.5f   /* the knee's soft half width */
 
@@ -62,14 +62,14 @@ static inline float camfx_adapt(float adapted, float measured, float dt, float t
 }
 
 /* The factor the picture is multiplied by: towards the target by `strength` (0 to 1 or
- * more) of the difference in stops, within the limits. */
+ * more) of the difference in stops, lifting only, at most CAMFX_UP_EV. */
 static inline float camfx_exposure(float adapted, float target, float strength)
 {
     float ev;
     if (!isfinite(adapted) || !(strength > 0.0f)) return 1.0f;
     ev = strength * (target - adapted);
     if (ev > CAMFX_UP_EV) ev = CAMFX_UP_EV;
-    if (ev < -CAMFX_DOWN_EV) ev = -CAMFX_DOWN_EV;
+    if (ev < 0.0f) ev = 0.0f; /* never darker than the base picture */
     return exp2f(ev);
 }
 

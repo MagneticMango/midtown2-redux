@@ -144,6 +144,7 @@ class Modules(unittest.TestCase):
             self.assertFalse(ini.has_option("traffic", key), f"[traffic] {key} is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestRename"), "[vkr] TestRename is a test switch")
         self.assertFalse(ini.has_option("vkr", "TestKeyAlways"), "[vkr] TestKeyAlways is a test switch")
+        self.assertFalse(ini.has_option("vkr", "TestStatsEvery"), "[vkr] TestStatsEvery is a test switch")
         self.assertFalse(ini.has_option("vkr", "DumpTextures"), "[vkr] DumpTextures is a diagnostic")
         self.assertFalse(ini.has_option("scene", "TestGuard"), "[scene] TestGuard is a test switch")
         for key in ("Guard", "TestBandFails", "TestNoPerformance", "TestClone"):
@@ -282,13 +283,11 @@ class Shaders(unittest.TestCase):
         self.assertEqual(re.findall(r"vec4 (\w+)\[(\d+)\];", block), [(f, n) for f in ("pos", "col", "dir", "ext")])
 
     def test_the_sky_mirrors_its_tested_logic(self):
-        """modern.frag works out the sky and the haze as src/vkr/sky.h does (research 88), which
-        the host test checks: the constants written out in both must be the same."""
+        """modern.frag works out the sky as src/vkr/sky.h does (research 88), which the host
+        test checks: the constants written out in both must be the same."""
         head, frag = (ROOT / "src/vkr/sky.h").read_text(), (ROOT / "src/vkr/shaders/modern.frag").read_text()
         sat = re.search(r"#define SKY_SATURATION ([\d.]+)f", head)[1]
         self.assertIn(f"(rgb - Y) * {sat}, vec3(0.0)); // SKY_SATURATION", frag)
-        ray = re.search(r"sky_rayleigh\[3\] = \{ ([\d.e-]+)f, ([\d.e-]+)f, ([\d.e-]+)f \}", head).groups()
-        self.assertIn(f"vec3({ray[0]}, {ray[1]}, {ray[2]})", frag)
         self.assertIn("if (ct < 0.02f) ct = 0.02f;", head)
         self.assertIn("exp(k.y / max(ct, 0.02))", frag)
         for m in ("3.2406, -0.9689, 0.0557, -1.5372, 1.8758, -0.2040, -0.4986, 0.0415, 1.0570",):
@@ -297,13 +296,24 @@ class Shaders(unittest.TestCase):
             self.assertIn(c, head)
         self.assertIn("1.0 - smoothstep(0.0, 0.3, max(v.y, 0.0))", frag)
         self.assertIn("1.0f - sky_smooth(0.0f, 0.3f,", head)
-        # research 92: the sky's shape around the game's colour, the haze's own light
+        # research 92: the sky's shape around the game's colour
         low, high = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("SKY_SHAPE_LOW", "SKY_SHAPE_HIGH"))
         up, side = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("SKY_REF_UP", "SKY_REF_SIDE"))
         self.assertIn(f"clamp(dot(sky_clear(v), vec3(0.2126, 0.7152, 0.0722)) / b, {low}, {high}) : 1.0; // SKY_SHAPE_LOW, SKY_SHAPE_HIGH", frag)
         self.assertIn(f"vec3(side.x * {side}, {up}, side.y * {side}); // SKY_REF_SIDE, SKY_REF_UP", frag)
-        self.assertIn("(tr * blue + ta * fogc) / max(sum, vec3(1e-12))", frag)
-        self.assertIn("(tr[i] * blue[i] + ta * fog[i]) / sum", head)
+        self.assertNotIn("haze_path", frag, "the haze was dropped (research 95)")
+
+    def test_the_fog_mirrors_its_tested_logic(self):
+        """modern.frag reshapes the game's fog as src/vkr/fog.h's fog_seen does (research 95),
+        which the host test checks: the constants written out in both must be the same."""
+        head, frag = (ROOT / "src/vkr/fog.h").read_text(), (ROOT / "src/vkr/shaders/modern.frag").read_text()
+        late, ground, thin, end = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("FOG_LATE", "FOG_GROUND", "FOG_THIN", "FOG_END_FROM"))
+        self.assertIn(f"float late = pow(f, 1.0 + {late} * fr.enh[3].x); // FOG_LATE", frag)
+        self.assertIn(f"float low = exp(-max(y - {ground}, 0.0) / {thin}); // FOG_GROUND, FOG_THIN", frag)
+        self.assertIn(f"return 1.0 - clamp(max(h, smoothstep({end}, 1.0, f)), 0.0, 1.0); // FOG_END_FROM", frag)
+        self.assertIn("h = late * (1.0f - e[1] + e[1] * low);", head)
+        self.assertIn("float h = late * (1.0 - fr.enh[3].y + fr.enh[3].y * low);", frag)
+        self.assertIn("vec3 shown = mix(fogc, c.rgb, vis);", frag)
 
     def test_the_material_tint_mirrors_its_tested_logic(self):
         """material.glsl tints the specular of rough dielectrics as material.h does (research 92)."""

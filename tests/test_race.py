@@ -969,7 +969,7 @@ class ValidationEnhanced(Validation):
     """The same with every enhanced option on (research 86 on): their passes after the scene
     are under the layer too."""
     NAME = "test-validation-enh"
-    RAN = "temporal smoothing 1, motion blur 1, bloom 1, automatic exposure 1, lens 1"
+    RAN = "temporal smoothing 1, motion blur 1, bloom 1, automatic exposure 1"
 
     @staticmethod
     def ini():
@@ -985,7 +985,7 @@ class ValidationEnhancedEach(Validation):
     options, research 87); each option on for 4 s."""
     NAME = "test-validation-each"
     RAN = "(modern mode only)"                      # the toggles' log lines
-    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "lens", "sky", "haze", "materials")
+    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "sky", "fog", "materials")
 
     @classmethod
     def script(cls):
@@ -1001,10 +1001,10 @@ class ValidationEnhancedEach(Validation):
         return run
 
     def test_each_was_switched(self):
-        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "lens", "sky", "haze", "materials"):
+        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "sky", "fog", "materials"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
             self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
-        self.assertIn("motion blur 1, bloom 1, automatic exposure 1, lens 1", self.log)
+        self.assertIn("motion blur 1, bloom 1, automatic exposure 1", self.log)
 
     def test_survives(self):
         self.assertNotIn("EXCEPTION #", self.log)
@@ -1325,6 +1325,27 @@ GGB_CENTRE = "160x80+560+560"     # under the panel, around the picture's centre
 GGB_SKY = "360x80+420+8"          # sky above the panel
 
 
+STATS_LINE = re.compile(r"vkr: \d+ frames, \d+ draws per frame")
+
+
+def fast_stats(ini):
+    """The ini with the renderer's statistics lines every 3 s instead of 10 ([vkr] TestStatsEvery):
+    a test that waits for lines with wait_stats then waits a few seconds, not 22."""
+    return ini.replace("[vkr]\n", "[vkr]\nTestStatsEvery=3\n", 1)
+
+
+def wait_stats(run, lines=2, timeout=30):
+    """Wait until the run's mm2fix.log has `lines` more statistics lines than now (at most
+    `timeout` seconds; the owner, 2026-11-27: the tests lingered at the end for no good reason)."""
+    count = lambda: len(STATS_LINE.findall(fixlog(run)))
+    start, end = count(), time.time() + timeout
+    while time.time() < end:
+        if count() >= start + lines:
+            return True
+        time.sleep(0.5)
+    raise AssertionError(f"{run}: not {lines} statistics lines within {timeout} s (is [vkr] TestStatsEvery set?)")
+
+
 def paused_at_ggb(name, ini, toggle, settle=3, extra=None, enter_env=None, warp=GGB_WARP):
     """A run that stands at the Golden Gate mark (or at `warp`, from the race's start), paused, and takes the pictures off1, off2
     (a second apart), switches `toggle` (scripts/ctl.sh; several: a tuple), waits `settle`
@@ -1342,9 +1363,9 @@ def paused_at_ggb(name, ini, toggle, settle=3, extra=None, enter_env=None, warp=
         ctl(run, "shot", "on1"); time.sleep(1); ctl(run, "shot", "on2")
         if extra:
             extra(run, ctl)
-        time.sleep(22)                                   # two statistics lines with it on
+        wait_stats(run, 2)                               # two statistics lines with it on
 
-    drive(name, ini + "\n[warp]\nEnabled=1\n", 1, enter_env=enter_env, script=script)
+    drive(name, fast_stats(ini) + "\n[warp]\nEnabled=1\n", 1, enter_env=enter_env, script=script)
     return run_dir(name), fixlog(name)
 
 
@@ -1360,36 +1381,6 @@ def masked_mean(png, mask_from, box, dark, threshold="40%"):
 
 def shipped_ini():
     return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
-
-
-class Lens(unittest.TestCase):
-    """The lens ([vkr] Lens, an enhanced option, research 87) at the Golden Gate mark, paused,
-    switched on in the same scene: the corners get darker than the middle (vignette), and the
-    picture changes from frame to frame although the scene stands still (film grain)."""
-
-    @classmethod
-    def setUpClass(cls):
-        need_free_machine()
-        cls.dir, cls.log = paused_at_ggb("test-lens", shipped_ini(), "lens")
-
-    def test_corners_darker(self):
-        ratio = lambda box: crop_mean(self.dir / "on1.png", box) / crop_mean(self.dir / "off1.png", box)
-        corners = sum(ratio(b) for b in GGB_CORNERS) / 4
-        centre = ratio(GGB_CENTRE)
-        self.assertGreater(centre, 0.98, "the middle got darker")
-        self.assertLess(corners, centre - 0.03, f"corners {corners:.3f} of what they were, the middle {centre:.3f}")
-
-    def test_grain_moves(self):
-        """In the sky above the pause panel (grass, trees and the panel's chosen line move by
-        themselves; the clouds drift a little)."""
-        still, grain = mean_diff(self.dir / "off1.png", self.dir / "off2.png", GGB_SKY), mean_diff(self.dir / "on1.png", self.dir / "on2.png", GGB_SKY)
-        self.assertGreater(grain, 0.004, f"two frames with grain differ by {grain}")
-        self.assertGreater(grain, 2 * still, f"with grain {grain}, without {still}")
-
-    def test_it_ran(self):
-        self.assertIn("vkr: lens on", self.log)
-        self.assertRegex(self.log, r"enhanced passes drawn in the last frame: motion vectors 0, temporal smoothing 0, .*lens 1")
-        self.assertNotIn("EXCEPTION #", self.log)
 
 
 class Bloom(unittest.TestCase):
@@ -1442,7 +1433,7 @@ class Colours(unittest.TestCase):
     largest channel less its smallest) in the whole picture and in the sky. Before research 92:
     all on 36.9 against the base's 50.1, the sky 48.1 against 98.0."""
 
-    OPTIONS = ("taa", "sky", "haze", "materials", "bloom", "exposure", "lens", "motionblur")
+    OPTIONS = ("taa", "sky", "fog", "materials", "bloom", "exposure", "motionblur")
     WHOLE, SKY = "1280x860+0+0", "1280x140+0+0"
     HILLSIDE = "540x70+360+160"   # the houses on the hill behind the Palace of Fine Arts
 
@@ -1475,11 +1466,8 @@ class Colours(unittest.TestCase):
     def test_each_option_keeps_the_colours(self):
         base, noise = self.c("base", self.WHOLE), abs(self.c("base2", self.WHOLE) / self.c("base", self.WHOLE) - 1)
         for o in self.OPTIONS:
-            if o in ("haze", "lens"):  # (the far distance hazier, the corners darker: on purpose)
-                continue
             with self.subTest(option=o):
                 self.assertGreater(self.c(o, self.WHOLE), (0.97 - noise) * base, f"{o}: {self.c(o, self.WHOLE):.1f}, the base {base:.1f}")
-        self.assertGreater(self.c("haze", self.WHOLE), 0.95 * base, "the haze takes too much colour")
 
     def test_the_distant_city_as_bright_as_the_original(self):
         """Research 93: beyond the sun shadows' reach the side turned away from the sun is no
@@ -1490,7 +1478,7 @@ class Colours(unittest.TestCase):
         self.assertGreater(lum("base"), 0.93 * lum("original"), f"the hillside {lum('base'):.3f}, with the game's renderer {lum('original'):.3f}")
 
     def test_it_ran(self):
-        for what in ("temporal smoothing", "sky", "haze", "materials", "bloom", "automatic exposure", "lens", "motion blur"):
+        for what in ("temporal smoothing", "sky", "fog", "materials", "bloom", "automatic exposure", "motion blur"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
         self.assertNotIn("EXCEPTION #", self.log)
 
@@ -1500,14 +1488,15 @@ class AutoExposure(unittest.TestCase):
     the Golden Gate mark (not paused: the pause panel is part of the scene and darkens what
     the meter reads), switched on in the same scene, by day and at night: by day the picture
     stays about as bright as with the fixed exposure (the target is the meter's reading
-    there), at night it gets brighter, but by no more than the limit (night stays night)."""
+    there), at night it gets brighter, but by no more than the limit (night stays night). It
+    never makes the picture darker than the fixed exposure (the owner, 2026-11-27)."""
 
     REGION = "400x200+880+80"   # the hill and sky at the top right: no traffic, no headlight beams sweeping over it at night
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
-        ini = shipped_ini() + "\n[warp]\nEnabled=1\n"
+        ini = fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n"
         ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
 
         def script(run):
@@ -1515,7 +1504,7 @@ class AutoExposure(unittest.TestCase):
             ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
             ctl(run, "exposure"); time.sleep(5)               # about five of the eye's time constants
             ctl(run, "shot", "on1")
-            time.sleep(22)                                   # two statistics lines with it on
+            wait_stats(run, 2)                               # two statistics lines with it on
 
         cls.dir, cls.log = {}, {}
         for when, env in (("day", None), ("night", {"MM2_TIME": "2"})):
@@ -1533,7 +1522,13 @@ class AutoExposure(unittest.TestCase):
     def test_by_day_as_bright_as_before(self):
         on, noise = self.ratio("day")
         self.assertLess(abs(on - 1), 0.04, f"by day the picture is {on:.3f} times as bright (the scene by itself {noise:.3f})")
-        self.assertTrue(self.factors("day") and all(0.85 < x < 1.15 for x in self.factors("day")), f"factors by day: {self.factors('day')}")
+        self.assertTrue(self.factors("day") and all(1.0 <= x < 1.15 for x in self.factors("day")), f"factors by day: {self.factors('day')}")
+
+    def test_never_darker_than_the_base(self):
+        """The owner, 2026-11-27: automatic exposure must never make the picture darker than the
+        fixed exposure (at noon it did not look good)."""
+        for when in ("day", "night"):
+            self.assertTrue(self.factors(when) and min(self.factors(when)) >= 1.0, f"factors {when}: {self.factors(when)}")
 
     def test_at_night_brighter_within_the_limit(self):
         on, noise = self.ratio("night")
@@ -1704,9 +1699,9 @@ class Sky(unittest.TestCase):
         self.assertLess(abs(on - off), 0.01, f"the night sky {on:.4f} with, {off:.4f} without")
 
     def test_it_ran(self):
-        self.assertRegex(self.log["day"], r"vkr: sky on, haze off in the last frame: the model's share in the sky 1\.00, the sun's disc 1\.00")
-        self.assertRegex(self.log["evening"], r"vkr: sky on, haze off in the last frame: the model's share in the sky 0\.0\d, the sun's disc 1\.00")
-        self.assertRegex(self.log["night"], r"vkr: sky on, haze off in the last frame: the model's share in the sky 0\.00, the sun's disc 0\.00")
+        self.assertRegex(self.log["day"], r"vkr: sky on, fog off in the last frame: the model's share in the sky 1\.00, the sun's disc 1\.00")
+        self.assertRegex(self.log["evening"], r"vkr: sky on, fog off in the last frame: the model's share in the sky 0\.0\d, the sun's disc 1\.00")
+        self.assertRegex(self.log["night"], r"vkr: sky on, fog off in the last frame: the model's share in the sky 0\.00, the sun's disc 0\.00")
         for when in self.log:
             self.assertIn("vkr: sky on (modern mode only)", self.log[when])
             self.assertNotIn("EXCEPTION #", self.log[when])
@@ -1717,62 +1712,67 @@ GGB_CITY_SKY = (GGB_LOW_SKY, "200x20+420+100")   # the sky beside each: outside 
 GGB_NEAR = ("400x60+440+870", "200x80+1060+860") # the car's back below the panel, the grass beside it
 
 
-class Haze(unittest.TestCase):
-    """The haze ([vkr] Haze, an enhanced option, research 88). At the Golden Gate mark by day,
-    paused, switched on in the same scene: the far city keeps less of its contrast and its
-    colour moves towards the sky's; the car and the ground near it stay as they were;
-    switched off again the picture is the one before. In fog (with the sky on as well), the
-    game's own fog still hides the far end."""
+class Fog(unittest.TestCase):
+    """The distance fog reshaped ([vkr] Fog, an enhanced option, research 95; it took the place
+    of the physical haze, which the owner found made the distance "dull and boring"). At the
+    Golden Gate mark by day, paused, switched on in the same scene: the far city keeps more of
+    its fine detail and its colour stands farther from the sky's; the car and the ground near
+    it stay as they were; switched off again the picture is the one before. In the game's fog
+    weather nothing changes: there the fog is the weather."""
 
     @classmethod
     def setUpClass(cls):
         need_free_machine()
         cls.dir, cls.log = {}, {}
         def back_off(run, ctl):
-            ctl(run, "haze"); time.sleep(3); ctl(run, "shot", "back1")
+            ctl(run, "fog"); time.sleep(3); ctl(run, "shot", "back1")
             time.sleep(10); ctl(run, "shot", "back2")   # (about as long after back1 as back1 is after off2)
 
-        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-haze-day", shipped_ini(), "haze", extra=back_off)
-        cls.dir["fog"], cls.log["fog"] = paused_at_ggb("test-haze-fog", shipped_ini(), ("sky", "haze"), enter_env={"MM2_WEATHER": "2"})
+        cls.dir["day"], cls.log["day"] = paused_at_ggb("test-fog-day", shipped_ini(), "fog", extra=back_off)
+        cls.dir["fog"], cls.log["fog"] = paused_at_ggb("test-fog-fog", shipped_ini(), "fog", enter_env={"MM2_WEATHER": "2"})
 
-    def test_the_far_city_hazier(self):
-        d = self.dir["day"]
-        for box, sky_box in zip(GGB_CITY, GGB_CITY_SKY):
-            sky = colour_mean(d / "off1.png", sky_box)
-            with self.subTest(box=box):
-                on, off, again = (detail(d / f"{s}.png", box) for s in ("on1", "off1", "off2"))
-                self.assertLess(on, 0.9 * off, f"fine detail {on:.4f} with haze, {off:.4f} without ({again:.4f} a second later)")
-                c_on, c_off = colour_mean(d / "on1.png", box), colour_mean(d / "off1.png", box)
-                to_sky = lambda c: sum((a - b) ** 2 for a, b in zip(c, sky)) ** 0.5
-                self.assertLess(to_sky(c_on), 0.95 * to_sky(c_off), f"colour {c_on} with haze, {c_off} without; the sky {sky}")
+    def test_the_far_city_clearer(self):
+        """The city seen through the pause panel lies in the fog's range: 1.18 times the detail
+        and 1.11 times as far from the sky's colour in the stills of research 95."""
+        d, box = self.dir["day"], GGB_CITY[1]
+        sky = colour_mean(d / "off1.png", GGB_CITY_SKY[1])
+        on, off, again = (detail(d / f"{s}.png", box) for s in ("on1", "off1", "off2"))
+        self.assertGreater(on, 1.1 * off, f"fine detail {on:.4f} with the fog reshaped, {off:.4f} without ({again:.4f} a second later)")
+        c_on, c_off = colour_mean(d / "on1.png", box), colour_mean(d / "off1.png", box)
+        to_sky = lambda c: sum((a - b) ** 2 for a, b in zip(c, sky)) ** 0.5
+        self.assertGreater(to_sky(c_on), 1.05 * to_sky(c_off), f"colour {c_on} with the fog reshaped, {c_off} without; the sky {sky}")
+
+    def test_the_hillside_unchanged(self):
+        """The hillside left of the panel is nearer than where the fog starts (research 95: 0.0183
+        and 0.0184 of fine detail)."""
+        d, box = self.dir["day"], GGB_CITY[0]
+        on, off, again = (detail(d / f"{s}.png", box) for s in ("on1", "off1", "off2"))
+        self.assertLess(abs(on - off), max(0.001, 3 * abs(again - off)), f"fine detail {on:.4f} with the fog reshaped, {off:.4f} without ({again:.4f} a second later)")
 
     def test_near_things_unchanged(self):
         d = self.dir["day"]
-        for box in GGB_NEAR[1:]:   # the grass beside the car; not the car: its paint and chrome mirror the hazed distance (research 92: the haze's own light bluer, the bumper changed 0.0083)
+        for box in GGB_NEAR:
             with self.subTest(box=box):
                 on, still = mean_diff(d / "on1.png", d / "off1.png", box), mean_diff(d / "off2.png", d / "off1.png", box)
-                self.assertLess(on, max(0.006, 2 * still), f"changed by {on:.4f} with haze; the paused scene by itself {still:.4f}")
+                self.assertLess(on, max(0.006, 2 * still), f"changed by {on:.4f} with the fog reshaped; the paused scene by itself {still:.4f}")
 
     def test_off_again_as_before(self):
         d = self.dir["day"]
-        noise = max(pixels_apart(d / "off1.png", d / "off2.png"), pixels_apart(d / "back1.png", d / "back2.png"))   # (over a second, and over as long as between off2 and back1: drifting cloud shadows)
+        noise = max(pixels_apart(d / "off1.png", d / "off2.png"), pixels_apart(d / "back1.png", d / "back2.png"))
         apart = pixels_apart(d / "off2.png", d / "back1.png")
         self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"off before and after: {apart} pixels apart; the paused scene by itself {noise}")
 
-    def test_in_fog_the_far_end_stays_hidden(self):
+    def test_in_fog_weather_unchanged(self):
         d = self.dir["fog"]
-        for box in GGB_CITY:
-            with self.subTest(box=box):
-                on, off = detail(d / "on1.png", box), detail(d / "off1.png", box)
-                self.assertLess(on, 1.1 * off + 0.002, f"fine detail in the fog {on:.4f} with sky and haze, {off:.4f} without")
-                self.assertLess(mean_diff(d / "on1.png", d / "off1.png", box), 0.04, "the fogged far end changed colour")
+        noise = pixels_apart(d / "off1.png", d / "off2.png")
+        apart = pixels_apart(d / "off1.png", d / "on1.png")
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"in fog weather: {apart} pixels changed with the option on; the paused scene by itself {noise}")
 
     def test_it_ran(self):
-        ext = re.search(r"vkr: sky off, haze on in the last frame: .*the haze's extinction ([\d.e+-]+) per metre", self.log["day"])
-        self.assertTrue(ext and 0.0 < float(ext[1]) < 1e-3, f"the haze's extinction: {ext and ext[1]}")
-        self.assertRegex(self.log["fog"], r"vkr: sky on, haze on in the last frame: the model's share in the sky 0\.00, the sun's disc 0\.00")
+        self.assertRegex(self.log["day"], r"vkr: sky off, fog on in the last frame: .*the fog's strength 1\.00")
+        self.assertRegex(self.log["fog"], r"vkr: sky off, fog on in the last frame: .*the fog's strength 0\.00")   # (the weather's own fog)
         for when in self.log:
-            self.assertIn("vkr: haze on (modern mode only)", self.log[when])
+            self.assertIn("vkr: fog on (modern mode only)", self.log[when])
             self.assertNotIn("EXCEPTION #", self.log[when])
 
 
@@ -1810,9 +1810,9 @@ class Materials(unittest.TestCase):
             ctl(run, "key", "Escape"); time.sleep(3)
             ctl(run, "shot", "off1"); time.sleep(1); ctl(run, "shot", "off2")
             ctl(run, "materials"); time.sleep(3); ctl(run, "shot", "on1")
-            time.sleep(15)                                   # a statistics line with it on (the game ends when this returns)
+            wait_stats(run, 2)                               # a whole statistics line with it on (the game ends when this returns)
 
-        drive("test-materials-evening", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, enter_env={"MM2_TIME": "1"}, script=evening)
+        drive("test-materials-evening", fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1, enter_env={"MM2_TIME": "1"}, script=evening)
         cls.dir["evening"], cls.log["evening"] = run_dir("test-materials-evening"), fixlog("test-materials-evening")
 
     def test_the_road_shines(self):
@@ -1954,9 +1954,9 @@ class KeptCasters(unittest.TestCase):
             ctl(run, "warp", *cls.SPOT); time.sleep(8)
             ctl(run, "key", "Escape"); time.sleep(3)
             ctl(run, "shot", "shaded"); ctl(run, "shadows"); time.sleep(3); ctl(run, "shot", "unshaded"); ctl(run, "shadows")
-            time.sleep(22)   # (two statistics lines)
+            wait_stats(run, 2)   # (two statistics lines)
 
-        drive("test-keptcasters", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script)
+        drive("test-keptcasters", fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1, script=script)
         cls.dir, cls.log = run_dir("test-keptcasters"), fixlog("test-keptcasters")
 
     def red(self, name):

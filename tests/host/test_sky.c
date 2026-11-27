@@ -1,11 +1,11 @@
 /* sources:
- * The sky's and the haze's plain logic (research 88): with both options off every value
+ * The sky's plain logic (research 88; the haze it once had was dropped, research 95): off, every value
  * the shaders get is 0 (they then leave the picture alone); the clear sky is darker and
  * bluer overhead than at the horizon and brighter round the sun than away from it; its
  * horizon at right angles to the sun is as bright as the game's haze colour; a low sun
  * makes the horizon under it warmer than overhead; daylight is told from the game's sun by
  * its colour (the moon is higher than the morning sun); no disc and no blue sky at night,
- * in fog and in rain; the haze is off when its strength is 0 and thins with height. */
+  * in fog and in rain. */
 #include "../../src/vkr/sky.h"
 #include <math.h>
 #include <stdio.h>
@@ -30,7 +30,7 @@ int main(void)
     int i, j;
 
     /* off: all zero */
-    sky_values(0.0f, 0.0f, noon_travel, noon_colour, 0, noon_fog, e);
+    sky_values(0.0f, noon_travel, noon_colour, 0, noon_fog, e);
     for (i = 0; i < SKY_SLOTS; i++) for (j = 0; j < 4; j++) CHECK(e[i][j] == 0.0f, "off: e[%d][%d] = %g", i, j, (double)e[i][j]);
 
     /* daylight: noon and morning are day, the game's night light (blue, dim, 38 % downward) is not */
@@ -39,7 +39,7 @@ int main(void)
     CHECK(sky_daylight(night_travel, night_colour) < 0.05f, "night daylight %g", (double)sky_daylight(night_travel, night_colour));
 
     /* noon, clear: zenith darker and bluer than the horizon away from the sun */
-    sky_values(1.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e);
+    sky_values(1.0f, noon_travel, noon_colour, 0, noon_fog, e);
     {
         float up[3] = { 0.0f, 1.0f, 0.0f }, away[3] = { -e[0][0], 0.0f, -e[0][2] }, zen[3], hor[3];
         unit(away);
@@ -64,17 +64,12 @@ int main(void)
         CHECK(fabsf(sky_lum(rgb) / (SKY_ANCHOR * sky_lum(f)) - 1.0f) < 0.01f, "anchor: %g against %g", (double)sky_lum(rgb), (double)sky_lum(f));
         CHECK(fabsf(e[6][3] - SKY_CAP * SKY_ANCHOR * sky_lum(f)) < 1e-5f, "cap %g", (double)e[6][3]);
     }
-    /* noon clear: the sky on, the sun's disc on, the haze on, the fog follows the sky */
-    CHECK(e[0][3] > 0.95f && e[5][2] > 0.95f && e[6][0] > 0.0f && e[6][2] > 0.0f && e[6][3] > 0.0f, "noon values %g %g %g %g %g", (double)e[0][3], (double)e[5][2], (double)e[6][0], (double)e[6][2], (double)e[6][3]);
-    /* the sky alone: no haze */
-    sky_values(1.0f, 0.0f, noon_travel, noon_colour, 0, noon_fog, e);
-    CHECK(e[0][3] > 0.95f && e[6][0] == 0.0f && e[6][2] == 0.0f, "sky alone: %g %g %g", (double)e[0][3], (double)e[6][0], (double)e[6][2]);
-    /* the haze alone: the game's sky and fog colour stay */
-    sky_values(0.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e);
-    CHECK(e[0][3] == 0.0f && e[5][2] == 0.0f && e[6][3] > 0.0f && e[6][0] > 0.0f && e[5][3] > 0.95f, "haze alone: %g %g %g %g %g", (double)e[0][3], (double)e[5][2], (double)e[6][3], (double)e[6][0], (double)e[5][3]);
+    /* noon clear: the sky on, the sun's disc on, the fog follows the sky; the haze's slots stay 0 */
+    CHECK(e[0][3] > 0.95f && e[5][2] > 0.95f && e[5][3] > 0.95f && e[6][3] > 0.0f, "noon values %g %g %g %g", (double)e[0][3], (double)e[5][2], (double)e[5][3], (double)e[6][3]);
+    CHECK(e[6][0] == 0.0f && e[6][1] == 0.0f && e[6][2] == 0.0f, "the haze's slots %g %g %g", (double)e[6][0], (double)e[6][1], (double)e[6][2]);
 
     /* morning: a low sun warms the horizon under it more than the zenith */
-    sky_values(1.0f, 1.0f, morning_travel, morning_colour, 0, noon_fog, e);
+    sky_values(1.0f, morning_travel, morning_colour, 0, noon_fog, e);
     {
         float under[3] = { e[0][0], 0.02f, e[0][2] };
         unit(under);
@@ -84,36 +79,27 @@ int main(void)
     }
 
     /* night, fog, rain: no blue sky, no disc */
-    sky_values(1.0f, 1.0f, night_travel, night_colour, 0, noon_fog, e);
-    CHECK(e[0][3] < 0.05f && e[5][2] < 0.05f && e[5][3] < 0.05f, "night: sky %g, disc %g, model in the haze %g", (double)e[0][3], (double)e[5][2], (double)e[5][3]);
-    CHECK(e[6][0] > 0.0f, "night: the haze stays (dimming, in the haze colour)");
+    sky_values(1.0f, night_travel, night_colour, 0, noon_fog, e);
+    CHECK(e[0][3] < 0.05f && e[5][2] < 0.05f && e[5][3] < 0.05f, "night: sky %g, disc %g, model in the fog's colour %g", (double)e[0][3], (double)e[5][2], (double)e[5][3]);
     for (i = 2; i <= 3; i++) {
-        sky_values(1.0f, 1.0f, noon_travel, noon_colour, i, noon_fog, e);
+        sky_values(1.0f, noon_travel, noon_colour, i, noon_fog, e);
         CHECK(e[0][3] == 0.0f && e[5][2] == 0.0f && e[5][3] == 0.0f, "weather %d: sky %g, disc %g", i, (double)e[0][3], (double)e[5][2]);
     }
-    /* cloudy: half the blue, little sun, thicker haze */
-    {
-        float clear_haze;
-        sky_values(1.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e); clear_haze = e[6][0];
-        sky_values(1.0f, 1.0f, noon_travel, noon_colour, 1, noon_fog, e);
-        CHECK(e[0][3] > 0.3f && e[0][3] < 0.7f && e[5][2] < 0.5f && e[6][0] > clear_haze, "cloudy: %g %g %g", (double)e[0][3], (double)e[5][2], (double)e[6][0]);
-    }
-    /* strength scales the haze, the sky's share is at most 1 */
-    {
-        float one;
-        sky_values(1.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e); one = e[6][0];
-        sky_values(2.0f, 2.0f, noon_travel, noon_colour, 0, noon_fog, e);
-        CHECK(fabsf(e[6][0] - 2.0f * one) < 1e-9f && e[0][3] <= 1.0f, "strength: %g %g, sky %g", (double)e[6][0], (double)one, (double)e[0][3]);
-    }
+    /* cloudy: half the blue, little sun */
+    sky_values(1.0f, noon_travel, noon_colour, 1, noon_fog, e);
+    CHECK(e[0][3] > 0.3f && e[0][3] < 0.7f && e[5][2] < 0.5f, "cloudy: %g %g", (double)e[0][3], (double)e[5][2]);
+    /* the sky's share is at most 1 */
+    sky_values(2.0f, noon_travel, noon_colour, 0, noon_fog, e);
+    CHECK(e[0][3] <= 1.0f, "strength 2: sky %g", (double)e[0][3]);
     /* no sun known: night as far as the sky goes, nothing undefined */
     {
         const float none[3] = { 0.0f, 0.0f, 0.0f };
-        sky_values(1.0f, 1.0f, none, noon_colour, 0, noon_fog, e);
+        sky_values(1.0f, none, noon_colour, 0, noon_fog, e);
         for (i = 0; i < SKY_SLOTS; i++) for (j = 0; j < 4; j++) CHECK(isfinite(e[i][j]), "no sun: e[%d][%d] not finite", i, j);
         CHECK(e[0][3] == 0.0f, "no sun: sky %g", (double)e[0][3]);
     }
     /* every direction, also below the horizon and straight at the sun: finite and not negative */
-    sky_values(1.0f, 1.0f, morning_travel, morning_colour, 0, noon_fog, e);
+    sky_values(1.0f, morning_travel, morning_colour, 0, noon_fog, e);
     for (i = 0; i < 200; i++) {
         float a = (float)i * 0.37f, b = (float)(i % 19) / 9.0f - 1.0f, v[3] = { cosf(a), b, sinf(a) };
         if (i == 0) { v[0] = e[0][0]; v[1] = e[0][1]; v[2] = e[0][2]; }
@@ -122,39 +108,16 @@ int main(void)
         CHECK(isfinite(rgb[0]) && isfinite(rgb[1]) && isfinite(rgb[2]) && rgb[0] >= 0.0f && rgb[1] >= 0.0f && rgb[2] >= 0.0f, "direction %d: %g %g %g", i, (double)rgb[0], (double)rgb[1], (double)rgb[2]);
     }
 
-    /* a clear day at 100 %: from the camera at the mark (27 m up) a surface 600 m away (the game's
-     * fog starts there) keeps 87 to 95 % of its light (75 to 90 % until research 92 halved the thickness), blue less than red; one 10 m away all but 1 % */
-    {
-        float t[3], m;
-        sky_values(0.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e);
-        sky_haze_through(e, 27.0f, 20.0f, 600.0f, t);
-        m = (t[0] + t[1] + t[2]) / 3.0f;
-        CHECK(m > 0.87f && m < 0.95f && t[2] < t[0], "600 m: %g %g %g", (double)t[0], (double)t[1], (double)t[2]);
-        sky_haze_through(e, 27.0f, 20.0f, 10.0f, t);
-        CHECK(t[2] > 0.99f, "10 m: %g", (double)t[2]);
-        sky_values(0.0f, 0.0f, noon_travel, noon_colour, 0, noon_fog, e);
-        sky_haze_through(e, 27.0f, 20.0f, 600.0f, t);
-        CHECK(t[0] == 1.0f && t[1] == 1.0f && t[2] == 1.0f, "off: %g %g %g", (double)t[0], (double)t[1], (double)t[2]);
-    }
     /* a low sun: the model's share in the sky small (the game's dawn and dusk stay), its disc and glow full */
-    sky_values(1.0f, 0.0f, morning_travel, morning_colour, 0, noon_fog, e);
+    sky_values(1.0f, morning_travel, morning_colour, 0, noon_fog, e);
     CHECK(e[0][3] < 0.1f && e[5][2] > 0.95f, "morning: share %g, disc %g", (double)e[0][3], (double)e[5][2]);
 
-    /* the haze's path: as long as d at sea level on the level; thinner from higher up; more looking down into it */
-    CHECK(fabsf(sky_haze_path(0.0f, 0.0f, 1000.0f, 600.0f) - 1000.0f) < 0.01f, "level at sea level: %g", (double)sky_haze_path(0.0f, 0.0f, 1000.0f, 600.0f));
-    CHECK(sky_haze_path(100.0f, 100.0f, 1000.0f, 600.0f) < 0.9f * sky_haze_path(0.0f, 0.0f, 1000.0f, 600.0f), "higher up thinner");
-    CHECK(sky_haze_path(100.0f, 0.0f, 1000.0f, 600.0f) > sky_haze_path(100.0f, 100.0f, 1000.0f, 600.0f), "looking down into thicker air");
-    CHECK(fabsf(sky_haze_path(50.0f, 50.0005f, 300.0f, 600.0f) - sky_haze_path(50.0f, 50.0f, 300.0f, 600.0f)) < 0.01f, "continuous at level");
-    CHECK(sky_haze_path(0.0f, 0.0f, 0.0f, 600.0f) == 0.0f, "no distance, no haze");
-
     /* research 92 (the owner, 2026-11-27: the sky dull, the colours washed out): the sky keeps
-     * the game's colour and takes only its light from the model; the haze puts each part of
-     * the air's own colour in place of what it dims */
+     * the game's colour and takes only its light from the model */
     {
         float game[3] = { 0.112f, 0.211f, 0.527f }; /* the game's noon blue at the mark, 94 126 192, as linear light */
-        float fl[3], ref[3], sun_side[3], away[3], over[3] = { 0.0f, 1.0f, 0.0f }, a[3], b[3], c[3], k;
-        for (i = 0; i < 3; i++) fl[i] = sky_linear(noon_fog[i]);
-        sky_values(1.0f, 1.0f, noon_travel, noon_colour, 0, noon_fog, e);
+        float ref[3], sun_side[3], away[3], over[3] = { 0.0f, 1.0f, 0.0f }, a[3], b[3], c[3], k;
+        sky_values(1.0f, noon_travel, noon_colour, 0, noon_fog, e);
         /* the reference direction: 10 degrees up at right angles to the sun: the game's colour as it is */
         sky_reference(e, ref);
         sky_shaped(e, game, ref, a);
@@ -170,23 +133,6 @@ int main(void)
         sky_shaped(e, game, over, a);
         CHECK(sky_lum(a) < sky_lum(game), "overhead %g, the game's %g", (double)sky_lum(a), (double)sky_lum(game));
         for (i = 0; i < 3; i++) { k = b[i] / game[i]; CHECK(k >= SKY_SHAPE_LOW - 1e-4f && k <= SKY_SHAPE_HIGH + 1e-4f, "factor %g outside the limits", (double)k); }
-        /* the haze's own light: bluer than the haze colour where the air's molecules count (a short
-         * path in clear air), the haze colour where the aerosols do; each part alone its own colour */
-        {
-            float blue[3], tr[3], air[3], t2[3];
-            float dir30[3] = { 0.0f, 0.5f, 0.866f };
-            sky_clear(e, dir30, blue);
-            for (i = 0; i < 3; i++) tr[i] = sky_rayleigh[i] * e[6][2] * 500.0f;
-            sky_air(blue, fl, tr, e[6][0] * sky_haze_path(2.0f, 2.0f, 500.0f, e[6][1]), air);
-            CHECK(blueness(air) > blueness(fl) + 0.02f, "500 m of clear air: in-scatter %g %g %g, haze colour %g %g %g", (double)air[0], (double)air[1], (double)air[2], (double)fl[0], (double)fl[1], (double)fl[2]);
-            for (i = 0; i < 3; i++) t2[i] = 0.0f;
-            sky_air(blue, fl, tr, 0.0f, air);
-            for (i = 0; i < 3; i++) CHECK(fabsf(air[i] - blue[i]) < 1e-5f, "molecules alone: %g against %g", (double)air[i], (double)blue[i]);
-            sky_air(blue, fl, t2, 1.0f, air);
-            for (i = 0; i < 3; i++) CHECK(fabsf(air[i] - fl[i]) < 1e-5f, "aerosols alone: %g against %g", (double)air[i], (double)fl[i]);
-            sky_air(blue, fl, t2, 0.0f, air);
-            for (i = 0; i < 3; i++) CHECK(fabsf(air[i] - fl[i]) < 1e-5f, "no air: the haze colour %g", (double)air[i]);
-        }
     }
     if (!fails) printf("ok\n");
     return fails != 0;

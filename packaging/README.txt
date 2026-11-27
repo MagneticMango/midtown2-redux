@@ -66,14 +66,12 @@ Modern look (experimental)
   time a camera's shutter is open, your own car stays sharp; [vkr] MotionBlur,
   MotionBlurStrength); bloom (lamps, the sun and highlights spread into their
   surroundings, the rest stays as it is; [vkr] Bloom, BloomStrength); automatic exposure (the brightness follows the scene
-  over about a second, within limits: night stays night; [vkr] AutoExposure,
-  AutoExposureStrength); the lens
-  (corners a little darker, colour fringes of a pixel or two towards the edges, fine
-  film grain; [vkr] Lens, LensStrength); a physical sky (by day the game's blue gets the light of a
+  over about a second, within limits: night stays night, nothing gets darker; [vkr] AutoExposure,
+  AutoExposureStrength); a physical sky (by day the game's blue gets the light of a
   clear sky worked out from the sun's height, the sun's disc and glow; the
   game's clouds, dawn, dusk, night, fog and rain skies stay; [vkr] Sky, SkyStrength);
-  distance haze (far surfaces hazier and bluer, warmer towards the sun; [vkr] Haze,
-  HazeStrength); physical materials (roads, pavements, walls, plants, metal poles and
+  the distance fog reshaped (the view clear for longer, the fog closing in only towards
+  its end; [vkr] Fog, FogStrength, FogLow); physical materials (roads, pavements, walls, plants, metal poles and
   painted signs get a sheen of their own: the sun and the lamps make highlights, the
   surroundings show faintly in them; what a surface throws back it no longer scatters;
   rough surfaces keep their colour; [vkr] Materials, MaterialShine). All of these keep

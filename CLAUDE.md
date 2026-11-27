@@ -311,9 +311,8 @@ Things that will trip you:
   TemporalSmoothing`, `-k ValidationEnhanced` (the layer with every enhanced option on).
   The camera effects (research 87, `src/vkr/vkr_vk_post2.inc`, plain logic in
   `src/vkr/camfx.h`, host test `test_camfx.c`) run in the same chain after smoothing,
-  with or without it; the chain runs while any enhanced option is on. The lens (`[vkr]
-  Lens`, `LensStrength`; `scripts/ctl.sh <run> lens`) is in the final pass: vignette,
-  colour fringes, film grain from a whole-number hash; `race -k Lens`.
+  with or without it; the chain runs while any enhanced option is on. The lens (vignette,
+  colour fringes, grain) was built and dropped (the owner's verdict: blurry, 2026-11-27).
   Bloom (`[vkr] Bloom`, `BloomStrength`; `scripts/ctl.sh <run> bloom`; `bloom.frag`,
   halvings and back up, added in the final pass): only light above a soft knee spreads
   (`camfx_bloom_part`, research 92); the chain's fourth channel carries the full
@@ -330,21 +329,27 @@ Things that will trip you:
   before a warp: a moving car keeps moving).
   Depth of field was built and dropped (the owner's verdict, 2026-11-27; research 87). `race -k ValidationEnhancedEach`
   switches each enhanced option on alone under the validation layer.
-  The sky (`[vkr] Sky`, `SkyStrength`; `scripts/ctl.sh <run> sky`; research 88) and the
-  haze (`[vkr] Haze`, `HazeStrength`; `scripts/ctl.sh <run> haze`) are worked out in
-  `modern.frag` (no pass of their own; also in the reflection probe's views) from
+  The sky (`[vkr] Sky`, `SkyStrength`; `scripts/ctl.sh <run> sky`; research 88) is worked
+  out in `modern.frag` (no pass of its own; also in the reflection probe's views) from
   `frame_ubo.enh[5]` to `[11]`, filled by `src/vkr/sky.h` (Preetham's clear sky, its
   brightness tied to the game's haze colour; since research 92 the sky keeps the game's
-  colour and takes only the model's light, `sky_shaped`, and the haze's own light is the
-  molecules' blue and the aerosols' haze colour by their shares, `sky_air`; host test `test_sky.c`; the static level
+  colour and takes only the model's light, `sky_shaped`; host test `test_sky.c`; the static level
   checks that the shader's copy of its constants matches). Daylight is told from the
   colour of the light the frame takes for the sun (at night that is the moon, higher
   than the morning sun; the seam's `sun_travel`, `sun_color`, set whatever the shadows).
   With a low sun the game's dawn and dusk skies stay and only the sun's disc and glow
-  are added. The haze acts only on draws the game fogs: the pause panel is drawn into
-  the scene with a camera of its own and must stay out of it. The log line "vkr: sky on,
-  haze on in the last frame". `race -k Sky` (by day, facing the evening sun, at night),
-  `race -k Haze` (by day, in fog). unittest's `-k` takes one pattern each: `-k Sky -k Haze`.
+  are added. The log line "vkr: sky on, fog on in the last frame". `race -k Sky` (by day,
+  facing the evening sun, at night). unittest's `-k` takes one pattern each: `-k Sky -k Fog`.
+  The physical haze (research 88) was dropped (the owner: "dull and boring", 2026-11-27).
+  In its place the game's own fog is reshaped (`[vkr] Fog`, `FogStrength`, `FogLow`;
+  `scripts/ctl.sh <run> fog`; research 95): `src/vkr/fog.h` (`fog_seen`, host test
+  `test_fog.c`, the static level checks `modern.frag`'s copy), `frame_ubo.enh[3]`: clear
+  for longer, closing in towards the fog's end, which stays hidden; in the game's fog and
+  rain it is off. It acts only on draws the game fogs (the pause panel stays out).
+  `race -k Fog` (paused at the mark: the far city clearer, near things not; in fog weather nothing).
+  Race classes that pause at the mark (`paused_at_ggb`) and a few others run with `[vkr]
+  TestStatsEvery=3` (statistics every 3 s) and wait for the lines (`wait_stats`) instead of a
+  fixed 22 s (the owner, 2026-11-27: they lingered at the end).
   `race -k Colours` (research 92): unpaused at the mark at noon, each enhanced option alone
   and all on keep the game's colours (chroma: a pixel's largest channel less its smallest;
   `work/colours.py` is the same measurement with a table). The owner's measure for the
@@ -470,7 +475,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (by day the colours stay, at night the dark round the lamps lighter), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `Colours` (unpaused at the mark: each enhanced option and all of them keep the game's colours), `WallShade` (paused on the boulevard: a city wall in the shade lighter and less blue than the ground's shade), `KeptCasters` (the mark, then the Marina, paused: the street not shaded by a kept coarse version of itself), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Bloom` (by day the colours stay, at night the dark round the lamps lighter), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Fog` (paused at the mark: the far city clearer with the fog reshaped, near things not; in fog weather nothing changes), `Colours` (unpaused at the mark: each enhanced option and all of them keep the game's colours), `WallShade` (paused on the boulevard: a city wall in the shade lighter and less blue than the ground's shade), `KeptCasters` (the mark, then the Marina, paused: the street not shaded by a kept coarse version of itself), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

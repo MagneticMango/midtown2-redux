@@ -126,8 +126,9 @@ further graphics work):
    line in the log: done; the city's draws joined: done; motion vectors; the city kept
    between frames: tried on the processor's side, slower, left for ray tracing), then
    materials (done), temporal smoothing (done) and motion blur (done), sky and haze (done,
-   research 88; the owner's eye and the Nvidia machine owed), exposure, bloom and lens
-   (all three done, research 87; depth of field built and dropped by the owner's verdict, 2026-11-27; the owner's eye and the Nvidia machine
+   the haze since replaced by the reshaped fog, research 95;
+   research 88; the owner's eye and the Nvidia machine owed), exposure and bloom
+   (done, research 87; depth of field and the lens built and dropped by the owner's verdict, 2026-11-27; the owner's eye and the Nvidia machine
    owed; open: with automatic exposure on, pausing lightens the picture, the meter reads
    the pause panel), materials (done, research 89; the owner's eye and the Nvidia machine
    owed; streets shaded by kept coarse versions of themselves fixed, research 94). The first tier is complete: items 1 to 4 below are next. The owner's first live
@@ -137,6 +138,10 @@ further graphics work):
    effect sits in an "Enhanced options" column of the F9 menu, off by default;
    optimizations that leave the picture alone are always on, without a menu line.
    Benchmark place: the Golden Gate mark (`scripts/bench.sh`).
+   After the owner's second look (2026-11-27): the lens and the haze dropped, the game's
+   fog reshaped in the haze's place (done, research 95), then volumetric light through
+   that fog, then a subtle lens flare (its own switch, no blur). These come before items 1
+   to 4 below.
 1. **What the review left open**: the modern look on the Steam Deck and its cost
    there, the cause behind the broken lane chain (research 56). (The key-colour picture
    at 2560x1440 on the Nvidia machine, research 64 to 66, is fixed by the owner's report

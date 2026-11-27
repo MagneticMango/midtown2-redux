@@ -167,10 +167,10 @@ typedef struct {
     float motion_blur;                 /* motion blur: the shutter, 1 = open for the whole frame; needs `motion` */
     float bloom;                       /* bloom: 1 = the default share of light spread around */
     float auto_exposure;               /* automatic exposure: 1 = the full way towards the target brightness (within limits) */
-    float lens;                        /* vignette, colour fringes towards the edges, film grain: 1 = the default amount */
-    /* the sky and the haze (research 88): 0 = off */
+    /* the sky (research 88) and the fog (research 95): 0 = off */
     float sky;                         /* a physically based clear sky in the sky's coloured parts (kind VKR_KIND_SKY): 1 = all of them */
-    float haze;                        /* aerial perspective: 1 = a clear day's haze */
+    float fog;                         /* the game's distance fog reshaped (src/vkr/fog.h): 1 = the default, clear longer, closing in at its end */
+    float fog_low;                     /* with fog: the share of it that lies low (0..1): the hills clearer than the water */
     float sun_travel[3], sun_color[3]; /* the light the frame takes for the sun (the brightest travelling downward), whatever the
                                           shadows: the way it travels, its colour (display values); 0 0 0: none */
     int weather;                       /* 0 clear, 1 cloudy, 2 foggy, 3 raining, -1 not known */
@@ -226,15 +226,15 @@ int vkr_env_drawn(void); /* the last frame had the sky map */
 int vkr_motion_drawn(void); /* the last frame had motion vectors (research 84) */
 int vkr_taa_drawn(void); /* the last frame was smoothed with the earlier ones (research 86) */
 /* The camera effects the last frame had (research 87): bits of VKR_ENH_... */
-enum { VKR_ENH_MOTION_BLUR = 1, VKR_ENH_BLOOM = 4, VKR_ENH_EXPOSURE = 8, VKR_ENH_LENS = 16 };
+enum { VKR_ENH_MOTION_BLUR = 1, VKR_ENH_BLOOM = 4, VKR_ENH_EXPOSURE = 8 };
 unsigned vkr_enhanced_drawn(void);
 /* Automatic exposure: the light meter's last reading and the eye's state (log2 of the scene's
  * luminance), and the factor the picture is multiplied by (1 = none). */
 void vkr_exposure_info(float *measured, float *adapted, float *factor);
-/* The sky and the haze in the road view of the last frame (research 88): the model's share in
- * the sky's clear parts (0 = the sky off or not by day), the sun's disc (0 = none), the haze's
- * extinction at sea level per metre (0 = off), the model's share in the air's colour. */
-void vkr_sky_info(float *sky, float *sun, float *haze, float *air);
+/* The sky and the fog in the road view of the last frame (research 88, 95): the model's share
+ * in the sky's clear parts (0 = the sky off or not by day), the sun's disc (0 = none), the
+ * fog's strength (0 = the game's fog as it is), its low share. */
+void vkr_sky_info(float *sky, float *sun, float *fog, float *low);
 /* The physical materials in the road view of the last frame (research 89): strength (0 = off),
  * the sun's share (daylight and weather), the sun's light for the specular (red, green, blue; linear). */
 void vkr_material_info(float m[5]);

@@ -94,8 +94,10 @@ int main(void)
     /* night stays night: a scene six stops darker is lifted by at most CAMFX_UP_EV */
     CHECK(NEAR(camfx_exposure(-8.0f, -2.0f, 1.0f), exp2f(CAMFX_UP_EV), 1e-4f), "night: %g", (double)camfx_exposure(-8.0f, -2.0f, 1.0f));
     CHECK(CAMFX_UP_EV <= 1.0f && CAMFX_UP_EV > 0.0f, "the lift's limit");
-    /* very bright: brought down by at most CAMFX_DOWN_EV */
-    CHECK(NEAR(camfx_exposure(5.0f, -2.0f, 1.0f), exp2f(-CAMFX_DOWN_EV), 1e-4f), "bright: %g", (double)camfx_exposure(5.0f, -2.0f, 1.0f));
+    /* brighter than the target: never darker than the base picture (the owner, 2026-11-27: "should
+     * never make the picture darker than the baseline", at noon it did not look good) */
+    CHECK(camfx_exposure(5.0f, -2.0f, 1.0f) == 1.0f, "bright: %g", (double)camfx_exposure(5.0f, -2.0f, 1.0f));
+    CHECK(camfx_exposure(-1.9f, -2.0f, 2.0f) == 1.0f, "a little brighter: %g", (double)camfx_exposure(-1.9f, -2.0f, 2.0f));
     CHECK(camfx_exposure(NAN, -2.0f, 1.0f) == 1.0f, "not a number");
 
     /* the bloom chain: halvings of the picture, the meter's level no wider than 64 */

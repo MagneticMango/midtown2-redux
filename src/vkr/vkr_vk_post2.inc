@@ -4,9 +4,8 @@
  * picture into the other of a pair (the composed one and a scratch picture of the same
  * shape); the bloom chain (halvings of the picture and back up, bloom.frag), one of whose
  * small levels automatic exposure reads back for the processor's light meter; then the final
- * pass (post.frag, FINAL) lays a share of the bloom over the picture and adds the lens:
- * colour fringes towards the edges, vignette, film grain. Each runs only while its option is
- * on. Values in the frame data: frame_ubo.enh (vkr_vk.c). */
+ * pass (post.frag, FINAL) adds the bloom (the lens, once there too, was dropped by the
+ * owner's verdict, 2026-11-27). Each runs only while its option is on. Values in the frame data: frame_ubo.enh (vkr_vk.c). */
 #include "camfx.h"
 #include "bloom_frag.h"
 #include "bloom_up_frag.h"
@@ -46,7 +45,7 @@ static float cam_meter_read(int slot, float strength); /* (automatic exposure, b
 /* What the camera effects need of the chain this frame. */
 static int cam_wanted(const vkr_frame *f)
 {
-    return f->lens > 0.0f || f->bloom > 0.0f || f->auto_exposure > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn);
+    return f->bloom > 0.0f || f->auto_exposure > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn);
 }
 
 /* One picture of the bloom chain and its pass. */
@@ -114,12 +113,6 @@ static void cam_ubo(frame_ubo *u, const vkr_frame *f, int road_view, int modern)
     if (f->bloom > 0.0f && g_nb >= 2) {
         u->enh[1][0] = 0.5f * f->bloom;    /* how much of the light above the knee is spread (research 92) */
         u->enh[1][1] = 1.0f / (float)g_nb; /* (the way up sums the levels) */
-    }
-    if (f->lens > 0.0f) {
-        u->enh[3][0] = 0.2f * f->lens;     /* vignette: the corners get this much less light (in linear light, before the tone curve) */
-        u->enh[3][1] = 0.0025f * f->lens;  /* colour fringes: red this much larger than green, blue this much smaller, about the picture's centre */
-        u->enh[3][2] = 0.022f * f->lens;   /* film grain: its largest step in display values, at mid grey */
-        u->enh[3][3] = (float)(g_serial & 0xFFFFFu);
     }
 }
 
@@ -282,6 +275,5 @@ static VkDescriptorSet cam_chain(VkCommandBuffer cmd, const vkr_frame *f, int sl
         cam_meter_copy(cmd, slot, level);
         g_enh_drawn |= VKR_ENH_EXPOSURE;
     }
-    if (f->lens > 0.0f) g_enh_drawn |= VKR_ENH_LENS;
     return set;
 }

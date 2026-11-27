@@ -5,8 +5,8 @@
 // Compiled three times (research 86): as it is (the modern look); with COMPOSE the scene
 // with occlusion and reflections only, in linear light, for the enhanced options' passes;
 // with FINAL from their result to the screen (exposure, tone curve, sharpening), and the
-// camera effects of research 87 that belong there: bloom laid over, automatic exposure,
-// the lens (colour fringes, vignette, film grain).
+// camera effects of research 87 that belong there: bloom laid over, automatic exposure
+// (the lens was dropped, the owner's verdict, 2026-11-27: it blurred the picture).
 layout(set = 0, binding = 0) uniform Frame {
     mat4 viewproj;
     vec4 fogcolor;
@@ -29,21 +29,11 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 motion;       // y = 1: show the motion vectors (a test view, research 84)
     vec4 taa;          // y = sharpening of the smoothed picture (FINAL)
 #ifdef FINAL
-    vec4 enh[12];      // the camera effects (vkr_vk.c, frame_ubo): [1] bloom, [2] automatic exposure, [3] lens
+    vec4 enh[12];      // the camera effects (vkr_vk.c, frame_ubo): [1] bloom, [2] automatic exposure ([3] unused since the lens was dropped)
 #endif
 } fr;
 #ifdef FINAL
 layout(set = 1, binding = 1) uniform sampler2D bloommap; // the bloom chain's result (half size; the picture itself while it has none)
-
-// a whole-number hash of three numbers (pcg3d): the grain's per pixel and frame
-uvec3 pcg3(uvec3 v)
-{
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    v ^= v >> 16u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    return v;
-}
 #endif
 layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
 layout(set = 0, binding = 5) uniform sampler2D reflmap; // the light reflections add
@@ -78,26 +68,8 @@ void main()
         c = t / (1.0 - t);
     }
     vec2 size = vec2(textureSize(scene, 0)), uv = gl_FragCoord.xy / size;
-    bool other_view = fr.rect.z > 0.0 && uv.x >= fr.rect.x && uv.y >= fr.rect.y && uv.x < fr.rect.x + fr.rect.z && uv.y < fr.rect.y + fr.rect.w; // (the map: no lens there)
-    if (fr.enh[3].y > 0.0 && !other_view) {
-        // Colour fringes (lateral chromatic aberration): the lens makes red a touch larger
-        // than green and blue a touch smaller, about the picture's centre; nothing at the
-        // centre, a pixel or two at the corners.
-        vec2 d = uv - 0.5;
-        vec3 here = texture(scene, uv).rgb;
-        c.r += texture(scene, 0.5 + d * (1.0 - fr.enh[3].y)).r - here.r;
-        c.b += texture(scene, 0.5 + d * (1.0 + fr.enh[3].y)).b - here.b;
-        c = max(c, vec3(0.0));
-    }
     if (fr.enh[1].x > 0.0) c += texture(bloommap, uv).rgb * (fr.enh[1].y * fr.enh[1].x); // bloom: the light above the knee, spread around (research 92: added, no longer mixed: the colours stay)
     c *= fr.enh[2].x; // automatic exposure (1 = none)
-    if (fr.enh[3].x > 0.0 && !other_view) {
-        // Vignette: less light towards the corners, as a lens gives (the fourth power of the
-        // angle's cosine, near enough): nothing at the centre, enh[3].x less at the corners.
-        vec2 d = (uv - 0.5) * vec2(size.x / size.y, 1.0);
-        float r2 = dot(d, d) / dot(vec2(0.5 * size.x / size.y, 0.5), vec2(0.5 * size.x / size.y, 0.5));
-        c *= 1.0 - fr.enh[3].x * r2 * (0.6 + 0.4 * r2);
-    }
 #else
     if (fr.ao.y > 0.0) {
         // Ambient occlusion: the mean over 4x4 pixels (which takes out the pattern it was
@@ -145,14 +117,4 @@ void main()
     vec3 over = max(c - knee, vec3(0.0)) / (1.0 - knee);
     c = mix(c, knee + (1.0 - knee) * (1.0 - exp(-over)), step(vec3(knee), c));
     outc = vec4(pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
-#ifdef FINAL
-    if (fr.enh[3].z > 0.0 && !other_view) {
-        // Film grain: a new pattern every frame, from a whole-number hash of the pixel and the
-        // frame (two draws summed: finer than flat noise), strongest in the mid tones.
-        uvec3 h = pcg3(uvec3(uvec2(gl_FragCoord.xy), uint(fr.enh[3].w)));
-        float n = float(h.x >> 8) / 16777216.0 + float(h.y >> 8) / 16777216.0 - 1.0;
-        float l = dot(outc.rgb, vec3(0.2126, 0.7152, 0.0722));
-        outc.rgb = clamp(outc.rgb + n * fr.enh[3].z * (0.35 + 2.6 * l * (1.0 - l)), 0.0, 1.0);
-    }
-#endif
 }
