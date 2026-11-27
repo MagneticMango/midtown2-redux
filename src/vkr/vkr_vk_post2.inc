@@ -10,6 +10,8 @@
 #include "camfx.h"
 #include "bloom_frag.h"
 #include "bloom_up_frag.h"
+#include "mblur_frag.h"
+#include "mblur_ms_frag.h"
 
 static VkImage g_scr; static VkDeviceMemory g_scr_mem; static VkImageView g_scr_view; /* the scratch picture */
 static VkFramebuffer g_scr_fb; static VkDescriptorSet g_scr_set;
@@ -24,11 +26,14 @@ static VkImage g_bd[CAMFX_LEVELS], g_bu[CAMFX_LEVELS]; static VkDeviceMemory g_b
 static VkImageView g_bd_view[CAMFX_LEVELS], g_bu_view[CAMFX_LEVELS]; static VkFramebuffer g_bd_fb[CAMFX_LEVELS], g_bu_fb[CAMFX_LEVELS];
 static VkDescriptorSet g_bd_set[CAMFX_LEVELS];
 static int g_nb, g_bw[CAMFX_LEVELS], g_bh[CAMFX_LEVELS];
-static VkPipeline g_bdown_pipe, g_bup_pipe;
+static VkPipeline g_bdown_pipe, g_bup_pipe, g_mblur_pipe;
 
 static int cam_shaders(void)
 {
     VkShaderModuleCreateInfo m = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+    int ms = g_samples != VK_SAMPLE_COUNT_1_BIT; /* (the shaders that read the scene's depth: its first sample) */
+    m.codeSize = ms ? sizeof(mblur_ms_frag) : sizeof(mblur_frag); m.pCode = ms ? mblur_ms_frag : mblur_frag;
+    CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mblur_fs));
     m.codeSize = sizeof(bloom_frag); m.pCode = bloom_frag;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_bdown_fs));
     m.codeSize = sizeof(bloom_up_frag); m.pCode = bloom_up_frag;
@@ -41,7 +46,7 @@ static float cam_meter_read(int slot, float strength); /* (automatic exposure, b
 /* What the camera effects need of the chain this frame. */
 static int cam_wanted(const vkr_frame *f)
 {
-    return f->lens > 0.0f || f->bloom > 0.0f || f->auto_exposure > 0.0f;
+    return f->lens > 0.0f || f->bloom > 0.0f || f->auto_exposure > 0.0f || (f->motion_blur > 0.0f && f->motion && g_motion_drawn);
 }
 
 /* One picture of the bloom chain and its pass. */
@@ -101,6 +106,11 @@ static void cam_ubo(frame_ubo *u, const vkr_frame *f, int road_view, int modern)
     u->enh[2][0] = 1.0f; /* automatic exposure's factor: none */
     if (!modern || !road_view) return;
     u->enh[2][0] = cam_meter_read(g_slot, f->auto_exposure); /* (the reading asked for two frames ago, once a frame) */
+    if (f->motion_blur > 0.0f && f->motion) {
+        u->enh[0][0] = f->motion_blur;     /* the shutter: the share of the frame's time it is open */
+        u->enh[0][1] = 0.04f;              /* the longest blur: 4 % of the picture's width */
+        u->enh[0][2] = (float)(g_serial & 0xFFFFFu);
+    }
     if (f->bloom > 0.0f && g_nb >= 2) {
         u->enh[1][0] = 0.05f * f->bloom;   /* the bloom's share of the picture */
         u->enh[1][1] = 1.0f / (float)g_nb; /* (the way up sums the levels) */
@@ -255,6 +265,13 @@ static void cam_meter_copy(VkCommandBuffer cmd, int slot, int level)
  * picture named by `set` into the other of the pair. Returns set 1 for the final pass. */
 static VkDescriptorSet cam_chain(VkCommandBuffer cmd, const vkr_frame *f, int slot, uint32_t view, VkDescriptorSet set)
 {
+    int W = (int)g_extent.width, H = (int)g_extent.height;
+    if (f->motion_blur > 0.0f && f->motion && g_motion_drawn && (g_mblur_pipe || make_cover_pipeline(9, &g_mblur_pipe))) {
+        int to_scr = set != g_scr_set;
+        cam_pass(cmd, to_scr ? g_scr_fb : g_comp_fb, W, H, g_mblur_pipe, set, slot, view, NULL);
+        set = to_scr ? g_scr_set : g_comp_set;
+        g_enh_drawn |= VKR_ENH_MOTION_BLUR;
+    }
     if (f->bloom > 0.0f && g_nb >= 2 && (g_bdown_pipe || make_cover_pipeline(10, &g_bdown_pipe)) && (g_bup_pipe || make_cover_pipeline(11, &g_bup_pipe))) {
         cam_bloom(cmd, set, slot, view, g_nb - 1, 1);
         g_enh_drawn |= VKR_ENH_BLOOM;

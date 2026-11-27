@@ -15,6 +15,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   look, each off as installed. The first is **temporal smoothing (TAA)**: smoother edges
   and steadier fine detail, at some softness, sharpened again (`[vkr] Taa`, `TaaSharpen`).
   About 2 % more load on the graphics card at 1280x960. [84, 86]
+- **Motion blur** (an enhanced option, off as installed): what moves on the picture is
+  smeared along its way over the time a camera's shutter is open (half a frame); the
+  car you drive, which moves with the camera, stays sharp, and nothing is smeared across
+  its edges (`[vkr] MotionBlur`, `MotionBlurStrength`). [87]
 - **Bloom** (an enhanced option, off as installed): bright light spreads a little into
   its surroundings, as in a lens and the eye; no threshold, the picture as a whole stays
   as bright (`[vkr] Bloom`, `BloomStrength`). [87]

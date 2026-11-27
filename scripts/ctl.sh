@@ -60,6 +60,7 @@ case "$CMD" in
   lens) : > "$RUN/game/mm2fix.lens" ;;          # module vkr, enhanced option: the lens (vignette, colour fringes, grain) on or off (research 87)
   bloom) : > "$RUN/game/mm2fix.bloom" ;;        # module vkr, enhanced option: bloom on or off (research 87)
   exposure) : > "$RUN/game/mm2fix.exposure" ;;  # module vkr, enhanced option: automatic exposure on or off (research 87)
+  motionblur) : > "$RUN/game/mm2fix.motionblur" ;;  # module vkr, enhanced option: motion blur on or off (research 87)
   batch) : > "$RUN/game/mm2fix.batch" ;;       # module vkr: the city's draws joined or one by one (research 83; the picture must not change)
   mark) : > "$RUN/game/mm2fix.mark" ;;   # module where: log the position and dump the frame to game/mm2fix.markN.frame
   fixlog) tail -n "${1:-40}" "$RUN/game/mm2fix.log" | tr -d '\r' ;;

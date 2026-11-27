@@ -1421,5 +1421,65 @@ class AutoExposure(unittest.TestCase):
             self.assertNotIn("EXCEPTION #", self.log[when])
 
 
+class MotionBlur(unittest.TestCase):
+    """Motion blur ([vkr] MotionBlur, an enhanced option, research 87): from the Golden Gate
+    mark the car drives off for 2.5 s, in two runs, with motion blur and without (two runs:
+    module warp turns the car by its angle from where it faces, so only the first warp of a
+    run leaves it facing the same way): the ground near the camera loses fine detail, the
+    player's car (moving with the camera) does not."""
+
+    GROUND = ("300x100+200+840", "300x120+980+820")  # the ground at the bottom (the speed and damage meters are left of it)
+    CAR = "200x90+580+680"                          # the car's number plate and bumper (the camera pulls back while it drives)
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+        def script(run):
+            sizes = []
+            ctl(run, "warp", *GGB_WARP); time.sleep(8)
+            ctl(run, "down", "Up"); time.sleep(2.5)
+            for _ in range(3):                               # (a picture of the window, not the compositor's, has its frame: once more)
+                ctl(run, "shot", "drive")
+                sizes.append(subprocess.run(["magick", "identify", "-format", "%wx%h", str(run_dir(run) / "drive.png")], capture_output=True, text=True).stdout)
+                if sizes[-1] == "1280x960":
+                    break
+            ctl(run, "up", "Up")
+            (run_dir(run) / "sizes.txt").write_text(" ".join(sizes))
+            time.sleep(12)                                   # a statistics line
+
+        cls.dir, cls.log = {}, {}
+        for which, on in (("blur", "1"), ("sharp", "0")):
+            name = f"test-mblur-{which}"
+            drive(name, shipped_ini().replace("\nMotionBlur=0\n", f"\nMotionBlur={on}\n") + "\n[warp]\nEnabled=1\n", 1, script=script)
+            cls.dir[which], cls.log[which] = run_dir(name), fixlog(name)
+
+    def pic(self, which):
+        return self.dir[which] / "drive.png"
+
+    def test_the_pictures_are_the_compositors(self):
+        """(Not a picture of the window with its frame, which can be seconds old.)"""
+        for which in ("blur", "sharp"):
+            size = subprocess.run(["magick", "identify", "-format", "%wx%h", str(self.pic(which))], capture_output=True, text=True).stdout
+            self.assertEqual(size, "1280x960", f"{which}: {(self.dir[which] / 'sizes.txt').read_text()}")
+
+    def test_the_ground_blurred(self):
+        for box in self.GROUND:
+            with self.subTest(box=box):
+                blur, sharp = detail(self.pic("blur"), box), detail(self.pic("sharp"), box)
+                self.assertLess(blur, 0.8 * sharp, f"fine detail {blur:.4f} with motion blur, {sharp:.4f} without")
+
+    def test_the_car_sharp(self):
+        blur, sharp = detail(self.pic("blur"), self.CAR), detail(self.pic("sharp"), self.CAR)
+        self.assertGreater(blur, 0.85 * sharp, f"the car's fine detail {blur:.4f} with motion blur, {sharp:.4f} without")
+
+    def test_it_ran(self):
+        self.assertRegex(self.log["blur"], r"enhanced passes drawn in the last frame: motion vectors 1, temporal smoothing 0, motion blur 1")
+        self.assertNotRegex(self.log["sharp"], r"enhanced passes drawn")
+        for which in ("blur", "sharp"):
+            self.assertNotIn("EXCEPTION #", self.log[which])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,6 +39,8 @@ static menu_item g_menu[] = {
     { "MOTION", MENU_HEADING, NULL, NULL, 0, 0 },
     { "TEMPORAL SMOOTHING (TAA)", MENU_SWITCH, &g_taa, "Taa", 0, 0 },
     { "TAA SHARPENING", MENU_PERCENT, &g_taa_sharpen, "TaaSharpen", 10, 100 },
+    { "MOTION BLUR", MENU_SWITCH, &g_mblur, "MotionBlur", 0, 0 },
+    { "MOTION BLUR SHUTTER", MENU_PERCENT, &g_mblur_strength, "MotionBlurStrength", 10, 100 },
     { "CAMERA", MENU_HEADING, NULL, NULL, 0, 0 },
     { "BLOOM", MENU_SWITCH, &g_bloom, "Bloom", 0, 0 },
     { "BLOOM STRENGTH", MENU_PERCENT, &g_bloom_strength, "BloomStrength", 10, 300 },
@@ -52,7 +54,7 @@ static menu_item g_menu[] = {
 static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
-        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp },
+        { "taa", "temporal smoothing", &g_taa }, { "lens", "lens", &g_lens }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -122,6 +124,7 @@ static void read_settings(void)
     g_taa = cfg_int("vkr", "Taa", 0); g_taa_sharpen = (float)cfg_int("vkr", "TaaSharpen", 50) / 100.0f; /* enhanced options, research 86 */
     g_lens = cfg_int("vkr", "Lens", 0); g_lens_strength = (float)cfg_int("vkr", "LensStrength", 100) / 100.0f; /* enhanced options, research 87 */
     g_bloom = cfg_int("vkr", "Bloom", 0); g_bloom_strength = (float)cfg_int("vkr", "BloomStrength", 100) / 100.0f;
+    g_mblur = cfg_int("vkr", "MotionBlur", 0); g_mblur_strength = (float)cfg_int("vkr", "MotionBlurStrength", 50) / 100.0f;
     g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */

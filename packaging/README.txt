@@ -60,7 +60,9 @@ Modern look (experimental)
   Headlight beams fade softly at their sides ([vkr] SoftBeams).
   The F9 menu's second column, "Enhanced options", has effects beyond the modern look,
   each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
-  [vkr] Taa, TaaSharpen); bloom (bright light spreads a little into its surroundings;
+  [vkr] Taa, TaaSharpen); motion blur (what moves on the picture is smeared over the
+  time a camera's shutter is open, your own car stays sharp; [vkr] MotionBlur,
+  MotionBlurStrength); bloom (bright light spreads a little into its surroundings;
   [vkr] Bloom, BloomStrength); automatic exposure (the brightness follows the scene
   over about a second, within limits: night stays night; [vkr] AutoExposure,
   AutoExposureStrength); the lens (corners a little darker, colour fringes of a pixel

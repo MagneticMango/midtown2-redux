@@ -2798,7 +2798,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       checks that every enhanced switch ships off. The frame data per view grew to 1,024
       bytes (room for the options to come).
 
-87. **The camera effects: lens, bloom, automatic exposure** (2026-11-27; enhanced options, each off as shipped, with a
+87. **The camera effects: lens, bloom, automatic exposure, motion blur** (2026-11-27; enhanced options, each off as shipped, with a
     strength; AMD, the Golden Gate mark at 1280x960 capped at 60 fps; the owner waived the
     stills before building for this package and reviews the result).
     - The chain (`vkr_vk_post.inc`, the camera effects in `vkr_vk_post2.inc`): it now runs
@@ -2875,6 +2875,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       `AutoExposureStrength` and the limit set it.
     - Cost (bench `exposure2-1280`): graphics card 26 %, the processor's work 8.0 to 8.2 ms
       per frame, "preparing" 0.25 ms (0.03 ms for the reading), "passes after" 0.04 ms.
+    - Motion blur (`[vkr] MotionBlur`, `MotionBlurStrength` percent = the shutter, 50 as
+      shipped: half a frame; `mblur.frag`, from one picture of the pair into the other,
+      after smoothing): each pixel the mean of 10 samples along its own motion vector over
+      the shutter's time, centred on the pixel, their start shifted per pixel and frame by
+      a whole-number hash; the blur at most 4 % of the picture's width; nothing where the
+      motion is not known. Depth decides what counts (McGuire et al. 2012): a sample in
+      front of the pixel counts as far as its own blur reaches the pixel, one behind as far
+      as the pixel's blur reaches it, two at the same depth both ways. So the player's car,
+      which moves with the camera (motion under half a pixel), is left as it is, and
+      neither it nor the ground beside it is smeared over the other. It turns the motion
+      vectors on (`motion_wanted`).
+    - Seen (reproduced, runs `test-mblur-blur` and `test-mblur-sharp`: from the mark the car
+      drives off for 2.5 s, 37 mph in both): the grass and pavement at the bottom are
+      smeared towards the edge of the picture (fine detail 0.71 and 0.24 of the picture
+      without), a passing car is smeared along its way, the player's car (number plate and
+      bumper: 0.93 of its detail) and the distant city stay sharp. `race -k MotionBlur`.
+      On the way: module warp turns the car by its angle from where it faces, so a second
+      warp in the same run (after driving) left the car facing elsewhere; the test uses two
+      runs. And twice a picture came from the window with its frame (1328x1008, possibly
+      seconds old) instead of the compositor; the test takes it again and checks the size.
+    - Cost (bench `mblur-1280`, standing at the mark: the pass runs, most pixels leave at
+      once): graphics card 27 %, the processor's work 8.1 to 8.3 ms per frame, "passes
+      after" 0.13 to 0.16 ms (the motion vectors' pass, as with temporal smoothing). Its
+      cost while driving is not measured.
 
 ### Reported, not yet reproduced
 

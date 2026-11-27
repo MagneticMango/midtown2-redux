@@ -299,6 +299,10 @@ Things that will trip you:
   meter and the eye's adaptation run on the processor (`camfx.h`); the log line
   "automatic exposure: the meter reads". The pause panel is part of the scene and
   darkens the meter; `race -k AutoExposure` stands at the mark unpaused, by day and night.
+  Motion blur (`[vkr] MotionBlur`, `MotionBlurStrength` = the shutter; `scripts/ctl.sh
+  <run> motionblur`; `mblur.frag`, depth-aware along each pixel's motion vector; it
+  turns the motion vectors on); `race -k MotionBlur` drives off the mark twice (stop
+  before a warp: a moving car keeps moving).
   `scripts/bench.sh` also records the graphics card's load.
 - Comparison stills (research 82): `tools/render_stills.py` path-traces a frame dump in
   Blender (`nix develop .#gfx`), with the game's textures or upgraded content;
@@ -408,7 +412,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (dark things against the sky lighter, the sky and the whole not), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture
