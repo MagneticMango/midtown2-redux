@@ -2058,7 +2058,7 @@ addr	size	name	provenance	note
 004a5400	138			
 004a5490	65			
 004a5500	285			
-004a5620	348			
+004a5620	348	quad_batch_draw	manual	draws the quad batch, a draw per texture bucket (the array at 0x6619C4, count at 0x682B6C; first the buckets without flag 0x20000, then those with it) and empties it; cdecl, one byte argument (1: bind the current texture again afterwards). Called by quad_batch_flush with 0 when the batch holds anything; module scene calls it after each room while sun shadows are cast (research 94). Decompiled. Name is ours
 004a5780	398			
 004a5910	155			
 004a59b0	218			
@@ -8717,6 +8717,7 @@ addr	size	name	provenance	note
 005af17b	11	Unwind@005af17b	ghidra-fid	
 005af190	11	Unwind@005af190	ghidra-fid	
 005c28fc		g_build_string	manual	data: \"Angel: 3393 / Nov  3 2000 14:34:22\"
+005c5708		room_detail_distances	manual	three floats 300, 100, 50 (metres): cityLevel::draw_frame draws a room in version 0 beyond 300, 1 beyond 100, 2 beyond 50, else 3 (the finest); 3 - version is stored to 0x684D35 (research 94; decompiled 0x445820, values read with rizin). Name is ours
 005c571c		lod_nothing_from	manual	data: float, metres: objects further away are not drawn (200, 250, 300, 300); read at five places from 0x445DC8
 005c6658		lod_lowest_from	manual	data: float, metres (150, 175, 200, 200)
 005c665c		lod_low_from	manual	data: float, metres (70, 90, 100, 130)

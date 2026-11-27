@@ -166,6 +166,9 @@ Things that will trip you:
   `drive()`, `spot.sh` and `bench.sh` use it unless a class needs the Races page
   (MM2_RACE, MM2_RACENAME, MM2_CITY). Race classes end the game when their script is done.
   Run each new class once; the full race level once per package (see memory, the owner).
+  Never put `[racesetup]` into a live session's ini: it sets every race, so the owner
+  could not start a rainy night (research 94). And an ini switch goes into the section
+  already there: a second `[vkr]` section is not read.
 - `scripts/enter-race.sh` takes `MM2_RACE` (cruise, blitz, checkpoint, circuit; the last
   two have opponents), `MM2_RACENAME` (clicks on the race name: Blitz 2 = Amazing Grace), `MM2_VEHICLE` (clicks on the vehicle page: -7 the VW New
   Beetle), `MM2_TIME` (-1 morning, 1 evening, 2 night),
@@ -196,7 +199,11 @@ Things that will trip you:
 - Shadows of what is out of sight (research 49): `[vkr] KeepCasters=0` stops the
   renderer keeping the city's pieces for the shadow map, `[scene] Survey=0` stops module
   scene having nearby out-of-sight blocks drawn once. The line "shadow casters kept" in
-  `mm2fix.log` has the numbers.
+  `mm2fix.log` has the numbers. One version of each block casts: the one the game draws now,
+  else the finest known (`src/vkr/keepblock.h`, research 94; a kept coarse street cast
+  onto the fine one), and while shadows are cast module scene has the game's quad batch
+  drawn after each block (`[scene] BlockQuads=0`: once at the end, as the game does) so its
+  quads belong to a block. `race -k KeptCasters`.
 - The modern mode also has ambient occlusion (research 48; `[vkr] AmbientOcclusion=0`
   or `scripts/ctl.sh <run> ao`; `[vkr] AoShow=1` shows it alone).
   `VKR_TOGGLE=ao scripts/vkr-shadows.sh <name> [seconds ...]` takes with/without pictures;
@@ -463,7 +470,7 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
 - **race** classes: `FreeRoam`, `TrafficRemoval`, `LaneChain`, `OwnRenderer`,
   `SunShadows`, `ShippedDefaults` (the kit's original-look file, then the look switched
   on part by part), `Mirror` (the rear mirror's view and the road view keep their own fog),
-  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (by day the colours stay, at night the dark round the lamps lighter), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `Colours` (unpaused at the mark: each enhanced option and all of them keep the game's colours), `WallShade` (paused on the boulevard: a city wall in the shade lighter and less blue than the ground's shade), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
+  `DetailDistance` (module lod), `SirenLights` (a police light bar's lamps as lights), `LightFade` (at night at the start: lights come on faint, without the fade at full strength), `CityJoined` (the city's draws joined at the Golden Gate mark: same picture, fewer calls, less time), `MotionVectors` (the test view standing and driving at the mark), `TemporalSmoothing`, `ValidationEnhanced`, `Lens` (paused at the mark: corners darker, grain moving in the sky), `Bloom` (by day the colours stay, at night the dark round the lamps lighter), `AutoExposure` (by day as before, at night brighter within the limit), `MotionBlur` (driving off the mark: the ground near the camera smeared, the car not), `Sky` (paused at the mark by day: the sky changes, darker and bluer overhead, off again as before; the evening sun's glow; the night sky unchanged), `Haze` (paused at the mark: the far city hazier, near things not; in fog the far end still hidden), `Colours` (unpaused at the mark: each enhanced option and all of them keep the game's colours), `WallShade` (paused on the boulevard: a city wall in the shade lighter and less blue than the ground's shade), `KeptCasters` (the mark, then the Marina, paused: the street not shaded by a kept coarse version of itself), `Materials` (paused at the mark: the asphalt shines towards the noon sun, the metal pole mirrors the sky, nothing burns out by day or at night, off again as before; the road towards the evening sun), `ValidationEnhancedEach` (the layer with each enhanced option on alone, then all), `SirenBehind` (the bar of a car
   that is not drawn, read from the game, and its headlights strobing; research 79), `TrafficBehind` (beams of traffic not drawn;
   research 78), `RaceWithOpponents` (a checkpoint race: the HUD's
   pieces enlarged by us, not by DirectDraw; research 73), `TexturesRefused` (a texture

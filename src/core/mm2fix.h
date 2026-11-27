@@ -65,6 +65,7 @@ LONG display_take_limiter_us(void);
 int scene_weather(void);
 const char *scene_texture_name(const void *surface, const void *source, unsigned long stamp);
 void scene_current(unsigned int *kind, unsigned int *object);
+void scene_block(unsigned int *block, unsigned int *detail); /* the city's block being drawn and its version (research 94); 0 0 outside */
 void scene_pages_info(int *last_frame, int *ever);
 void scene_walk_info(long *walks, long *nodes, long *refused); /* the texture list: times walked, objects read, reads refused */
 void scene_want_survey(int wanted);   /* the renderer casts sun shadows now: blocks out of sight are drawn once (not otherwise) */

@@ -1932,5 +1932,53 @@ class WallShade(unittest.TestCase):
 
 
 
+class KeptCasters(unittest.TestCase):
+    """The kept shadow casters (research 49) must not cast a street's other version onto it
+    (research 94; the owner, 2026-11-27: "street parts just completely shaded although they
+    are in the broad daylight", right at the Golden Gate mark and in the Marina). The game
+    draws each block of the city in a version by distance; seen from the mark, the cross
+    street ahead of the spot below was kept in a coarser one, and standing there, that kept
+    version cast a blue shade over the street: red 0.80 of its light with the shadows off.
+    Paused at the spot after the mark, shadows on against off."""
+
+    SPOT = ("-1533.3", "21.5", "-405.6", "27")   # the Marina, a turn from the mark's heading 42 to 69 (the owner's view)
+    CROSS = "200x50+40+540"                       # the cross street ahead, left of the pause panel
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+
+        def script(run):
+            ctl(run, "warp", *GGB_WARP); time.sleep(12)
+            ctl(run, "warp", *cls.SPOT); time.sleep(8)
+            ctl(run, "key", "Escape"); time.sleep(3)
+            ctl(run, "shot", "shaded"); ctl(run, "shadows"); time.sleep(3); ctl(run, "shot", "unshaded"); ctl(run, "shadows")
+            time.sleep(22)   # (two statistics lines)
+
+        drive("test-keptcasters", shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script)
+        cls.dir, cls.log = run_dir("test-keptcasters"), fixlog("test-keptcasters")
+
+    def red(self, name):
+        return float(subprocess.run(["magick", str(self.dir / f"{name}.png"), "-crop", self.CROSS, "+repage", "-format", "%[fx:mean.r]", "info:"],
+                                    capture_output=True, text=True).stdout or "nan")
+
+    def test_the_street_is_not_shaded(self):
+        ratio = self.red("shaded") / self.red("unshaded")
+        self.assertGreater(ratio, 0.95, f"the cross street keeps {ratio:.3f} of its red with the shadows on")
+
+    def test_kept_pieces_still_cast(self):
+        kept = re.findall(r"shadow casters kept: (\d+) pieces of the city \(\d+ vertices\), (\d+) of them drawn in place", self.log)
+        self.assertTrue(kept and int(kept[-1][0]) > 1000 and max(int(d) for _, d in kept) > 100, f"kept, drawn in place: {kept}")
+
+    def test_other_versions_left_out(self):
+        left = [int(n) for n in re.findall(r"(\d+) left out: their block drawn in another version", self.log)]
+        self.assertTrue(left and max(left) > 0, f"pieces of another version left out: {left}")
+
+    def test_no_fault(self):
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
+
 if __name__ == "__main__":
     unittest.main()

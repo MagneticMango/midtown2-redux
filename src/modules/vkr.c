@@ -406,8 +406,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 log_printf("vkr: sun shadows %s, view %d of %lu, %d draws cast, sunlight travels %.2f %.2f %.2f; ambient occlusion %s; reflections %s, sky map %s, %d draws of the game's shine left out; textures with the game's name %ld, without %ld, surfaces that changed texture %ld", on ? "drawn" : "not drawn", view, (unsigned long)f_npasses, casters,
                            (double)f_frame.sun_dir[0], (double)f_frame.sun_dir[1], (double)f_frame.sun_dir[2], vkr_ao_drawn() ? "drawn" : "not drawn", vkr_refl_drawn() ? "drawn" : "not drawn", vkr_env_drawn() ? "drawn" : "not drawn", vkr_shine_hidden(), st_tex_named, st_tex_unnamed, st_tex_renamed);
                 {
-                    int pieces, verts, drawn;
-                    vkr_keep_info(&pieces, &verts, &drawn);
+                    int pieces, verts, drawn, other;
+                    vkr_keep_info(&pieces, &verts, &drawn, &other);
                     int blocks, blocks_ever;
                     scene_pages_info(&blocks, &blocks_ever);
                     {
@@ -415,7 +415,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                         scene_walk_info(&walks, &nodes, &refused);
                         log_printf("vkr: the game's texture list walked %ld times, %ld objects read, %ld reads refused", walks, nodes, refused);
                     }
-                    log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out; the game drew %d blocks of the city in the last frame, %d different ones so far, %d more drawn once out of sight", pieces, verts, drawn, blocks, blocks_ever, scene_survey_count());
+                    log_printf("vkr: shadow casters kept: %d pieces of the city (%d vertices), %d of them drawn in place of what the game left out, %d left out: their block drawn in another version or a finer one known (research 94); the game drew %d blocks of the city in the last frame, %d different ones so far, %d more drawn once out of sight", pieces, verts, drawn, other, blocks, blocks_ever, scene_survey_count());
                 }
             }
             if (g_report_car > 0) {

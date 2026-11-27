@@ -256,6 +256,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     }
     dr->lights = 0;
     scene_current(&dr->kind, &dr->object);
+    scene_block(&dr->block, &dr->detail);
     {
         tex_entry *te = s_tex0 && dr->texture ? tex_find(s_tex0, 0) : NULL;
         dr->material = te && te->material ? te->material : scene_detailed_car() ? VKR_MAT_LACQUER : VKR_MAT_NONE;

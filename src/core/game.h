@@ -321,6 +321,13 @@
 /* the batch of quads the rooms left, no arguments */
 #define GAME_LEVEL_DRAW_TERRAIN_FLUSH_CALL 0x4459E5
 #define GAME_QUAD_FLUSH_FN 0x4A5B80
+/* What that flush calls when the batch holds anything (count at GAME_QUAD_COUNT): draws the
+ * batch, a draw per texture across every block drawn so far, and empties it; cdecl, one byte
+ * argument (0: as the flush passes it), no return value (0x4A5B80 disassembled: push 0, call,
+ * add esp 4; 0x4A5620 decompiled). Module scene calls it after each block while the renderer
+ * casts sun shadows, so that the block's quads are drawn as part of it (research 94). */
+#define GAME_QUAD_DRAW_FN 0x4A5620
+#define GAME_QUAD_COUNT 0x682B6C
 /* transparent effects kept back until now (particles: it reaches asParticles::Cull,
  * 0x4615A0), one stack argument, ret 4; called before the shadows and at the end */
 #define GAME_LEVEL_DRAW_EFFECTS1_CALL 0x445D6F

@@ -56,7 +56,7 @@ int vkr_env_drawn(void) { return g_env_drawn; }
 #define KEEP_VERTS 1500000u
 #define KEEP_INDICES 6000000u
 #define KEEP_SLOTS 262144u /* power of two */
-typedef struct { uint32_t first_index, index_count, texture, flags; float world[16], centre[3], radius, alpha_ref; int plain; /* no cut-out texture, stands where its vertices say: drawn without settings of its own */ } kept;
+typedef struct { uint32_t first_index, index_count, texture, flags, block, detail; float world[16], centre[3], radius, alpha_ref; int plain; /* no cut-out texture, stands where its vertices say: drawn without settings of its own */ } kept;
 static kept *g_kept;
 /* Each slot's key (0 = empty) and the frame it was last drawn by the game in, apart from
  * the records (over 100 bytes each, 30 MB in all): looking a draw up then touches 12 bytes
@@ -69,8 +69,13 @@ static uint32_t g_keep_v, g_keep_i, g_keep_n;
 static unsigned long g_keep_frame;
 static int g_keep_off, g_keep_drawn;
 static uint32_t g_keep_city;
+/* One version of each block (research 94, keepblock.h): the game draws a block in a version
+ * by distance, and a kept coarse version cast onto the fine one the game draws near by. */
+#define KEEP_BLOCKS 16384u /* power of two; San Francisco has 1172 blocks */
+static kb_slot *g_keep_blocks;
+static int g_keep_other; /* kept pieces the last frame left out as another version of their block */
 
-void vkr_keep_info(int *pieces, int *verts, int *drawn) { *pieces = (int)g_keep_n; *verts = (int)g_keep_v; *drawn = g_keep_drawn; }
+void vkr_keep_info(int *pieces, int *verts, int *drawn, int *other) { *pieces = (int)g_keep_n; *verts = (int)g_keep_v; *drawn = g_keep_drawn; *other = g_keep_other; }
 
 static int casts(const vkr_draw *d)
 {
@@ -86,13 +91,15 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
         g_kept = calloc(KEEP_SLOTS, sizeof(kept));
         g_keep_list = calloc(KEEP_SLOTS / 2, sizeof(uint32_t));
         g_keep_key = calloc(KEEP_SLOTS, sizeof(uint64_t)); g_keep_seen = calloc(KEEP_SLOTS, sizeof(unsigned long));
-        if (!g_kept || !g_keep_list || !g_keep_key || !g_keep_seen || !make_buffer(&g_keep_vb, (VkDeviceSize)KEEP_VERTS * sizeof(vkr_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ||
+        g_keep_blocks = calloc(KEEP_BLOCKS, sizeof(kb_slot));
+        if (!g_kept || !g_keep_list || !g_keep_blocks || !g_keep_key || !g_keep_seen || !make_buffer(&g_keep_vb, (VkDeviceSize)KEEP_VERTS * sizeof(vkr_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ||
             !make_buffer(&g_keep_ib, (VkDeviceSize)KEEP_INDICES * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT)) { g_keep_off = 1; return; }
     }
     if (f->city != g_keep_city) { /* another city: nothing of the old one casts here */
         g_keep_city = f->city;
         memset(g_kept, 0, KEEP_SLOTS * sizeof(kept));
         memset(g_keep_key, 0, KEEP_SLOTS * sizeof(uint64_t)); memset(g_keep_seen, 0, KEEP_SLOTS * sizeof(unsigned long));
+        memset(g_keep_blocks, 0, KEEP_BLOCKS * sizeof(kb_slot));
         g_keep_v = g_keep_i = g_keep_n = 0;
     }
     g_keep_frame++;
@@ -103,6 +110,7 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
         uint32_t words[12], s, lo = 0xFFFFFFFFu, hi = 0, nv, slot_of_e = 0;
         kept *e = NULL;
         if (d->pass != pass || !casts(d) || (d->kind != VKR_KIND_WORLD && d->kind != VKR_KIND_STATIC)) continue;
+        if (d->block) kb_note(g_keep_blocks, KEEP_BLOCKS, d->block, d->detail, (uint32_t)g_keep_frame); /* (every piece: the versions the game draws the block in now) */
         if (d->first_index + d->index_count > f->nindices) continue;
         a = &f->verts[f->indices[d->first_index]]; b = &f->verts[f->indices[d->first_index + d->index_count - 1]];
         memcpy(words, a->pos, 12); memcpy(words + 3, b->pos, 12); memcpy(words + 6, &d->world[12], 12);
@@ -130,6 +138,7 @@ static void keep_casters(const vkr_frame *f, uint32_t pass)
             for (j = 0; j < 3; j++) e->centre[j] = w[j] * c[0] + w[4 + j] * c[1] + w[8 + j] * c[2] + w[12 + j];
             e->radius = 0.5f * sqrtf((mx[0] - mn[0]) * (mx[0] - mn[0]) + (mx[1] - mn[1]) * (mx[1] - mn[1]) + (mx[2] - mn[2]) * (mx[2] - mn[2]));
             g_keep_key[s] = key; e->first_index = g_keep_i; e->index_count = d->index_count; e->texture = d->texture; e->flags = d->flags; e->alpha_ref = d->alpha_ref;
+            e->block = d->block; e->detail = d->detail;
             memcpy(e->world, d->world, 64);
             if (d->flags & VKR_PLANT) { e->world[3] = d->plant_foot; e->world[7] = d->plant_height; } /* (kept for the shadow map's shader only: as push_world lays it out) */
             {
@@ -485,7 +494,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             tmark(T_SHADOW);
             if (f->keep_casters) keep_casters(f, shadow_pass);
             tmark(T_KEEP);
-            g_keep_drawn = 0;
+            g_keep_drawn = 0; g_keep_other = 0;
             if (f->keep_casters && g_kept && !g_keep_off && g_keep_n && !(g_test_skip_city & 2)) {
                 float reach = f->shadow_distance + 150.0f;
                 uint32_t s;
@@ -502,6 +511,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
                     draw_push push;
                     float dx, dy, dz, within;
                     if (e->plain != plain) continue;
+                    if (kb_skip(g_keep_blocks, KEEP_BLOCKS, e->block, e->detail, (uint32_t)g_keep_frame)) { g_keep_other++; continue; } /* another version of its block (research 94) */
                     dx = e->centre[0] - main_ubo.cam[0]; dy = e->centre[1] - main_ubo.cam[1]; dz = e->centre[2] - main_ubo.cam[2]; within = reach + e->radius;
                     if (dx * dx + dy * dy + dz * dz > within * within) continue;
                     if (g_cull) { float sph[4] = { e->centre[0], e->centre[1], e->centre[2], e->radius * 1.8f }; /* (radius in the piece's own units: the city's are not scaled; 1.8 for the rest) */

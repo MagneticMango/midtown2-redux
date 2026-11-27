@@ -111,12 +111,19 @@ void scene_current(unsigned int *kind, unsigned int *object)
     *object = (unsigned int)(ULONG_PTR)g_object;
 }
 
+/* The city's block (room) being drawn and the version the game draws it in (0 coarsest .. 3
+ * finest: 0x445820 by distance), 0 0 outside the blocks (research 94: module vkr keeps
+ * one version of a block for the shadow map). */
+static DWORD g_block, g_detail;
+void scene_block(unsigned int *block, unsigned int *detail) { *block = (unsigned int)g_block; *detail = (unsigned int)g_detail; }
+
 #define ENTER(k, obj) uint32_t prev_kind = g_kind; void *prev_object = g_object; g_kind = (k); g_object = (obj)
 #define LEAVE() g_kind = prev_kind; g_object = prev_object
 
 /* ---- the direct calls ---- */
 typedef void (__thiscall *terrain_fn)(void *self, DWORD a, DWORD b);
 typedef void (__cdecl *plain_fn)(void);
+typedef void (__cdecl *quad_draw_fn)(char);
 /* one stack argument, removed by the callee; whatever is in ecx is handed through, in case it is a member function */
 typedef void (__thiscall *effects_fn)(void *self, DWORD which);
 typedef void (__thiscall *this_fn)(void *self);
@@ -133,7 +140,17 @@ static void note_page(void *page)
     for (i = 0; i < g_npages_ever; i++) if (g_pages_ever[i] == page) return;
     if (g_npages_ever < 4096) g_pages_ever[g_npages_ever++] = page;
 }
-static void __thiscall w_terrain(void *self, DWORD a, DWORD b) { ENTER(VKR_KIND_WORLD, NULL); note_page(self); ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)(self, a, b); LEAVE(); }
+static void quads_of_block(void);
+static void __thiscall w_terrain(void *self, DWORD a, DWORD b)
+{
+    DWORD was_block = g_block, was_detail = g_detail;
+    ENTER(VKR_KIND_WORLD, NULL); note_page(self);
+    g_block = (DWORD)(ULONG_PTR)self; g_detail = a; /* (a: the version, 0..3) */
+    ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)(self, a, b);
+    quads_of_block();
+    g_block = was_block; g_detail = was_detail;
+    LEAVE();
+}
 /* The survey: blocks near the camera that the game does not draw (out of sight) are drawn
  * here once, at full detail, a few per frame, right after the game's own blocks. On screen
  * they change nothing (they are out of sight); module vkr keeps what it is handed, so their
@@ -147,6 +164,16 @@ void scene_want_survey(int wanted)
 {
     if (wanted && !InterlockedExchange(&g_survey_wanted, 1) && g_survey) log_printf("scene: blocks out of sight are drawn once from now on (the renderer casts sun shadows)");
     if (!wanted) g_survey_wanted = 0;
+}
+/* The quads a block leaves in the game's batch are drawn at the end, all blocks' together, a
+ * draw per texture: what a draw holds changes with the blocks in sight, and module vkr kept
+ * every mix, coarse versions of a street among them, which cast onto the street (research 94).
+ * While the renderer casts sun shadows the batch is drawn after each block instead, so its
+ * quads belong to the block and its version. The game's own call when its batch is full. */
+static int g_block_quads = 1, g_quads_ok;
+static void quads_of_block(void)
+{
+    if (g_block_quads && g_quads_ok && g_survey_wanted && *(volatile DWORD *)GAME_QUAD_COUNT) ((quad_draw_fn)GAME_QUAD_DRAW_FN)(0);
 }
 static BYTE g_surveyed[GAME_LEVEL_MAX_ROOMS / 8];
 static DWORD g_survey_level, g_survey_next;
@@ -227,8 +254,11 @@ static void survey(void)
         if (!mem_read(&page_now, (const void *)(ULONG_PTR)(g_rooms_sig[1] + r * 4), 4) || page_now != g_rooms[r].page || !mem_read(&first, (const void *)(ULONG_PTR)page_now, 4)) continue;
         {
             DWORD was_ambient = *(DWORD *)GAME_ROOM_AMBIENT_NOW; BYTE was_detail = *(BYTE *)GAME_ROOM_DETAIL_NOW;
+            g_block = page_now; g_detail = 3; /* (the finest version, as the game draws a block near by) */
             *(DWORD *)GAME_ROOM_AMBIENT_NOW = g_rooms[r].ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = 0; /* as the game's loop sets them: 3 - detail */
             ((terrain_fn)GAME_ROOM_TERRAIN_DRAW_FN)((void *)(ULONG_PTR)page_now, 3, g_rooms[r].ambient);
+            quads_of_block();
+            g_block = g_detail = 0;
             *(DWORD *)GAME_ROOM_AMBIENT_NOW = was_ambient; *(BYTE *)GAME_ROOM_DETAIL_NOW = was_detail;
         }
         g_survey_count++;
@@ -536,6 +566,12 @@ static int all_as_expected(const DWORD *sites, const BYTE (*expects)[5], int n)
 static void init(void)
 {
     g_survey = cfg_int("scene", "Survey", 1);
+    g_block_quads = cfg_int("scene", "BlockQuads", 1); /* research 94; 0: the batch drawn once at the end, as the game does */
+    {
+        static const BYTE quad_expect[11] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0xA1, 0x8C, 0x2B, 0x68, 0x00 }; /* GAME_QUAD_DRAW_FN: push ebp; mov ebp, esp; sub esp, 8; mov eax, [GAME_QUAD_COUNT + 0x20] */
+        g_quads_ok = memcmp((void *)GAME_QUAD_DRAW_FN, quad_expect, sizeof(quad_expect)) == 0;
+        if (!g_quads_ok) log_printf("scene: unexpected code at %p: the batch of quads is drawn as the game does", (void *)GAME_QUAD_DRAW_FN);
+    }
     g_test_guard = cfg_int("scene", "TestGuard", 0); /* test aid: try the guarded read on unreadable addresses, once */
     /* push ebp; mov ebp, esp; sub esp, 0x748 */
     static const BYTE prologue_expect[GAME_LEVEL_DRAW_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x48, 0x07, 0x00, 0x00 }; /* GAME_LEVEL_DRAW_FN */

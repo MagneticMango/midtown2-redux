@@ -1147,7 +1147,8 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
      (43,612 vertices) kept, about 1,420 of them drawn per frame in place of what
      the game left out; render cost 3.6 ms per frame there (each piece is its own
      draw: could be merged). Limit (from the design): a piece the game draws at
-     another level of detail is kept in both forms and both cast.
+     another level of detail is kept in both forms and both cast. (That limit
+     shaded whole streets: research 94; since then one version of each block casts.)
    - A building's shadow appeared only when its front came into sight (reported by
      the owner at the first left turn by the mall; the cause measured, the place not
      looked at). The game draws 25 to 32 of the city's blocks ("rooms") per frame:
@@ -3460,6 +3461,55 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Test: `race -k Colours` takes a picture with the game's renderer as well; the
       hillside in the base at least 93 % as bright (before 83 %; run `test-colours` 99 %).
       `SunShadows`, `Validation` pass.
+
+94. **Streets shaded in broad daylight: kept shadow casters of another version** (2026-11-27;
+    reported by the owner in a live session with every enhanced option on: "some street parts
+    just completely shaded although they are in the broad daylight", at the Golden Gate mark
+    and in the Marina; the session's view kept as `work/report/shade-fault-owner-view.png`,
+    the cross street 38 41 52 against 74 73 77 around it).
+    - Reproduced (runs `shade-via-mark`, `test-keptcasters` before the fix): warp to the
+      Golden Gate mark, then to the owner's place in the Marina (camera -1537.4 22.4 -407.2,
+      heading 69), paused: the cross street ahead keeps 0.79 of its light with the sun shadows
+      on. Warped there directly (runs `shade-owner`, `shade-owner-all`) it is not shaded, with
+      or without the enhanced options: it needs the street seen from afar first.
+    - Cheap experiment first (rule 7): `[vkr] KeepCasters=0` (run `shade-via-mark-keep0`):
+      the street lit. So the casters kept since research 49. (Three earlier runs, `shade-keep0`,
+      `shade-survey0`, `shade-skipcity`, put their switch into a second `[vkr]` or `[scene]`
+      section, which is not read: they show nothing.)
+    - Cause, in two parts (each by an experiment with a build of its own):
+      - The game draws each block (room) of the city in one of four versions by distance:
+        beyond 300 m version 0, beyond 100 m 1, beyond 50 m 2, else 3 (0x445820 decompiled, the
+        distances at 0x5C5708 read with rizin). Research 49 kept every piece in every version
+        and named that as a limit. Fix one: module scene tells the renderer each piece's block
+        and version (`scene_block`, the seam's `block` and `detail`), and of a block the
+        renderer's shadow map takes kept pieces of the version the game draws it in this frame
+        only, or of the finest version known when the game does not draw it
+        (`src/vkr/keepblock.h`, host test `test_keepblock.c`). The log line "shadow casters
+        kept" counts them ("1188 left out"). The street stayed shaded (0.789).
+      - Leaving out every kept piece without a block lit the street (experiment C); leaving
+        out only the city's (experiment D) as well: the casters were the quads each block
+        leaves in the game's batch. The game draws that batch once after all blocks, a draw
+        per texture across them (0x4A5620 decompiled), so a draw mixes blocks and versions
+        and its make-up changes with the blocks in sight; every mix was kept (2719 such
+        pieces, about half of them flat). Fix two: while the renderer casts sun shadows,
+        module scene has the batch drawn after each block (the game's own routine, as its
+        flush calls it; `[scene] BlockQuads=0` for the old way): the quads then belong to
+        their block and its version.
+    - After (run `test-keptcasters`): the cross street 69.23 with the shadows on, 69.20 off;
+      still 719 kept pieces drawn in place of what the game left out (research 49's purpose).
+      The reverse order (the Marina, then the mark; run `rev-mark`) shows no shaded patch.
+      Cost at the place, paused: the processor's work per frame 10.5 to 11.2 ms against 12
+      to 15.7 ms in the experiment builds there; main-pass calls 244 against 243. The
+      picture at the mark with and without the batch drawn per block (runs `bq1a`, `bq1b`,
+      `bq0`, paused): the two runs with it differ from each other by 4.6 (mean of the
+      difference, display values), from the run without by 3.9 and 4.7: within the noise
+      (traffic, pedestrians, the grass's grain).
+    - Test: race class `KeptCasters` (the mark, then the Marina, paused: the cross street at
+      least 0.95 of its light with the shadows on; kept pieces still drawn; pieces of other
+      versions counted).
+    - Also from that session: the owner could not start a rainy night race. The live ini had
+      `[racesetup] Enabled=1` (a test aid), which sets every race to its time and weather:
+      noon and clear. Live sessions no longer get it.
 
 ### Reported, not yet reproduced
 

@@ -62,6 +62,8 @@ typedef struct {
     uint32_t lights;                   /* with VKR_LIT: index into the frame's light sets */
     uint32_t kind;                     /* VKR_KIND_ */
     uint32_t object;                   /* the same number for every draw of one object, 0 = none or not known */
+    uint32_t block;                    /* the city (VKR_KIND_WORLD): the game's block (room) the piece belongs to, 0 = none or not known (research 94) */
+    uint32_t detail;                   /* with block: the version the game drew the block in, 0 coarsest .. 3 finest */
     uint32_t material;                 /* VKR_MAT_: what the surface is made of, where that is known */
     float bound[4];                    /* a sphere around it in the world: centre, radius; radius < 0 = not known (never left out of a view) */
     uint32_t prev;                     /* 0, or 1 + an index into the frame's prev_worlds: it moved, and that is where it stood in the last frame */
@@ -216,7 +218,7 @@ int vkr_texture_maps(uint32_t handle, uint32_t maps);
 /* Draw and present one frame at the window's current size. Returns 0 if nothing was presented. */
 /* The last frame's sun shadows, for the log: drawn or not, the view they were made for, the draws that cast. */
 void vkr_shadow_info(int *on, int *view, int *casters);
-void vkr_keep_info(int *pieces, int *verts, int *drawn); /* shadow casters kept from earlier frames; how many of them the last frame drew */
+void vkr_keep_info(int *pieces, int *verts, int *drawn, int *other); /* shadow casters kept from earlier frames; how many of them the last frame drew, and left out as another version of their block (research 94) */
 int vkr_ao_drawn(void); /* the last frame had ambient occlusion */
 int vkr_refl_drawn(void); /* the last frame had reflections */
 int vkr_shine_hidden(void); /* draws of the game's shine left out of the last frame */

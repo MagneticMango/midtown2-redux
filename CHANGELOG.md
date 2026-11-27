@@ -207,6 +207,11 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Fixes
 
+- **Streets no longer lie in shade in broad daylight** with the modern look: after a
+  street had been seen from afar, a coarser version of it (and the game's quads of every
+  block in sight, drawn together) went on casting onto the street up close. Now one version
+  of each block of the city casts, and the quads are drawn with their block while sun
+  shadows are on (`[scene] BlockQuads=0` for the old way). [94]
 - **Music ticked no longer crashes a race at load.** Under Wine a band of the music could
   not be loaded (the game's file stream has no `Clone`, which Wine's DirectMusic needs),
   and the game played it anyway. Module `music` skips every piece of music that did not
