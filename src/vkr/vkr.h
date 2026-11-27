@@ -73,7 +73,7 @@ enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the playe
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 
 /* A light at a place in the scene: a street lamp, a headlight. Modern mode only. */
-#define VKR_MAX_LOCAL_LIGHTS 64
+#define VKR_MAX_LOCAL_LIGHTS 80 /* the frame's own lights are chosen up to 64; the rest is room for lights going out (research 91). modern.frag's Local block has the same size (static test) */
 typedef struct {
     float pos[3], range;   /* nothing of it beyond this distance */
     float color[3], size;  /* linear light, 1 = shows a white surface as white; size: the distance at which it is down to half */

@@ -16,15 +16,26 @@ enum { LF_HEAD, LF_SMALL, LF_LAMP };
  * carried unchanged (the caller's own description of the light). */
 typedef struct { float pos[3], dir[3], color[3]; int kind; float extra[8]; } lf_light;
 typedef struct { lf_light last; float level; int seen; } lf_track;
-typedef struct { lf_track *t; uint32_t n, cap; float fade_in, fade_out, reach; } lf_tracker;
+/* left: after an update, how strong (r + g + b, as it would be drawn) the strongest light
+ * going out was that found no room in the output; 0 = none */
+typedef struct { lf_track *t; uint32_t n, cap; float fade_in, fade_out, reach, left; } lf_tracker;
+
+/* A frame step counts for at most this much when a light comes up: the first frame after a
+ * pause (a race loaded) would otherwise bring new lights up at full strength at once. */
+#define LF_MAX_STEP 0.05f
 
 static inline void lf_init(lf_tracker *t, lf_track *tracks, uint32_t cap, float fade_in, float fade_out, float reach)
 {
-    t->t = tracks; t->cap = cap; t->n = 0; t->fade_in = fade_in; t->fade_out = fade_out; t->reach = reach;
+    t->t = tracks; t->cap = cap; t->n = 0; t->fade_in = fade_in; t->fade_out = fade_out; t->reach = reach; t->left = 0.0f;
 }
 
 /* The light's strength as it fades: slow at both ends. */
 static inline float lf_ease(float x) { x = x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; return x * x * (3.0f - 2.0f * x); }
+
+static inline float lf_drawn(const lf_track *tr) /* how strong it is drawn: r + g + b */
+{
+    return (tr->last.color[0] + tr->last.color[1] + tr->last.color[2]) * lf_ease(tr->level);
+}
 
 static inline void lf_put(const lf_track *tr, lf_light *out)
 {
@@ -41,6 +52,7 @@ static inline int lf_update(lf_tracker *t, const lf_light *in, int nin, float dt
     uint32_t i;
     int k, nout = 0;
     for (i = 0; i < t->n; i++) t->t[i].seen = 0; /* seen: 1 + the light's place in this frame's list */
+    t->left = 0.0f;
     for (k = 0; k < nin; k++) {
         const lf_light *l = &in[k];
         int best = -1;
@@ -63,7 +75,7 @@ static inline int lf_update(lf_tracker *t, const lf_light *in, int nin, float dt
             t->t[best].level = 0.0f;
         }
         t->t[best].last = *l; t->t[best].seen = 1 + k;
-        t->t[best].level += dt / t->fade_in;
+        t->t[best].level += (dt < LF_MAX_STEP ? dt : LF_MAX_STEP) / t->fade_in;
         if (t->t[best].level > 1.0f) t->t[best].level = 1.0f;
     }
     for (i = 0; i < t->n; ) { /* lights going out: fainter, and gone at nothing */
@@ -75,8 +87,16 @@ static inline int lf_update(lf_tracker *t, const lf_light *in, int nin, float dt
     for (k = 0; k < nin && nout < room; k++) /* this frame's lights in their order */
         for (i = 0; i < t->n; i++)
             if (t->t[i].seen == 1 + k) { lf_put(&t->t[i], &out[nout++]); break; }
-    for (i = 0; i < t->n && nout < room; i++) /* then those going out, in what room is left */
-        if (!t->t[i].seen) lf_put(&t->t[i], &out[nout++]);
+    for (;;) { /* then those going out, the strongest first, in what room is left */
+        int pick = -1;
+        for (i = 0; i < t->n; i++)
+            if (!t->t[i].seen && (pick < 0 || lf_drawn(&t->t[i]) > lf_drawn(&t->t[pick]))) pick = (int)i;
+        if (pick < 0) break;
+        if (nout >= room) { t->left = lf_drawn(&t->t[pick]); break; }
+        lf_put(&t->t[pick], &out[nout++]);
+        t->t[pick].seen = -1; /* (out already) */
+    }
+    for (i = 0; i < t->n; i++) if (t->t[i].seen < 0) t->t[i].seen = 0;
     return nout;
 }
 

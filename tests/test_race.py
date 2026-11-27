@@ -1845,6 +1845,11 @@ class LightFade(unittest.TestCase):
         lines = re.findall(r"lights fading in or out (on|off): at most (\d+) at once; the strongest light in the frame it came on ([\d.]+)", self.log)
         on = [float(x) for state, _, x in lines if state == "on"]
         off = [float(x) for state, _, x in lines if state == "off"]
+        # at night the frame's 64 places are always taken; lights going out have places of
+        # their own (the owner, 2026-11-27: an overtaken car's light still cut off at once)
+        left = [float(x) for x in re.findall(r"lights fading in or out on: [^\n]*the strongest going out without a place ([\d.]+)", self.log)]
+        self.assertTrue(left, "no count of lights going out without a place")
+        self.assertLess(max(left), 2.0, f"a light going out got no place and was cut off: {left} (a beam is about 45, a lamp 35: under 2 is not seen)")
         self.assertTrue(on and off, f"statistics lines: {lines}")
         self.assertGreater(max(off), 5.0, f"without fading no light came on hard: the test saw no traffic light come ({lines})")
         self.assertLess(max(on), 0.15 * max(off), f"with fading: {on}; without: {off}")

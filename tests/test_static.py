@@ -274,6 +274,13 @@ class Shaders(unittest.TestCase):
             if f.name.startswith("vkr"):
                 self.assertNotRegex(f.read_text(), r"->world\[\d+\]\s*=[^=]", f.name)
 
+    def test_the_lights_block_has_the_seams_size(self):
+        """modern.frag's block of lights at places holds as many as the seam sends
+        (VKR_MAX_LOCAL_LIGHTS: the frame's own lights and room for those going out, research 91)."""
+        n = re.search(r"#define VKR_MAX_LOCAL_LIGHTS (\d+)", (ROOT / "src/vkr/vkr.h").read_text())[1]
+        block = re.search(r"uniform Local \{(.*?)\} lc;", (ROOT / "src/vkr/shaders/modern.frag").read_text(), re.S)[1]
+        self.assertEqual(re.findall(r"vec4 (\w+)\[(\d+)\];", block), [(f, n) for f in ("pos", "col", "dir", "ext")])
+
     def test_the_sky_mirrors_its_tested_logic(self):
         """modern.frag works out the sky and the haze as src/vkr/sky.h does (research 88), which
         the host test checks: the constants written out in both must be the same."""

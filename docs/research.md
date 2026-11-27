@@ -3313,7 +3313,7 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       reaches full strength in 0.5 s, eased at both ends; one that is gone stays where it
       was last and goes out in 0.4 s. The frame's lights keep their places in the
       renderer's list (nearest first, the list cut at its end: at night it is always full,
-      64 lights); a light going out gets only room that is left. A first version put the
+      64 lights); a light going out gets one of 16 places above them (below: at first it got only room left over, which at night was none). A first version put the
       lights going out among them, so that one of the frame's lights could drop off the end
       while its track went on rising, and pop when it came back; the host test now has the
       case. A tracker full of lights going out gives its dimmest one up for a new light.
@@ -3329,6 +3329,22 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Cost: a list of at most 96 lights per frame on the processor; not measured apart, too
       small for the statistics lines.
     - Not shown in stills: a fade lasts half a second; the owner judges it live.
+    - The owner's look (live, night cruise, 2026-11-27): the fade-in works; but a car
+      overtaken, whose lights vanish behind, still cut off at once. Cause (reproduced from
+      the log): at night the frame's 64 places are always taken (street lamps fill the
+      rest), and lights going out got only room left over, so none. Now the seam carries
+      80 (`VKR_MAX_LOCAL_LIGHTS`; modern.frag's block the same size, a static test checks
+      it), the frame's own lights are still chosen up to 64 (`LIGHTS_CHOSEN`, the pictures
+      of lights that are on unchanged), and the rest is for lights going out, the
+      strongest first (a far lamp leaving the end of the list has already faded by
+      distance). The statistics line gives the strongest light going out that found no
+      place. Run `test-lightfade` after the fix: 1.12 once, in the camera's swing at the
+      start (41 lights changing at once), else 0.00; `race -k LightFade` asserts under 2
+      (a beam is about 45, a lamp 35). The extra places cost the graphics card only while
+      lights are going out (at most 16 more in the per-pixel loop); not measured apart.
+    - Also seen in that run: in the race's first frame after loading, the long frame step
+      brought new lights up at full strength at once (44.6). A frame step now counts for
+      at most 0.05 s when a light comes up (`LF_MAX_STEP`; host test); then 0.40.
 
 ### Reported, not yet reproduced
 

@@ -107,6 +107,21 @@ int main(void)
     for (n = 0; n < 30; n++) lf_update(&t, in, 3, 1.0f / 60.0f, out, 8);
     n = lf_update(&t, in, 3, 1.0f / 60.0f, out, 8);
     for (i = 0; i < 3; i++) CHECK(fabsf(out[i].color[0] - 10.0f) < 1e-3f, "new light %d at full strength after 0.5 s: %.2f", i, out[i].color[0]);
+    /* little room for lights going out: the strongest of them gets it, the tracker says how
+     * strong the strongest one left out was (a far lamp leaving the list is already faint) */
+    lf_init(&t, tracks, 8, 0.5f, 0.4f, 3.0f);
+    in[0] = light(0, 0, 1, 0, LF_LAMP, 0.01f); in[1] = light(50, 0, 1, 0, LF_HEAD, 10.0f); in[2] = light(100, 0, 1, 0, LF_HEAD, 5.0f);
+    for (n = 0; n < 40; n++) lf_update(&t, in, 3, 1.0f / 60.0f, out, 3);
+    n = lf_update(&t, in, 0, 1.0f / 60.0f, out, 1);
+    CHECK(n == 1 && out[0].pos[0] == 50.0f, "the strongest light going out gets the place: %d out, at %.0f", n, n ? out[0].pos[0] : -1.0f);
+    CHECK(t.left > 14.0f && t.left < 15.0f, "the strongest left out: %.2f (5 of r+g+b each, nearly full)", t.left);
+    n = lf_update(&t, in, 0, 1.0f / 60.0f, out, 3);
+    CHECK(n == 3 && t.left == 0.0f, "room for all: %d out, left %.2f", n, t.left);
+    /* the first frame after a long pause (a race loaded): a new light still starts faint */
+    lf_init(&t, tracks, 8, 0.5f, 0.4f, 3.0f);
+    in[0] = light(0, 0, 1, 0, LF_HEAD, 10.0f);
+    n = lf_update(&t, in, 1, 3.0f, out, 8);
+    CHECK(n == 1 && out[0].color[0] < 0.5f, "a new light after a frame step of 3 s: %.2f", out[0].color[0]);
     /* a long pause (a race loaded): a frame step of seconds does not leave old lights lit */
     lf_init(&t, tracks, 8, 0.5f, 0.4f, 3.0f);
     in[0] = light(0, 0, 1, 0, LF_HEAD, 10.0f);

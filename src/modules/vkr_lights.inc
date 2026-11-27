@@ -16,6 +16,7 @@ static uint32_t g_nround;
 static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
 static uint32_t g_signals[SIGNAL_SLOTS];
 static vkr_local_light g_local[VKR_MAX_LOCAL_LIGHTS];
+#define LIGHTS_CHOSEN 64 /* the frame's own lights, the nearest; the places above them are for lights going out (research 91) */
 static uint32_t g_nlocal, g_nheads, st_head_cars, st_head_nobody, st_head_single, st_head_unseen;
 /* The game lights its street lamps at night only; at dusk the cars drive with headlights
  * under unlit lamps (measured: evening, any weather: 6 to 12 beams, 0 lamps). The scene is
@@ -35,6 +36,7 @@ static int g_light_fade = 1;
 static lf_track g_lf_tracks[96]; static lf_tracker g_lf; static int g_lf_ready; static LONGLONG g_lf_last_us;
 static uint32_t st_lf_fading; /* lights fading in or out, at most in one frame since the last statistics line */
 static float st_lf_first; /* the strongest a light was drawn in the frame it first appeared (r + g + b), since the last statistics line */
+static float st_lf_left; /* the strongest light going out that got no place in the frame (r + g + b as it would be drawn), since the last statistics line */
 static int g_traffic_unseen = 1; /* [vkr] TrafficBehind: headlights and tail lights of traffic cars that are not drawn (behind the camera) are read from the game */
 #define MAX_TRAFFIC_READ 512
 #define TRAFFIC_TAIL_VIEW 0xFFFEu /* the "view" of tail lights made for traffic not drawn (small_add tells views apart) */
@@ -203,7 +205,7 @@ static void collect_lights(void)
     int reported = 0;
     static int siren_seen;
     float cam[3], cut = 1e30f;
-    struct { float d; uint32_t at; } near_[VKR_MAX_LOCAL_LIGHTS + 1];
+    struct { float d; uint32_t at; } near_[LIGHTS_CHOSEN + 1];
     LONGLONG now = now_us();
     unsigned int city = scene_level_stamp();
     g_nlocal = 0;
@@ -462,7 +464,7 @@ static void collect_lights(void)
             }
             if (unseen > st_siren_unseen) st_siren_unseen = unseen;
         }
-        for (i = 0; i < g_nsmall && g_nlocal < VKR_MAX_LOCAL_LIGHTS; i++) {
+        for (i = 0; i < g_nsmall && g_nlocal < LIGHTS_CHOSEN; i++) {
             vkr_local_light *l = &g_local[g_nlocal++]; memset(l, 0, sizeof(*l));
             float fade = (SMALL_LIGHT_REACH - g_small[i].d) / (0.25f * SMALL_LIGHT_REACH);
             if (fade > 1.0f) fade = 1.0f;
@@ -485,7 +487,7 @@ static void collect_lights(void)
     }
     /* The lamps: the nearest ones; those about to drop out of the list fade first, so that none goes out at once. */
     {
-        uint32_t room = VKR_MAX_LOCAL_LIGHTS - g_nlocal;
+        uint32_t room = LIGHTS_CHOSEN - g_nlocal;
         for (i = 0; i < g_nlamps; i++) {
             uint32_t at = g_lamp_list[i], j;
             float dx = g_lamps[at].pos[0] - cam[0], dy = g_lamps[at].pos[1] - cam[1], dz = g_lamps[at].pos[2] - cam[2], dist = sqrtf(dx * dx + dy * dy + dz * dz);
@@ -539,13 +541,14 @@ static void fade_lights(LONGLONG now, uint32_t heads, uint32_t smalls)
     for (i = 0; i < g_lf.n; i++) {
         const lf_track *t = &g_lf.t[i];
         if (t->level < 1.0f) fading++;
-        if (t->seen && t->level <= dt / g_lf.fade_in + 1e-4f) { /* new in this frame: how strong it is drawn now */
+        if (t->seen && t->level <= (dt < LF_MAX_STEP ? dt : LF_MAX_STEP) / g_lf.fade_in + 1e-4f) { /* new in this frame: how strong it is drawn now */
             float c = t->last.color[0] + t->last.color[1] + t->last.color[2];
             if (g_light_fade) c *= lf_ease(t->level);
             if (c > first) first = c;
         }
     }
     if (fading > st_lf_fading) st_lf_fading = fading;
+    if (g_lf.left > st_lf_left) st_lf_left = g_lf.left;
     if (first > st_lf_first) st_lf_first = first;
     if (!g_light_fade) return;
     for (i = 0; i < (uint32_t)n; i++) {
@@ -567,8 +570,8 @@ static void lights_statistics(void)
     log_printf("vkr: traffic not drawn %s: cars on the map, at most %lu; not drawn though in view (hidden: no light), at most %lu; beams made for those out of view, at most %lu; tail lights, at most %lu; looks refused (the list of free cars not as known) %ld",
                g_traffic_unseen ? "on" : "off", (unsigned long)st_traffic_cars, (unsigned long)st_traffic_hidden, (unsigned long)st_traffic_beams, (unsigned long)st_traffic_tails, scene_traffic_refused());
     st_traffic_cars = st_traffic_hidden = st_traffic_beams = st_traffic_tails = 0;
-    log_printf("vkr: lights fading in or out %s: at most %lu at once; the strongest light in the frame it came on %.2f (research 91)", g_light_fade ? "on" : "off", (unsigned long)st_lf_fading, (double)st_lf_first);
-    st_lf_fading = 0; st_lf_first = 0.0f;
+    log_printf("vkr: lights fading in or out %s: at most %lu at once; the strongest light in the frame it came on %.2f; the strongest going out without a place %.2f (research 91)", g_light_fade ? "on" : "off", (unsigned long)st_lf_fading, (double)st_lf_first, (double)st_lf_left);
+    st_lf_fading = 0; st_lf_first = 0.0f; st_lf_left = 0.0f;
 }
 
 /* The files that switch parts of the night lights while the game runs (scripts/ctl.sh <run> lights, traffic, beam). */

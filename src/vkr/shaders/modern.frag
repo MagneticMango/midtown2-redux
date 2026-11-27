@@ -40,10 +40,10 @@ layout(set = 0, binding = 0) uniform Frame {
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights
     vec4 count;
-    vec4 pos[64];      // w = how far it reaches
-    vec4 col[64];      // linear light; w = the distance at which it is down to half
-    vec4 dir[64];      // the way it shines; w = cosine of half the opening angle, -1 = all round
-    vec4 ext[64];      // x = how much a surface met at a flat angle still takes (headlights on the road); y = how much of the cone its side fades over (0: 0.4)
+    vec4 pos[80];      // w = how far it reaches
+    vec4 col[80];      // linear light; w = the distance at which it is down to half
+    vec4 dir[80];      // the way it shines; w = cosine of half the opening angle, -1 = all round
+    vec4 ext[80];      // x = how much a surface met at a flat angle still takes (headlights on the road); y = how much of the cone its side fades over (0: 0.4)
 } lc;
 layout(set = 0, binding = 1) uniform Lights {
     vec4 ambient;      // w = number of lights
