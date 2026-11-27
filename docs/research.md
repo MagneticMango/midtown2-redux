@@ -2697,6 +2697,38 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       could shrink if pieces known by content were kept on the graphics card between
       frames (the owner's wish: the city kept, for speed and later for ray tracing).
 
+84. **Motion vectors** (2026-11-27; groundwork of the realism plan for temporal smoothing
+    and motion blur; worked out only while something wants them, so far the test view
+    `[vkr] MotionShow=1`).
+    - Not a second output of the scene pass: the modern look's blended draws use the
+      second colour of dual-source blending, which allows one colour target. A pass of its
+      own after the scene (`src/vkr/vkr_vk_post.inc`, the new home of the enhanced
+      options' passes): first the camera's motion for every pixel, from the scene's depth
+      and the last frame's camera of the road view (`motion_cam.frag`, the place in the
+      world worked out as `ao.frag` does); then the draws that moved since the last frame
+      drawn over it with their two placements (`motion.vert`, `motion.frag`), the depth
+      test made by hand against the scene's depth (no depth target: the same with and
+      without multisampling; the scene's first sample is read). Target: two half floats,
+      the change of place in fractions of the picture, 100 = not known (another view's
+      part of the picture, a cut).
+    - What moved (`src/vkr/motion.h`, host test `test_motion.c`; `vkr_motion.inc`): a
+      draw with a placement of its own is known again by module scene's object, its place
+      among the object's draws, its index count and texture; found in the last frame with
+      another placement, it moved. Not found, the same placement, or a jump of more than
+      20 m in a frame (put back on the road, warped): not moved, the camera's motion is all.
+      Views are matched by their rectangle on the picture; a camera that moved more than
+      25 m or turned more than about 32 degrees in a frame is a cut (not known). The seam
+      carries both in fields of their own (`vkr_pass.prev_view`, `prev_proj`,
+      `prev_valid`; `vkr_draw.prev`, `vkr_frame.prev_worlds`).
+    - Seen (reproduced, run `mo`, the test view at the Golden Gate mark): standing, the
+      picture is dark but for passing traffic; driving on, the ground near the camera
+      moves, most at the bottom and the edges, while the player's car, moving with the
+      camera, stays dark but for a thin rim where the scene's first depth sample is the
+      ground behind it. 300 to 740 draws per frame moved; the first statistics lines
+      count jumps (the warp) and three cuts. `race -k MotionVectors` measures both
+      pictures. A frame without the option is drawn exactly as before (the pass does not
+      run). Cost: to be measured with the first option that uses it.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

@@ -247,6 +247,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
     dr->index_count = nindex;
     dr->flags = ntri ? 0 : VKR_LINES;
     dr->layer = 0;
+    dr->prev = 0;
     if (!ntri) st_lines++;
     dr->texture = 0;
     if (s_tex0 && s_tss0[D3DTSS_COLOROP] != D3DTOP_DISABLE && has_uv) {

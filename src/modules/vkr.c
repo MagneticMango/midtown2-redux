@@ -173,6 +173,7 @@ static HRESULT (WINAPI *real_DrawIndexedPrimitiveVB)(IDirect3DDevice7 *, D3DPRIM
 #include "vkr_capture.inc"
 #include "vkr_window.inc"
 #include "vkr_lights.inc"
+#include "vkr_motion.inc"
 
 static int present_frame(IDirectDrawSurface7 *rend)
 {
@@ -252,6 +253,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
         }
     }
     plant_extents();
+    motion_frame(); /* (vkr_motion.inc) */
     shown = vkr_render(&f_frame, rc.right, rc.bottom);
     {   /* say when the sun's shadows start or stop being drawn */
         static int was = -1;
@@ -484,6 +486,8 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
             { unsigned nb, res, use; vkr_texture_memory(&nb, &res, &use); log_printf("vkr: texture memory: %u blocks, %u MB reserved, %u MB in use", nb, res >> 10, use >> 10); }
             if (g_modern) log_printf("vkr: surface detail %s: %ld textures drawn with a map, %ld without one (%ld times a map was refused by a .none note, %ld times a surface with a map got another picture)", g_detail ? "on" : "off", st_maps_loaded, st_maps_missing, st_maps_none, st_maps_changed);
             if (g_modern) lights_statistics(); /* (vkr_lights.inc) */
+            if (g_motion_on) log_printf("vkr: motion vectors: %ld draws per frame moved, %ld jumps, %ld cuts", st_moved / st_frames, st_jumped, st_cuts);
+            st_moved = st_jumped = st_cuts = 0;
             log_printf("vkr: draws per frame by kind: not known %ld, sky %ld, ground and buildings %ld, standing objects %ld, vehicles %ld, pedestrians %ld, props %ld, "
                        "other moving objects %ld, the game's shadows %ld, glows %ld, effects %ld",
                        st_kind[0] / st_frames, st_kind[1] / st_frames, st_kind[2] / st_frames, st_kind[3] / st_frames, st_kind[4] / st_frames, st_kind[5] / st_frames,
@@ -782,6 +786,7 @@ static void init(void)
     vkr_test_twice(cfg_int("vkr", "TestTwice", 0)); /* test aid, research 76 */
     vkr_test_skip_city(cfg_int("vkr", "TestSkipCity", 0)); /* test aid, research 83 */
     g_batch_city = cfg_int("vkr", "BatchCity", 1); vkr_batch_city(g_batch_city); /* research 83 */
+    g_motion_show = cfg_int("vkr", "MotionShow", 0); /* test view, research 84 */
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
     g_report_sources = cfg_int("vkr", "ReportSources", 0); /* diagnostic, research 83 */
     vkr_test_nan(cfg_int("vkr", "TestNaN", 0)); /* test aid: NaN and infinite colours shown magenta (research 74) */

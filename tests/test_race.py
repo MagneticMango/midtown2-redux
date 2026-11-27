@@ -1137,5 +1137,46 @@ class CityJoined(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class MotionVectors(unittest.TestCase):
+    """Motion vectors (research 84; worked out only while an enhanced option needs them, here
+    by the test view [vkr] MotionShow=1: red across, green up and down, magenta not known):
+    standing at the Golden Gate mark the city does not move on the picture; driving on,
+    the ground near the camera does, most at the bottom of the picture."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ini = (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0").replace("[vkr]\n", "[vkr]\nMotionShow=1\n", 1) + "\n[warp]\nEnabled=1\n"
+        ctl = lambda name, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), name, *a], capture_output=True)
+
+        def script(name):
+            ctl(name, "warp", *GGB_WARP); time.sleep(8)
+            ctl(name, "shot", "still")
+            ctl(name, "down", "Up"); time.sleep(2.5); ctl(name, "shot", "driving"); ctl(name, "up", "Up")
+            time.sleep(20)
+
+        drive("test-motion", ini, 1, script=script)
+        cls.log = fixlog("test-motion")
+        cls.dir = run_dir("test-motion")
+
+    def mean(self, shot, box, channel):
+        r = subprocess.run(["magick", str(self.dir / f"{shot}.png"), "-crop", box, "+repage", "-format", f"%[fx:mean.{channel}]", "info:"], capture_output=True, text=True)
+        return float(r.stdout or "nan")
+
+    def test_standing_the_city_is_still(self):
+        self.assertLess(self.mean("still", "1280x700+0+0", "g"), 0.01, "green (up and down) while standing")
+        self.assertLess(self.mean("still", "1280x700+0+0", "r"), 0.02, "red (across) while standing")
+        self.assertLess(self.mean("still", "1280x700+0+0", "b"), 0.2, "magenta: motion not known")
+
+    def test_driving_the_ground_moves(self):
+        self.assertGreater(self.mean("driving", "1280x150+0+620", "g"), 0.15, "the ground at the bottom while driving")
+        self.assertGreater(self.mean("driving", "1280x150+0+620", "g"), 3 * self.mean("driving", "1280x200+0+0", "g"), "more motion near than far")
+
+    def test_logged(self):
+        moved = [int(x) for x in re.findall(r"motion vectors: (\d+) draws per frame moved", self.log)]
+        self.assertTrue(moved and max(moved) > 0, f"no draw moved: {moved}")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

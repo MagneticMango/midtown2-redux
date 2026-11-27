@@ -202,6 +202,7 @@ static void tlog(void)
 }
 
 #include "vkr_vk_batch.inc"
+#include "vkr_vk_post.inc" /* the enhanced options' passes after the scene */
 
 int vkr_render(const vkr_frame *f, int width, int height)
 {
@@ -363,6 +364,9 @@ int vkr_render(const vkr_frame *f, int width, int height)
         } else {
             ubo.sun[3] = 0.0f;
         }
+        if (f->motion && p->prev_valid) { mul4(p->prev_view, p->prev_proj, ubo.prevviewproj); ubo.motion[0] = 1.0f; }
+        else { memcpy(ubo.prevviewproj, ubo.viewproj, 64); ubo.motion[0] = 0.0f; }
+        ubo.motion[1] = f->motion_show ? 1.0f : 0.0f;
         memcpy((uint8_t *)g_ub[slot].map + i * UBO_STRIDE, &ubo, sizeof(ubo));
         if (i == shadow_pass) main_ubo = ubo;
     }
@@ -732,6 +736,7 @@ int vkr_render(const vkr_frame *f, int width, int height)
             vkCmdEndRenderPass(cmd);
             g_refl_drawn = f->reflections > 0.0f;
         }
+        if (modern) enh_motion(cmd, f, slot, shadow_pass, main_ubo.cam); /* (vkr_vk_post.inc) */
         rb.renderPass = g_low_on ? g_pass_low : g_pass;
         rb.framebuffer = g_low_on ? g_low_fb : g_fbs[image];
         vkCmdBeginRenderPass(cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);

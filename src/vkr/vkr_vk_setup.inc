@@ -12,6 +12,9 @@ static void write_scene_views(void)
         VkDescriptorImageInfo di = { g_ov_sampler, g_hdr_depth_view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL };
         VkDescriptorImageInfo ai = { g_ov_sampler, g_ao_view ? g_ao_view : g_hdr_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL }; /* without the pass: any image, it is not read */
         VkDescriptorImageInfo ri = { g_ov_sampler, g_refl_view ? g_refl_view : g_hdr_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkDescriptorImageInfo vi = { g_ov_sampler, g_vel_view ? g_vel_view : g_hdr_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet wv = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 8, .descriptorCount = 1,
+              .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &vi };
         VkWriteDescriptorSet wr[3] = {
             { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 3, .descriptorCount = 1,
               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &di },
@@ -20,8 +23,12 @@ static void write_scene_views(void)
             { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set0[i], .dstBinding = 5, .descriptorCount = 1,
               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ri } };
         vkUpdateDescriptorSets(g_dev, 3, wr, 0, NULL);
+        vkUpdateDescriptorSets(g_dev, 1, &wv, 0, NULL);
         wr[0].dstSet = wr[1].dstSet = wr[2].dstSet = g_set0_env[i];
         vkUpdateDescriptorSets(g_dev, 3, wr, 0, NULL);
+        /* the probe's set does not name the motion target: the motion pass draws into it with that set bound */
+        vi.imageView = g_hdr_view; wv.dstSet = g_set0_env[i];
+        vkUpdateDescriptorSets(g_dev, 1, &wv, 0, NULL);
     }
 }
 
@@ -45,6 +52,7 @@ static void destroy_swapchain_parts(void)
     if (g_ao_view) { vkDestroyImageView(g_dev, g_ao_view, NULL); vkDestroyImage(g_dev, g_ao, NULL); vkFreeMemory(g_dev, g_ao_mem, NULL); }
     if (g_hdr_depth_view) { vkDestroyImageView(g_dev, g_hdr_depth_view, NULL); vkDestroyImage(g_dev, g_hdr_depth, NULL); vkFreeMemory(g_dev, g_hdr_depth_mem, NULL); }
     g_ao_fb = VK_NULL_HANDLE; g_ao_view = VK_NULL_HANDLE; g_hdr_depth_view = VK_NULL_HANDLE;
+    enh_destroy_images();
     if (g_hdr_view) { vkDestroyImageView(g_dev, g_hdr_view, NULL); vkDestroyImage(g_dev, g_hdr, NULL); vkFreeMemory(g_dev, g_hdr_mem, NULL); }
     if (g_hdr_ms_view) { vkDestroyImageView(g_dev, g_hdr_ms_view, NULL); vkDestroyImage(g_dev, g_hdr_ms, NULL); vkFreeMemory(g_dev, g_hdr_ms_mem, NULL); }
     g_hdr_fb = VK_NULL_HANDLE; g_hdr_view = VK_NULL_HANDLE; g_hdr_ms_view = VK_NULL_HANDLE;
@@ -148,6 +156,7 @@ static int make_swapchain(uint32_t w, uint32_t h)
                             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
             CHECK(vkCreateFramebuffer(g_dev, &rf, NULL, &g_refl_fb));
         }
+        if (!enh_images()) return 0;
         write_scene_views();
         if (!g_hdr_set) CHECK(vkAllocateDescriptorSets(g_dev, &dai, &g_hdr_set));
         ii.imageView = g_hdr_view;
@@ -318,12 +327,12 @@ static int make_env_map(void)
 
 /* A pipeline that covers the picture without vertex data, in the window's pass: the 2D
  * layer's bands (post = 0) or the modern mode's last step (post = 1). */
-/* post: 0 the 2D layer, 1 the final pass, 2 the ambient occlusion pass, 3 the reflection pass */
+/* post: 0 the 2D layer, 1 the final pass, 2 the ambient occlusion pass, 3 the reflection pass, 4 the camera's motion (vkr_vk_post.inc) */
 static int make_cover_pipeline(int post, VkPipeline *out)
 {
     VkPipelineShaderStageCreateInfo stages[2] = {
         { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = post ? g_post_vs : g_ov_vs, .pName = "main" },
-        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post == 3 ? g_refl_fs : post == 2 ? g_ao_fs : post ? g_post_fs : g_ov_fs, .pName = "main" } };
+        { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = post == 4 ? g_mcam_fs : post == 3 ? g_refl_fs : post == 2 ? g_ao_fs : post ? g_post_fs : g_ov_fs, .pName = "main" } };
     VkPipelineVertexInputStateCreateInfo vin = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     VkPipelineInputAssemblyStateCreateInfo ia = { .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = post ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP };
     VkPipelineViewportStateCreateInfo vp = { .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
@@ -337,7 +346,8 @@ static int make_cover_pipeline(int post, VkPipeline *out)
     VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = dyn };
     VkGraphicsPipelineCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2, .pStages = stages,
         .pVertexInputState = &vin, .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
-        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = post == 3 ? g_refl_pass : post == 2 ? g_ao_pass : g_pass };
+        .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g_layout, .renderPass = post == 3 ? g_refl_pass : post >= 2 ? g_ao_pass : g_pass };
+    if (post == 4) att.colorWriteMask = 0x3;
     CHECK(vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, out));
     return 1;
 }

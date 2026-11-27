@@ -20,10 +20,13 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 ground;
     vec4 plants;
     vec4 test;         // x = 1: show pixels whose colour is not a number or infinite as magenta (a test aid)
+    mat4 prevviewproj;
+    vec4 motion;       // y = 1: show the motion vectors (a test view, research 84)
 } fr;
 layout(set = 0, binding = 4) uniform sampler2D aomap; // r = how open each pixel is, g = its distance
 layout(set = 0, binding = 5) uniform sampler2D reflmap; // the light reflections add
 layout(set = 0, binding = 6) uniform sampler2D envmap; // the probe, for its test view
+layout(set = 0, binding = 8) uniform sampler2D motionmap; // how far each pixel moved since the last frame (fractions of the picture; 100 = not known)
 layout(set = 1, binding = 0) uniform sampler2D scene;
 layout(location = 0) out vec4 outc;
 
@@ -32,6 +35,11 @@ void main()
     const float knee = 0.85;
     vec3 c = texelFetch(scene, ivec2(gl_FragCoord.xy), 0).rgb;
     if (fr.test.x > 0.0 && (any(isnan(c)) || any(isinf(c)))) { outc = vec4(1.0, 0.0, 1.0, 1.0); return; } // test aid
+    if (fr.motion.y > 0.5) { // test view: red across, green up and down (full at a twentieth of the picture), magenta not known
+        vec2 m = texelFetch(motionmap, ivec2(gl_FragCoord.xy), 0).rg;
+        outc = m.x > 50.0 ? vec4(1.0, 0.0, 1.0, 1.0) : vec4(min(abs(m) * 20.0, vec2(1.0)), 0.08, 1.0);
+        return;
+    }
     if (fr.ao.y > 0.0) {
         // Ambient occlusion: the mean over 4x4 pixels (which takes out the pattern it was
         // sampled with), counting only neighbours at about the same distance.

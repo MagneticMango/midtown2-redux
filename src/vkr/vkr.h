@@ -64,6 +64,7 @@ typedef struct {
     uint32_t object;                   /* the same number for every draw of one object, 0 = none or not known */
     uint32_t material;                 /* VKR_MAT_: what the surface is made of, where that is known */
     float bound[4];                    /* a sphere around it in the world: centre, radius; radius < 0 = not known (never left out of a view) */
+    uint32_t prev;                     /* 0, or 1 + an index into the frame's prev_worlds: it moved, and that is where it stood in the last frame */
 } vkr_draw;
 
 enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* tree: trunk and leaves */, VKR_MAT_PALM /* palm: the same, its trunk has rings */ };
@@ -95,6 +96,8 @@ typedef struct {
     float fog_color[3], fog_start, fog_end; /* linear, by distance along the view direction */
     int clear_depth;                        /* forget the depth of what was drawn there before */
     int clear_color; float color[3];        /* fill the rectangle first */
+    float prev_view[16], prev_proj[16];     /* with the frame's `motion`: this view's camera in the last frame */
+    int prev_valid;                         /* 0: not known (a new view, a cut): nothing in it is taken to have a past */
 } vkr_pass;
 
 typedef struct {
@@ -151,6 +154,10 @@ typedef struct {
                                           body: additive draws of kind VKR_KIND_VEHICLE that write depth) */
     int overlay_nruns;
     struct { int y0, y1; } overlay_runs[32];
+    /* Enhanced options (research 84 on; all 0 = off, today's modern look). */
+    int motion;                        /* work out how far each pixel moved since the last frame (passes' prev_*, draws' prev) */
+    const float (*prev_worlds)[16]; uint32_t nprev_worlds; /* where draws that moved stood in the last frame */
+    int motion_show;                   /* test view: the motion as colour (red across, green up and down) */
 } vkr_frame;
 
 typedef void (*vkr_log_fn)(const char *fmt, ...);
