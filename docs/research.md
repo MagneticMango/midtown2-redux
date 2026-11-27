@@ -3413,8 +3413,13 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       night the lamps glow); `Haze`'s near check measures the grass only (the car's paint
       and chrome mirror the hazed distance: the bumper changed by 0.0083, the haze itself
       about 0.001 at 6 m).
-    - Owed: the owner's eye, by day and at night; a street-level view (only the mark was
-      measured); the Nvidia machine for the shader changes.
+    - Street level (run `colours-street`, on the boulevard among traffic, warp 22 2 146,
+      noon; `work/report/colours-street-compare.png`; moving traffic makes the boxes noisy):
+      the whole picture 41.0 all on against the base's 41.1 (the original 44.3); the sky
+      band 89.5 all on, 91.0 with the sky alone, against the base's 100.1: still a clear
+      blue, deeper at the top and lighter towards the horizon (the model's gradient), which
+      is what lowers the band's mean.
+    - Owed: the owner's eye, by day and at night; the Nvidia machine for the shader changes.
 
 ### Reported, not yet reproduced
 
