@@ -985,7 +985,7 @@ class ValidationEnhancedEach(Validation):
     options, research 87); each option on for 4 s."""
     NAME = "test-validation-each"
     RAN = "(modern mode only)"                      # the toggles' log lines
-    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "sky", "fog", "materials")
+    TOGGLES = ("taa", "motionblur", "bloom", "exposure", "sky", "fog", "volumetric", "materials")
 
     @classmethod
     def script(cls):
@@ -1001,7 +1001,7 @@ class ValidationEnhancedEach(Validation):
         return run
 
     def test_each_was_switched(self):
-        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "sky", "fog", "materials"):
+        for what in ("temporal smoothing", "motion blur", "bloom", "automatic exposure", "sky", "fog", "volumetric light", "materials"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
             self.assertIn(f"vkr: {what} off (modern mode only)", self.log)
         self.assertIn("motion blur 1, bloom 1, automatic exposure 1", self.log)
@@ -1433,7 +1433,7 @@ class Colours(unittest.TestCase):
     largest channel less its smallest) in the whole picture and in the sky. Before research 92:
     all on 36.9 against the base's 50.1, the sky 48.1 against 98.0."""
 
-    OPTIONS = ("taa", "sky", "fog", "materials", "bloom", "exposure", "motionblur")
+    OPTIONS = ("taa", "sky", "fog", "volumetric", "materials", "bloom", "exposure", "motionblur")
     WHOLE, SKY = "1280x860+0+0", "1280x140+0+0"
     HILLSIDE = "540x70+360+160"   # the houses on the hill behind the Palace of Fine Arts
 
@@ -1478,7 +1478,7 @@ class Colours(unittest.TestCase):
         self.assertGreater(lum("base"), 0.93 * lum("original"), f"the hillside {lum('base'):.3f}, with the game's renderer {lum('original'):.3f}")
 
     def test_it_ran(self):
-        for what in ("temporal smoothing", "sky", "fog", "materials", "bloom", "automatic exposure", "motion blur"):
+        for what in ("temporal smoothing", "sky", "fog", "volumetric light", "materials", "bloom", "automatic exposure", "motion blur"):
             self.assertIn(f"vkr: {what} on (modern mode only)", self.log)
         self.assertNotIn("EXCEPTION #", self.log)
 
@@ -1775,6 +1775,57 @@ class Fog(unittest.TestCase):
             self.assertIn("vkr: fog on (modern mode only)", self.log[when])
             self.assertNotIn("EXCEPTION #", self.log[when])
 
+
+
+class Volumetric(unittest.TestCase):
+    """Volumetric light ([vkr] Volumetric, an enhanced option, research 96): in the game's fog
+    and rain only, the lamps, signals and car lights light up the fog round them. At the
+    Golden Gate mark at night, paused, switched on in the same scene: in fog the picture beside
+    the pause panel gets lighter (the fog glows), in clear weather nothing changes; switched off
+    again the fog's picture is the one before."""
+
+    SIDES = ("250x600+0+340", "250x600+1030+340")   # left and right of the pause panel, down to the ground
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = {}, {}
+        def back_off(run, ctl):
+            ctl(run, "volumetric"); time.sleep(3); ctl(run, "shot", "back1")
+            time.sleep(10); ctl(run, "shot", "back2")
+
+        cls.dir["fog"], cls.log["fog"] = paused_at_ggb("test-volumetric-fog", shipped_ini(), "volumetric", extra=back_off, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "2"})
+        cls.dir["clear"], cls.log["clear"] = paused_at_ggb("test-volumetric-clear", shipped_ini(), "volumetric", enter_env={"MM2_TIME": "2"})
+
+    def lighter(self, when):
+        d = self.dir[when]
+        on = sum(crop_mean(d / "on1.png", b) for b in self.SIDES)
+        return on / sum(crop_mean(d / "off1.png", b) for b in self.SIDES), sum(crop_mean(d / "off2.png", b) for b in self.SIDES) / sum(crop_mean(d / "off1.png", b) for b in self.SIDES)
+
+    def test_in_fog_the_fog_glows(self):
+        on, still = self.lighter("fog")
+        print(f"\nvolumetric light at night in fog: beside the panel {on:.3f} times as light (the paused scene by itself {still:.3f})")
+        self.assertGreater(on, 1.15, f"{on:.3f} times as light; the paused scene by itself {still:.3f}")
+        self.assertLess(on, 3.0, f"{on:.3f} times as light: the fog must not turn white")
+
+    def test_in_clear_weather_nothing(self):
+        d = self.dir["clear"]
+        noise = pixels_apart(d / "off1.png", d / "off2.png")
+        apart = pixels_apart(d / "off1.png", d / "on1.png")
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"clear night: {apart} pixels changed with the option on; the paused scene by itself {noise}")
+
+    def test_off_again_as_before(self):
+        d = self.dir["fog"]
+        noise = max(pixels_apart(d / "off1.png", d / "off2.png"), pixels_apart(d / "back1.png", d / "back2.png"))
+        apart = pixels_apart(d / "off2.png", d / "back1.png")
+        self.assertLess(apart, 2 * noise + 0.001 * 1280 * 960, f"off before and after: {apart} pixels apart; the paused scene by itself {noise}")
+
+    def test_it_ran(self):
+        self.assertRegex(self.log["fog"], r"vkr: volumetric light on in the last frame: the sun's factor [\d.]+, the lights' 0\.0\d+ per metre, the fog's end \d+ m, the weather 2")   # (at night in fog the game's light is white and straight down: the sun's part runs, on the black fog it does nothing)
+        self.assertIn("vkr: volumetric light off (only in fog and rain) in the last frame", self.log["clear"])
+        for when in self.log:
+            self.assertIn("vkr: volumetric light on (modern mode only)", self.log[when])
+            self.assertNotIn("EXCEPTION #", self.log[when])
 
 
 class Materials(unittest.TestCase):

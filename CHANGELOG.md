@@ -33,6 +33,11 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   in the morning and evening; the game's clouds and its dawn, dusk, night, fog and rain
   skies stay, and the city's far end fades into the sky behind it. Reflections show the
   same sky (`[vkr] Sky`, `SkyStrength`). [88, 92]
+- **Volumetric light** (an enhanced option, off as installed): in the game's fog and rain,
+  street lamps light up tents of fog under them, traffic lights, tail lights and
+  headlights glow in the fog round them; by day in fog the fog that buildings shade from
+  the sun is darker. Nothing changes in clear weather (`[vkr] Volumetric`,
+  `VolumetricStrength`). [96]
 - **Distance fog, reshaped** (an enhanced option, off as installed): the game's fog keeps
   hiding where it stops drawing, but the view stays clear and colourful for longer and the
   fog closes in only towards its end; with the physical sky on it fades into the sky

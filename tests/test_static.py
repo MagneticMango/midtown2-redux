@@ -315,6 +315,33 @@ class Shaders(unittest.TestCase):
         self.assertIn("float h = late * (1.0 - fr.enh[3].y + fr.enh[3].y * low);", frag)
         self.assertIn("vec3 shown = mix(fogc, c.rgb, vis);", frag)
 
+    def test_the_volumetric_light_mirrors_its_tested_logic(self):
+        """post.frag's compose pass scatters the lights into fog and rain as src/vkr/volume.h does
+        (research 96), which the host test checks: the fall-off's integral and the cone cut must
+        be the same, and the light list the same as modern.frag's."""
+        head, frag = (ROOT / "src/vkr/volume.h").read_text(), (ROOT / "src/vkr/shaders/post.frag").read_text()
+        self.assertIn("return s * s / b * (atanf((t1 - tc) / b) - atanf((t0 - tc) / b));", head)
+        self.assertIn("return s * s / b * (atan((t1 - tc) / b) - atan((t0 - tc) / b));", frag)
+        for line in ("float qa = da * da - c * c, qb = 2.0 * (da * wa - c * c * dw), qc = wa * wa - c * c * ww;",
+                     "float disc = qb * qb - 4.0 * qa * qc;", "if (qa < 0.0) { lo = max(lo, r1); hi = min(hi, r2); }",
+                     "else if (da > 0.0) lo = max(lo, r2);", "else hi = min(hi, r1);"):
+            self.assertIn(line, frag)
+        for line in ("float qa = da * da - c * c, qb = 2.0f * (da * wa - c * c * dw), qc = wa * wa - c * c * ww;",
+                     "disc = qb * qb - 4.0f * qa * qc;", "if (qa < 0.0f) { if (r1 > lo) lo = r1; if (r2 < hi) hi = r2; }",
+                     "else if (da > 0.0f) { if (r2 > lo) lo = r2; }", "else { if (r1 < hi) hi = r1; }"):
+            self.assertIn(line, head)
+        self.assertIn("mix(lc.dir[i].w, 1.0, lc.ext[i].y > 0.0 ? lc.ext[i].y : 0.4)", frag)   # the soft side, as modern.frag's cone
+        air, least, beam = (re.search(rf"#define {n} ([\d.]+)f", head)[1] for n in ("VOL_AIR_SIZE", "VOL_AIR_MIN", "VOL_BEAM_SHARE"))
+        self.assertIn(f"s = max(lc.col[i].w * {air}, {least}), got; // VOL_AIR_SIZE, VOL_AIR_MIN", frag)
+        self.assertIn(f"if (lc.dir[i].w > 0.0) got *= {beam}; // VOL_BEAM_SHARE", frag)
+        self.assertIn("e[1] = on ? VOL_FOG_REACH / fog_end * 0.25f * VOL_LIGHT_GAIN * strength : 0.0f;", head)
+        level = re.search(r"#define VOL_LEVEL ([\d.]+)f", head)[1]
+        self.assertIn(f"return sum / (1.0 + much / {level}); // VOL_LEVEL", frag)
+        self.assertIn("float much = 0.3f * g[0] + 0.5f * g[1] + 0.2f * g[2];", head)
+        self.assertIn("float much = dot(sum, vec3(0.3, 0.5, 0.2));", frag)
+        local = lambda src: re.search(r"uniform Local \{(.*?)\} lc;", src, re.S)[1]
+        self.assertEqual(re.findall(r"vec4 (\w+)\[(\d+)\];", local(frag)), re.findall(r"vec4 (\w+)\[(\d+)\];", local((ROOT / "src/vkr/shaders/modern.frag").read_text())))
+
     def test_the_material_tint_mirrors_its_tested_logic(self):
         """material.glsl tints the specular of rough dielectrics as material.h does (research 92)."""
         head, glsl = (ROOT / "src/vkr/material.h").read_text(), (ROOT / "src/vkr/shaders/material.glsl").read_text()

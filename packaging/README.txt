@@ -71,7 +71,9 @@ Modern look (experimental)
   clear sky worked out from the sun's height, the sun's disc and glow; the
   game's clouds, dawn, dusk, night, fog and rain skies stay; [vkr] Sky, SkyStrength);
   the distance fog reshaped (the view clear for longer, the fog closing in only towards
-  its end; [vkr] Fog, FogStrength, FogLow); physical materials (roads, pavements, walls, plants, metal poles and
+  its end; [vkr] Fog, FogStrength, FogLow); volumetric light (in the game's fog and rain
+  only: street lamps, traffic lights and car lights light up the fog round them; [vkr]
+  Volumetric, VolumetricStrength); physical materials (roads, pavements, walls, plants, metal poles and
   painted signs get a sheen of their own: the sun and the lamps make highlights, the
   surroundings show faintly in them; what a surface throws back it no longer scatters;
   rough surfaces keep their colour; [vkr] Materials, MaterialShine). All of these keep

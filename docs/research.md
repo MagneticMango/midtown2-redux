@@ -3577,6 +3577,59 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       exposure factor stays 1.000, at night 1.516 (the limit, 2 to the 0.6).
     - Not yet: the Nvidia machine, London.
 
+96. **Volumetric light, in fog and rain** (2026-11-27; the owner's plan: "volumetric light
+    and/or a subtle lens flare"; enhanced option `[vkr] Volumetric`, `VolumetricStrength`,
+    off as shipped).
+    - First built for the sun in clear air (rule 4, stills first): each pixel's line of
+      sight marched through the sun's shadow map (24 samples, interleaved gradient noise) in
+      the compose pass, Henyey-Greenstein's forward scattering. Runs `vol-eve-100`,
+      `vol-eve-300` (the Golden Gate mark at evening facing the sun): adding lit air turned
+      the sky round the sun white (`work/report/vol-evening.png`; the game's sky already holds
+      the light of the air before it). With the sky only losing the shaded air's light (runs
+      `vol2-*`) the effect was faint; a screen-space prototype for comparison (rays from the
+      sun on the picture, after Mitchell, GPU Gems 3; run `vol3-eve-screen`) as faint
+      (`work/report/volumetric-choice.png`). The owner: "I don't see too much difference …
+      Maybe only use it for fog and rain but way stronger. But also make sure to focus on
+      the lights from streetlamps and traffic lights especially." Both dropped.
+    - As built (`src/vkr/volume.h`, host test `test_volume.c`, `post.frag` COMPOSE mirrors it,
+      static test): only in the game's fog and rain (weather 2, 3). Each light at a place (the
+      list the surfaces are lit by: lamps, signals, headlights, tail lights; `post.frag` now
+      binds it and the depth, with a variant for a multisampled depth) scatters into the fog
+      along the line of sight up to the surface or the fog's end: density (3 / the fog's end)
+      / 4 x VOL_LIGHT_GAIN x colour x the closed-form integral of its fall-off (an arctangent:
+      no sampling, no noise), beams cut exactly by their cone (and by the inner edge, the two
+      averaged), the sum levelling off towards VOL_LEVEL. By day in fog the shaded fog loses
+      the sun's share of its colour (the march above). The chain runs for it only in fog and rain.
+    - What the stills taught (night fog on the boulevard, 22 2 146, `vf*-blvd-*`; night rain
+      in Chinatown, `vr*-china-*`; `work/report/vol5-*` to `vol9-*`):
+      - The lights are made for the game's dark textures (a lamp 13 to 17 at its foot, the
+        surfaces' sum levelling off at 12): taken as they are, the picture went white (`vf-*`).
+        VOL_LIGHT_GAIN 0.2 and the levelling off.
+      - With the surfaces' fall-off size the whole fog glowed evenly (`vf2-*`, dull); in the
+        air VOL_AIR_SIZE 0.3 of it, at least VOL_AIR_MIN 2.5 m (a signal's glow shows).
+      - The even veil left was our own beams: the camera behind the car looks along them
+        (run `vf3-blvd-nohead`, `[vkr] Headlights=0`: lamps' tents of light, dark between).
+        Forward scattering (taken along a beam's axis) made a car beside us facing the camera
+        a glare over everything with rings at its cone (`vf5-*`). Beams now count at
+        VOL_BEAM_SHARE 0.3, every way alike (`vf6-*`, `vr6-*`).
+      - Fog by day (`vd2-mark-100`): the sun nearly overhead, no shafts to see, nothing white.
+    - The owner chose strength 100 (the default) from `work/report/vol9-vf6-blvd.png` and
+      `vol9-vr6-china.png`.
+    - Test: race class `Volumetric` (paused at the mark at night: in fog the picture beside
+      the panel 1.48 times as light, run `test-volumetric-fog`; at a clear night nothing
+      changes; off again as before). At night in fog the game's light is white and straight
+      down, so the sun's part runs; on the black night fog it changes nothing.
+    - Cost (AMD, the Golden Gate mark at night in fog, 1280x960 capped at 60, `scripts/bench.sh`
+      with the kit's ini and Volumetric 0 and 1: `volfog0-1280`, `volfog1-1280`): the graphics
+      card's load 31 % and 34 % (mean of 30 s), the renderer's processor time 4.41 to 4.49 ms
+      and 4.33 to 4.53 ms per frame: about 3 points of the card, the compose pass included.
+    - Race runs: `Volumetric` (`work/report/race-vol2-*.log`); `Validation`,
+      `ValidationEnhanced`, `ValidationEnhancedEach` (night and rain: the pass ran under the
+      layer, 7 log lines in `test-validation-enh`), `Colours`: 17 tests pass
+      (`race-vol3-*.log`).
+    - Not yet: the owner's eye on it live, the Nvidia machine, London; the cone's cut is
+      checked against points one by one on the host only (the shader's copy by text).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

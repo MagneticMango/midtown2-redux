@@ -24,6 +24,7 @@ glslangValidator -V --quiet -DMSAA --vn motion_ms_frag -o "$ROOT/build/gen/motio
 glslangValidator -V --quiet -DMSAA --vn mblur_ms_frag -o "$ROOT/build/gen/mblur_ms_frag.h" vkr/shaders/mblur.frag
 # the final pass split for the enhanced options' passes between (research 86)
 glslangValidator -V --quiet -DCOMPOSE --vn post_compose_frag -o "$ROOT/build/gen/post_compose_frag.h" vkr/shaders/post.frag
+glslangValidator -V --quiet -DCOMPOSE -DMSAA --vn post_compose_ms_frag -o "$ROOT/build/gen/post_compose_ms_frag.h" vkr/shaders/post.frag
 glslangValidator -V --quiet -DFINAL --vn post_final_frag -o "$ROOT/build/gen/post_final_frag.h" vkr/shaders/post.frag
 # the bloom chain: halving (as it is) and the way back up (research 87)
 glslangValidator -V --quiet -DUP --vn bloom_up_frag -o "$ROOT/build/gen/bloom_up_frag.h" vkr/shaders/bloom.frag

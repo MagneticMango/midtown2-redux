@@ -10,6 +10,7 @@
 
 #include "sky.h" /* the sky (research 88) */
 #include "fog.h" /* the distance fog reshaped (research 95) */
+#include "volume.h"
 #include "material.h" /* the physical materials (research 89) */
 _Static_assert(MAT_SLOTS == 3, "frame_ubo.mat holds MAT_SLOTS rows");
 #define VEL_FORMAT VK_FORMAT_R16G16_SFLOAT /* the ambient occlusion's format: its pass serves for this target too */
@@ -28,6 +29,8 @@ int vkr_taa_drawn(void) { return g_taa_drawn; }
 int vkr_motion_drawn(void) { return g_motion_drawn; }
 static float g_sky_info[4]; /* the road view's sky and fog in the last frame: the sky's share, the sun's (sky.h); the fog's strength, its low share (fog.h) */
 void vkr_sky_info(float *sky, float *sun, float *fog, float *low) { *sky = g_sky_info[0]; *sun = g_sky_info[1]; *fog = g_sky_info[2]; *low = g_sky_info[3]; }
+static float g_vol_info[3]; /* the road view's volumetric light in the last frame (volume.h): the sun's factor, the lights', the fog's end */
+void vkr_volume_info(float *sun, float *lights, float *fog_end) { *sun = g_vol_info[0]; *lights = g_vol_info[1]; *fog_end = g_vol_info[2]; }
 static float g_mat_info[5]; /* the road view's materials in the last frame (material.h): strength, the sun's share, its light */
 void vkr_material_info(float m[5]) { memcpy(m, g_mat_info, sizeof(g_mat_info)); }
 typedef struct { float world[16], prev[16]; } motion_push;
@@ -44,7 +47,7 @@ static int enh_shaders(void)
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mobj_fs));
     m.codeSize = sizeof(motion_vert); m.pCode = motion_vert;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_mobj_vs));
-    m.codeSize = sizeof(post_compose_frag); m.pCode = post_compose_frag;
+    m.codeSize = ms ? sizeof(post_compose_ms_frag) : sizeof(post_compose_frag); m.pCode = ms ? post_compose_ms_frag : post_compose_frag; /* (volumetric light reads the depth) */
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_compose_fs));
     m.codeSize = sizeof(post_final_frag); m.pCode = post_final_frag;
     CHECK(vkCreateShaderModule(g_dev, &m, NULL, &g_final_fs));
@@ -142,6 +145,9 @@ static void enh_ubo(frame_ubo *u, const vkr_frame *f, const vkr_pass *p, int roa
     if (modern && fabsf(p->view[6]) < 0.95f) sky_values(f->sky, f->sun_travel, f->sun_color, f->weather, u->fogcolor, &u->enh[5]);
     /* the fog reshaped (research 95): every view (the map's fog is the game's as well) */
     fog_values(modern ? f->fog : 0.0f, f->fog_low, f->weather, u->enh[3]);
+    /* volumetric light (research 96): the road view only, in fog and rain */
+    vol_values(modern && road_view ? f->volumetric : 0.0f, f->weather, p->fog_end, u->sun[3], u->cam[3], f->sun_travel, f->sun_color, u->enh[4]);
+    if (road_view) { g_vol_info[0] = u->enh[4][0]; g_vol_info[1] = u->enh[4][1]; g_vol_info[2] = p->fog_end; }
     if (road_view) { g_sky_info[0] = u->enh[5][3]; g_sky_info[1] = u->enh[10][2]; g_sky_info[2] = u->enh[3][0]; g_sky_info[3] = u->enh[3][1]; }
     /* the physical materials (research 89): the road view only (not the map; the probe's views turn them off) */
     mat_values(modern && road_view ? f->materials : 0.0f, f->sun_travel, f->sun_color, f->weather, u->mat);
@@ -160,7 +166,7 @@ static VkDescriptorSet enh_chain(VkCommandBuffer cmd, const vkr_frame *f, int sl
     uint32_t offs[2] = { view * UBO_STRIDE, VKR_MAX_PASSES * UBO_STRIDE };
     int other = slot ^ 1, taa = f->taa > 0.0f && f->motion && g_motion_drawn;
     g_taa_drawn = 0; g_enh_drawn = 0;
-    if (!(taa || cam_wanted(f) || f->motion_show) || !g_comp_fb || /* (the motion vectors' test view is shown by the chain's final pass) */
+    if (!(taa || cam_wanted(f) || f->motion_show || (f->volumetric > 0.0f && (f->weather == 2 || f->weather == 3))) || !g_comp_fb || /* (the motion vectors' test view is shown by the chain's final pass; volumetric light, in fog and rain, is added in the compose pass) */
         !(g_compose_pipe || make_cover_pipeline(5, &g_compose_pipe)) || !(g_taa_pipe || make_cover_pipeline(6, &g_taa_pipe)) ||
         !(g_final_pipe || make_cover_pipeline(7, &g_final_pipe))) { g_taa_frames = 0; return VK_NULL_HANDLE; }
     cam_prime(cmd);

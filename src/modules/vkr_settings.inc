@@ -52,6 +52,8 @@ static menu_item g_menu[] = {
     { "DISTANCE FOG", MENU_SWITCH, &g_fog, "Fog", 0, 0 },
     { "FOG CLEAR FOR LONGER", MENU_PERCENT, &g_fog_strength, "FogStrength", 10, 300 },
     { "FOG LYING LOW", MENU_PERCENT, &g_fog_low, "FogLow", 0, 100 },
+    { "VOLUMETRIC LIGHT", MENU_SWITCH, &g_vol, "Volumetric", 0, 0 },
+    { "VOLUMETRIC STRENGTH", MENU_PERCENT, &g_vol_strength, "VolumetricStrength", 10, 500 },
     { "MATERIALS", MENU_HEADING, NULL, NULL, 0, 0 },
     { "PHYSICAL MATERIALS", MENU_SWITCH, &g_materials, "Materials", 0, 0 },
     { "MATERIAL SHINE", MENU_PERCENT, &g_material_shine, "MaterialShine", 10, 300 },
@@ -62,7 +64,7 @@ static void enhanced_files(void)
 {
     static const struct { const char *file, *what; int *on; } sw[] = {
         { "taa", "temporal smoothing", &g_taa }, { "bloom", "bloom", &g_bloom }, { "exposure", "automatic exposure", &g_autoexp }, { "motionblur", "motion blur", &g_mblur },
-        { "sky", "sky", &g_sky }, { "fog", "fog", &g_fog }, { "materials", "materials", &g_materials },
+        { "sky", "sky", &g_sky }, { "fog", "fog", &g_fog }, { "volumetric", "volumetric light", &g_vol }, { "materials", "materials", &g_materials },
     };
     unsigned k;
     for (k = 0; k < sizeof(sw) / sizeof(sw[0]); k++) {
@@ -136,6 +138,7 @@ static void read_settings(void)
     g_mblur = cfg_int("vkr", "MotionBlur", 0); g_mblur_strength = (float)cfg_int("vkr", "MotionBlurStrength", 50) / 100.0f;
     g_sky = cfg_int("vkr", "Sky", 0); g_sky_strength = (float)cfg_int("vkr", "SkyStrength", 100) / 100.0f; /* enhanced options, research 88 */
     g_fog = cfg_int("vkr", "Fog", 0); g_fog_strength = (float)cfg_int("vkr", "FogStrength", 100) / 100.0f; g_fog_low = (float)cfg_int("vkr", "FogLow", 0) / 100.0f; /* research 95 */
+    g_vol = cfg_int("vkr", "Volumetric", 0); g_vol_strength = (float)cfg_int("vkr", "VolumetricStrength", 100) / 100.0f; /* research 96 */
     g_materials = cfg_int("vkr", "Materials", 0); g_material_shine = (float)cfg_int("vkr", "MaterialShine", 100) / 100.0f; /* enhanced option, research 89 */
     g_autoexp = cfg_int("vkr", "AutoExposure", 0); g_autoexp_strength = (float)cfg_int("vkr", "AutoExposureStrength", 70) / 100.0f;
     g_test_skip_capture = cfg_int("vkr", "TestSkipCityCapture", 0); /* test aid, research 83 */
