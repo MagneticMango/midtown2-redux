@@ -227,7 +227,15 @@ Things that will trip you:
   `[vkr] LightFade=0` or `scripts/ctl.sh <run> lightfade` for the old way; the log line
   "lights fading in or out"; `race -k LightFade`). Brake lights (the game's `fxltglowred`
   glow) and lamps knocked over switch at once (research 103: `instant`, `lf_drop`; the log
-  line "switched at once, not faded"). `[vkr] ReportSiren=n` logs for n frames the
+  line "switched at once, not faded").
+- Lifting bridges (research 104): the game draws them through its root list after the city's
+  frame (`GAME_BRIDGES_VT` slot +4, `0x577FF0`), with fog off and not while paused. Module
+  scene wraps that slot (`[scene] Bridges`): their draws count as standing objects, the modern
+  look fogs them, and while paused (Esc, F7) module scene draws them itself. The log line
+  "lifting bridges: draws given the fog ..."; `race -k LiftingBridges` (London, on the grass
+  by a Thames bridge). Draws the scene module does not know show magenta with `[vkr]
+  ShowKinds=1`: `scripts/sites.sh`-style dumps (`ctl.sh <run> dump` with `[d3dtrace]
+  Enabled=1`) give their code addresses. `[vkr] ReportSiren=n` logs for n frames the
   police car's glows near the camera and the lights made from them (research 70);
   `[vkr] ReportCar=n` lists every piece of
   the car nearest the camera as we draw it and the lights near it (research 69);

@@ -315,6 +315,7 @@ static void capture(IDirect3DDevice7 *d, D3DPRIMITIVETYPE prim, DWORD fvf, DWORD
         if (layer) { dr->layer = (uint32_t)layer; st_layered++; }
     }
     if (s_rs[D3DRENDERSTATE_FOGENABLE]) dr->flags |= VKR_FOG;
+    else if (g_modern && scene_in_bridges()) { dr->flags |= VKR_FOG; st_bridge_fog++; } /* the game draws the lifting bridges with fog left off: the modern look fogs them (research 104) */
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CW) dr->flags |= VKR_CULL_CW;
     if (s_rs[D3DRENDERSTATE_CULLMODE] == D3DCULL_CCW) dr->flags |= VKR_CULL_CCW;
     if (s_tss0[D3DTSS_ADDRESSU] == D3DTADDRESS_CLAMP) dr->flags |= VKR_CLAMP_U;

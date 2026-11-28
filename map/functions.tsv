@@ -1964,7 +1964,7 @@ addr	size	name	provenance	note
 004a1290	213			
 004a1370	124			
 004a13f0	69			
-004a1450	290			
+004a1450	290	root_list_update	manual	the game's root list: for each child node its slot +4, every frame; everything drawn in a frame is under it (draw-site dumps, research 104)
 004a1580	46			
 004a15b0	71			
 004a1600	55			
@@ -6068,7 +6068,7 @@ addr	size	name	provenance	note
 00577620	170			
 005776d0	564			
 00577910	42			
-00577940	16			
+00577940	16	bridges_draw_piece	manual	calls prop_draw 0x4415E0 for one bridge piece (research 104)
 00577950	87			
 005779b0	135			
 00577a40	45			
@@ -6077,7 +6077,7 @@ addr	size	name	provenance	note
 00577e30	173			
 00577ee0	165			
 00577f90	96			
-00577ff0	234			
+00577ff0	234	bridges_draw	manual	the lifting bridges' draw (slot +4 of the class table 0x5B6004): per piece a version by distance from the camera, then prop_draw; called from the root list after the city's frame, fog off, not while paused (research 104: draw-site dump at the Thames bridges, run ldnfog2)
 005780e0	124			
 00578160	24			
 00578180	24			
@@ -8716,6 +8716,7 @@ addr	size	name	provenance	note
 005af170	11	Unwind@005af170	ghidra-fid	
 005af17b	11	Unwind@005af17b	ghidra-fid	
 005af190	11	Unwind@005af190	ghidra-fid	
+005b6004		bridges_vtable	manual	class table of the object holding the lifting bridges' pieces: slot +4 is bridges_draw (found by searching the exe for 0x577FF0, research 104)
 005c28fc		g_build_string	manual	data: \"Angel: 3393 / Nov  3 2000 14:34:22\"
 005c5708		room_detail_distances	manual	three floats 300, 100, 50 (metres): cityLevel::draw_frame draws a room in version 0 beyond 300, 1 beyond 100, 2 beyond 50, else 3 (the finest); 3 - version is stored to 0x684D35 (research 94; decompiled 0x445820, values read with rizin). Name is ours
 005c571c		lod_nothing_from	manual	data: float, metres: objects further away are not drawn (200, 250, 300, 300); read at five places from 0x445DC8

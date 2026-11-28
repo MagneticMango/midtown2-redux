@@ -89,6 +89,10 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   goes, instead of switching on and off at full strength (`[vkr] LightFade`, on; 0 as
   before). [91] Brake lights switch on and off at once, and a street lamp run over goes
   dark at once: neither fades. [103]
+- **Lifting bridges**: in the modern look London's and San Francisco's lifting bridges take
+  the distance fog like everything around them (the game draws them with its fog left off,
+  so at night they stood out light), and they stay drawn while the game is paused (the game
+  stops drawing them; with F7 they vanished). `[scene] Bridges`. [104]
 - **The city costs the processor less**: its thousands of small pieces are drawn in a
   few hundred calls, one per texture and state. At the costliest view known (the Golden
   Gate bridge looking at the city) a frame needs about 1.4 ms (15 %) less of the

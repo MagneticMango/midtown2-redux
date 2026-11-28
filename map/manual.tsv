@@ -124,3 +124,7 @@ addr	name	note
 00655764	model_count	the number of models in the table, counted up by 0x4632C0 (research 100)
 00442010	prop_knocked	a prop that can be knocked over is hit (our decompile): takes the instance out of its room, clears bit 0 of its flags (+8), hands the drawing to a moving copy from 0x442780, sets bit 4 (research 101). mm2hook has this address as dgBangerInstance::Impact
 00469620	instances_collide	collision of two instances (its message "CollideInstances: Attempting to ..."); sets bit 15 of the flags of what the player's object touched (research 101)
+00577ff0	bridges_draw	the lifting bridges' draw (slot +4 of the class table 0x5B6004): per piece a version by distance from the camera, then prop_draw; called from the root list after the city's frame, fog off, not while paused (research 104: draw-site dump at the Thames bridges, run ldnfog2)
+00577940	bridges_draw_piece	calls prop_draw 0x4415E0 for one bridge piece (research 104)
+005b6004	bridges_vtable	class table of the object holding the lifting bridges' pieces: slot +4 is bridges_draw (found by searching the exe for 0x577FF0, research 104)
+004a1450	root_list_update	the game's root list: for each child node its slot +4, every frame; everything drawn in a frame is under it (draw-site dumps, research 104)

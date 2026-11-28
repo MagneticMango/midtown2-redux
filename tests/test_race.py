@@ -2032,6 +2032,45 @@ class CableLights(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class LiftingBridges(unittest.TestCase):
+    """The lifting bridges (research 104; the owner, London at night in rain: the bridge "is
+    lighter than the road around it ... not affected by fog", and "the bridge does not draw
+    anymore when the game is paused"): the game draws the bridges' pieces after the city's frame
+    with fog left off and not while paused. On the grass by a Thames bridge, module scene follows
+    their draw, the modern look gives them fog, and frozen (F7) they are still drawn."""
+    BRIDGE = "220x110+420+280"   # the bridge's halves from the grass
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+        def script(run):
+            ctl(run, "warp", "627.1", "0.8", "591.1", "104"); time.sleep(10)
+            ctl(run, "shot", "running")
+            ctl(run, "freeze"); time.sleep(3); ctl(run, "shot", "frozen")
+            wait_stats(run, 1)
+            ctl(run, "freeze"); time.sleep(2)
+            wait_stats(run, 1)
+        drive("test-bridges", fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1,
+              enter_env={"MM2_CITY": "1", "MM2_TIME": "2", "MM2_WEATHER": "3"}, script=script)
+        cls.dir = ROOT / "work/run/test-bridges"
+        cls.log = fixlog("test-bridges")
+
+    def test_the_bridges_are_followed_and_fogged(self):
+        self.assertIn("scene: the lifting bridges followed", self.log)
+        fogged = [int(x) for x in re.findall(r"lifting bridges: draws given the fog the game leaves off (\d+)", self.log)]
+        print(f"\nbridge draws given fog, per statistics line: {fogged}")
+        self.assertTrue(fogged and max(fogged) > 0, "no bridge draw was given fog")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+    def test_frozen_the_bridges_stay(self):
+        paused = [int(x) for x in re.findall(r"frames the game was paused and module scene drew them (\d+)", self.log)]
+        self.assertTrue(paused and max(paused) > 0, f"the bridges were not drawn while frozen: {paused}")
+        running, frozen = crop_mean(self.dir / "running.png", self.BRIDGE), crop_mean(self.dir / "frozen.png", self.BRIDGE)
+        print(f"the bridges' part of the picture: running {running:.4f}, frozen {frozen:.4f}")
+        self.assertLess(abs(running - frozen), 0.02, f"running {running:.4f}, frozen {frozen:.4f}")
+
+
 class KnockedLamp(unittest.TestCase):
     """A street lamp run over gives no light any more (research 101; the owner, 2026-11-28: "If
     I run over a street light the cone and lamp still is there although the mesh lies broken

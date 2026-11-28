@@ -486,6 +486,16 @@
  * decompile: 0x4A0C60 returns the byte at +0x48, 0x4A0C80 sets it: the pause flag that stops
  * the simulation while the game goes on drawing (the pause menu sets it). mm2hook calls the
  * class asRoot and the functions IsPaused, SetPause (cross-check only). */
+/* The lifting bridges (research 104; London's Thames bridges, San Francisco's too): one object
+ * holds the bridges' pieces; its class table 0x5B6004 has in slot +4 the function 0x577FF0, which
+ * for each piece (+0x18 how many, +0x20 the array, 0x11C apart, the place at +0x88) picks a
+ * version by distance from the camera and draws it through prop_draw 0x4415E0. The game's root
+ * list 0x4A1450 calls it after the city's frame, when fog is off again (the trace: fog=0, the
+ * draw-site dump of run ldnfog2: the halves' draws under 0x5780BC), and not while the game is
+ * paused. Found by those runs; the table by searching the exe for the function's address. */
+#define GAME_BRIDGES_VT 0x5B6004
+#define GAME_BRIDGES_VT_DRAW 4
+#define GAME_BRIDGES_DRAW_FN 0x577FF0
 #define GAME_ROOT 0x661738
 #define GAME_ROOT_USE 0x401720
 #define GAME_ROOT_PAUSED (GAME_ROOT + 0x48)

@@ -29,6 +29,7 @@
  * Nothing changes in what the game draws. */
 #include "../core/mm2fix.h"
 #include "../core/game.h"
+#include "../core/vtable.h" /* VHOOK_INSTALLED */
 #include "../vkr/vkr.h"
 #include "carlamps.h"
 #include <string.h>
@@ -267,7 +268,43 @@ static void survey(void)
 }
 static void __cdecl w_terrain_flush(void) { ENTER(VKR_KIND_WORLD, NULL); survey(); ((plain_fn)GAME_QUAD_FLUSH_FN)(); LEAVE(); }
 static void __thiscall w_effects(void *self, DWORD which) { ENTER(VKR_KIND_EFFECT, NULL); ((effects_fn)GAME_EFFECTS_DRAW_FN)(self, which); LEAVE(); }
-static void __thiscall w_late_objects(void *self) { ENTER(VKR_KIND_PROP, NULL); ((this_fn)GAME_LATE_OBJECTS_DRAW_FN)(self); LEAVE(); }
+static void bridges_while_paused(void);
+static void __thiscall w_late_objects(void *self) { ENTER(VKR_KIND_PROP, NULL); ((this_fn)GAME_LATE_OBJECTS_DRAW_FN)(self); LEAVE(); bridges_while_paused(); }
+/* The lifting bridges (research 104): drawn by the game after the city's frame with fog off and
+ * not at all while it is paused. Their draws count as standing objects and are marked, so that
+ * module vkr's modern look gives them the fog the game leaves off; while the game is paused we
+ * draw them ourselves at the end of the city's objects (the object of the last frame, checked by
+ * its class table first). [scene] Bridges=0: as the game does. */
+static int g_bridges = 1, g_in_bridges;
+static void *g_bridges_real, *g_bridges_obj[4], *g_bridges_level;
+static uint32_t g_bridges_paused; /* frames drawn by us while paused */
+static void *g_level_now; /* the city level being drawn (my_draw_rooms) */
+int scene_in_bridges(void) { return g_in_bridges; }
+unsigned int scene_bridges_paused(void) { return g_bridges_paused; }
+static void __thiscall my_bridges(void *self)
+{
+    int k;
+    for (k = 0; k < 4 && g_bridges_obj[k] != self; k++) ;
+    if (k == 4) { for (k = 0; k < 4 && g_bridges_obj[k]; k++) ; if (k < 4) g_bridges_obj[k] = self; }
+    g_bridges_level = g_level_now;
+    {
+        ENTER(VKR_KIND_STATIC, NULL); g_in_bridges = 1;
+        ((this_fn)g_bridges_real)(self);
+        g_in_bridges = 0; LEAVE();
+    }
+}
+static void bridges_while_paused(void)
+{
+    int k;
+    if (!g_bridges_real || !*(volatile BYTE *)GAME_ROOT_PAUSED || !g_level_now || g_bridges_level != g_level_now) return;
+    for (k = 0; k < 4 && g_bridges_obj[k]; k++) {
+        DWORD vt = 0;
+        if (!mem_read(&vt, g_bridges_obj[k], 4) || vt != GAME_BRIDGES_VT) { g_bridges_obj[k] = NULL; continue; } /* gone: not drawn */
+        my_bridges(g_bridges_obj[k]);
+        if (k == 0) g_bridges_paused++;
+    }
+}
+
 static void __thiscall w_sky(void *self) { g_npages_last = g_npages_now; g_npages_now = 0; ENTER(VKR_KIND_SKY, NULL); ((this_fn)GAME_SKY_DRAW_FN)(self); LEAVE(); }
 
 /* ---- the objects' class tables ----
@@ -513,6 +550,7 @@ static void __thiscall my_draw_rooms(BYTE *level, void *view, DWORD mask, int *r
     /* The rooms' object lists are the game's; every step through them is read with mem_read. */
     DWORD room_table = 0;
     int i;
+    g_level_now = level; /* (the bridges are drawn while paused only for the level they were last drawn in) */
     if (!mem_read(&room_table, level + GAME_LEVEL_ROOMS, 4)) room_table = 0;
     for (i = 0; i < count && room_table; i++) {
         DWORD room = 0, obj = 0, first_standing = 0;
@@ -573,6 +611,15 @@ static void init(void)
         if (!g_quads_ok) log_printf("scene: unexpected code at %p: the batch of quads is drawn as the game does", (void *)GAME_QUAD_DRAW_FN);
     }
     g_test_guard = cfg_int("scene", "TestGuard", 0); /* test aid: try the guarded read on unreadable addresses, once */
+    g_bridges = cfg_int("scene", "Bridges", 1); /* research 104 */
+    if (g_bridges) {
+        void **vt = (void **)GAME_BRIDGES_VT;
+        if ((DWORD)(ULONG_PTR)vt[GAME_BRIDGES_VT_DRAW / 4] != GAME_BRIDGES_DRAW_FN)
+            log_printf("scene: the bridges' class table does not hold %08x: left as the game has it", (unsigned)GAME_BRIDGES_DRAW_FN);
+        else if (hook_vtable(vt, GAME_BRIDGES_VT_DRAW / 4, my_bridges, &g_bridges_real) == VHOOK_INSTALLED && g_bridges_real)
+            log_printf("scene: the lifting bridges followed: standing objects, fogged in the modern look, drawn while paused (research 104)");
+        else { g_bridges_real = NULL; log_printf("scene: the bridges' draw could not be hooked"); }
+    }
     /* push ebp; mov ebp, esp; sub esp, 0x748 */
     static const BYTE prologue_expect[GAME_LEVEL_DRAW_PROLOGUE] = { 0x55, 0x8B, 0xEC, 0x81, 0xEC, 0x48, 0x07, 0x00, 0x00 }; /* GAME_LEVEL_DRAW_FN */
 

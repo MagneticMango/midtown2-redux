@@ -87,6 +87,7 @@ static int g_taa; static float g_taa_sharpen = 0.5f; /* enhanced options: tempor
 static int g_mblur, g_bloom, g_autoexp; static float g_mblur_strength = 0.5f, g_bloom_strength = 1.0f, g_autoexp_strength = 0.7f; /* (the lens was dropped: research 87) */
 static int g_sky, g_fog; static float g_sky_strength = 1.0f, g_fog_strength = 1.0f, g_fog_low = 0.0f; /* enhanced options: the sky (research 88) and the fog reshaped (research 95; the haze before it was dropped) */
 static int g_vol; static float g_vol_strength = 1.0f, g_vol_reach = 1.0f; /* enhanced option: volumetric light in fog and rain (research 96); how far its glows show (research 102) */
+static uint32_t st_bridge_fog; /* draws of the lifting bridges given fog by us since the last statistics line (research 104) */
 static int g_flare; static float g_flare_strength = 1.0f; /* enhanced option: the lens flare (research 97) */
 static int g_materials; static float g_material_shine = 1.0f; /* enhanced option: physical materials (research 89) */
 static int g_batch_city = 1; /* [vkr] BatchCity=0: the city's pieces drawn one by one as before research 83 (no menu line: the picture is the same) */
@@ -554,6 +555,9 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 log_printf("vkr: volumetric light %s in the last frame: the sun's factor %.3f, the lights' %.6f per metre, the fog's end %.0f m, the weather %d (research 96); the lamps' glows followed to %.0f m (research 102)",
                            s > 0.0f || l > 0.0f ? "on" : "off (only in fog and rain)", (double)s, (double)l, (double)e, f_frame.weather, (double)far_);
             }
+            log_printf("vkr: lifting bridges: draws given the fog the game leaves off %lu, frames the game was paused and module scene drew them %u (research 104)",
+                       (unsigned long)st_bridge_fog, scene_bridges_paused());
+            st_bridge_fog = 0;
             if (g_modern && g_flare) {
                 float k, u, v;
                 vkr_flare_info(&k, &u, &v);

@@ -3839,6 +3839,43 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       brake lights were counted while the player's car stood (whether the game draws the
       glow for a car standing still was not looked into).
     - Not yet: the owner's eye on it live.
+104. **The lifting bridges: fogged, and drawn while paused** (2026-11-28; the owner, London at
+    night in rain: "The moving bridges in london are not shaded correctly ... very visible from
+    afar where the road towards it is darker", "the bridge is lighter than the road around it",
+    "not affected by fog or something", "It is the same for all the bridges", and "The bridge
+    does not draw anymore when the game is paused").
+    - Reproduced: the owner's view and the game's own renderer at it
+      (`work/report/live-london-bridge2.png`, `live-london-bridge2-game.png`): in both the
+      halves' railing about 1.3 times as light as the fixed railing beside it. With `[vkr]
+      ShowKinds=1` the halves were magenta: no kind (run `ldnfog`). A frame dump with the code
+      behind each draw (run `ldnfog2`) put them under 0x5780BC in 0x577FF0, called from the
+      game's root list 0x4A1450 after the city's frame, not through the rooms the scene module
+      follows; the trace gives those draws `fog=0`, unlit, with their own vertex colours. At
+      night the fog's colour is near black, so the rest of the city darkens with distance and
+      the halves did not (reproduced). 0x577FF0 sits in slot +4 of the class table 0x5B6004
+      (found by searching the exe for its address); it picks each piece's version by distance
+      and draws it through prop_draw. While the game is paused the root list does not call it:
+      the halves vanish in both renderers (the owner's finding; run `ldn5-old`: the car stood on
+      a raised half that was not drawn).
+    - A first guess, wrong: class 0x5B5F8C (draw 0x578240, in our table as "bridge", moving)
+      was taken for the halves and made a standing object; with it nothing changed. It was
+      undone; what 0x5B5F8C draws is not known.
+    - Change (module scene, `[scene] Bridges`, on in the kit): the slot is wrapped through
+      `hook_vtable` after checking it holds 0x577FF0; inside it every draw counts as a
+      standing object and is marked; module vkr gives marked draws the fog in the modern look
+      only (the original look keeps the game's way). While the game is paused, module scene
+      calls the wrapped draw at the end of the city's objects, for the objects of the level
+      last seen, each checked through `mem_read` to still have the class table.
+    - Result (run `ldnfix`, the owner's spot): the halves fade into the night fog like the
+      fixed part and the bank; magenta no longer; frozen with F7 they stay (module scene drew
+      them in 255 and 188 paused frames). `work/report/ldnfix-4.png`.
+    - Test: race class `LiftingBridges` (London at night in rain, on the grass by the
+      bridge): the log line counts draws given fog (up to 2172 per statistics line) and frames
+      drawn while frozen; the bridge's part of the picture frozen as running (0.0318 against
+      0.0305). That picture check is weak in the night fog (the halves are faint there); the
+      log counts carry the test.
+    - Not yet: the owner's eye on it live; daylight not looked at (the fog is lighter by day:
+      the halves now fade towards it as the city does); the Nvidia machine (no shader changed).
 
 ### Reported, not yet reproduced
 

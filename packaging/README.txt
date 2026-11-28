@@ -63,6 +63,8 @@ Modern look (experimental)
   Lights of cars and street lamps fade in and out over half a second instead of
   popping on when a car comes into view ([vkr] LightFade); brake lights and a lamp
   run over switch at once.
+  The lifting bridges take the fog like the rest of the city and stay drawn while the game
+  is paused ([scene] Bridges).
   The F9 menu's second column, "Enhanced options", has effects beyond the modern look,
   each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
   [vkr] Taa, TaaSharpen); motion blur (what moves on the picture is smeared over the
