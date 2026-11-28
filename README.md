@@ -140,7 +140,7 @@ further graphics work):
    Benchmark place: the Golden Gate mark (`scripts/bench.sh`).
    After the owner's second look (2026-11-27): the lens and the haze dropped, the game's
    fog reshaped in the haze's place (done, research 95), then volumetric light in fog and
-   rain (done, research 96; the owner's eye on it live and the Nvidia machine owed), then a subtle lens flare (its own switch, no blur; done, research 97, same owed). These come before items 1
+   rain (done, research 96, its glows reaching past the fog's end since research 102; the owner's eye on it live and the Nvidia machine owed), then a subtle lens flare (its own switch, no blur; done, research 97, same owed). These come before items 1
    to 4 below.
 1. **What the review left open**: the modern look on the Steam Deck and its cost
    there, the cause behind the broken lane chain (research 56). (The key-colour picture

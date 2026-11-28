@@ -65,6 +65,32 @@ static inline void vol_values(float strength, int weather, float fog_end, float 
     e[3] = VOL_STEPS;
 }
 
+/* How far the lights' glows show (research 102; [vkr] VolumetricReach, a multiple of the fog's
+ * end; the owner, 2026-11-28, on the Golden Gate bridge in fog: "It still feels like only the
+ * closest ones are lit ... I don't care for the fog distance. This is supposed to look nice").
+ * Up to the fog's end a light's glow is whole, as before; beyond it fades, down to e^-3 (5 %)
+ * at reach x end, and stops a fade length further (1.8 %). f[0] = how far the line of sight is
+ * followed for the lights (the sky, or the far plane: up to there), f[1] = the fade length
+ * (0: cut at the end, as before research 102), f[2] = where it stops, f[3] = the fog's end. */
+#define VOL_REACH_DEFAULT 400 /* percent: [vkr] VolumetricReach as shipped (research 102) */
+static inline void vol_far(float reach, float fog_end, float f[4])
+{
+    if (!(reach > 1.0f)) reach = 1.0f;
+    if (!(fog_end > 0.0f)) fog_end = 0.0f;
+    f[0] = reach * fog_end;
+    f[1] = (reach - 1.0f) * fog_end / 3.0f;
+    f[2] = f[0] + f[1];
+    f[3] = fog_end;
+}
+
+/* How much of a light's glow shows when the light is t metres along the line of sight. */
+static inline float vol_seen(float t, const float f[4])
+{
+    if (t <= f[3]) return f[3] > 0.0f ? 1.0f : 0.0f;
+    if (!(f[1] > 0.0f) || t > f[2]) return 0.0f;
+    return expf(-(t - f[3]) / f[1]);
+}
+
 /* The glow of all the lights along one line levels off: many lights, or one very near, do not
  * add up to white (as the surfaces' lamp light). */
 static inline void vol_level(float g[3])

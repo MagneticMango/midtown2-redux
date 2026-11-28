@@ -50,7 +50,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   street lamps light up tents of fog under them, traffic lights, tail lights and
   headlights glow in the fog round them; by day in fog the fog that buildings shade from
   the sun is darker. Nothing changes in clear weather (`[vkr] Volumetric`,
-  `VolumetricStrength`). [96]
+  `VolumetricStrength`). [96] Far lamps glow in the fog too, fading out beyond where the
+  game's fog closes, instead of only the nearest few (`VolumetricReach`, 400 % of the fog's
+  distance). [102]
 - **Distance fog, reshaped** (an enhanced option, off as installed): the game's fog keeps
   hiding where it stops drawing, but the view stays clear and colourful for longer and the
   fog closes in only towards its end; with the physical sky on it fades into the sky

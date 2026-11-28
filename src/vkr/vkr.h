@@ -172,6 +172,7 @@ typedef struct {
     float fog;                         /* the game's distance fog reshaped (src/vkr/fog.h): 1 = the default, clear longer, closing in at its end */
     float fog_low;                     /* with fog: the share of it that lies low (0..1): the hills clearer than the water */
     float volumetric;                  /* volumetric light in fog and rain (research 96, src/vkr/volume.h): 1 = the default strength; 0 = off */
+    float volumetric_reach;            /* how far its lights' glows show, a multiple of the fog's end (research 102; 1 = up to it) */
     float flare;                       /* the lens flare (research 97, src/vkr/flare.h): 1 = the default strength; 0 = off */
     float sun_travel[3], sun_color[3]; /* the light the frame takes for the sun (the brightest travelling downward), whatever the
                                           shadows: the way it travels, its colour (display values); 0 0 0: none */
@@ -238,7 +239,7 @@ void vkr_exposure_info(float *measured, float *adapted, float *factor);
  * in the sky's clear parts (0 = the sky off or not by day), the sun's disc (0 = none), the
  * fog's strength (0 = the game's fog as it is), its low share. */
 void vkr_sky_info(float *sky, float *sun, float *fog, float *low);
-void vkr_volume_info(float *sun, float *lights, float *fog_end); /* volumetric light in the road view of the last frame (volume.h): the sun's and the lights' factors (0 = none), the fog's end */
+void vkr_volume_info(float *sun, float *lights, float *fog_end, float *far_); /* volumetric light in the road view of the last frame (volume.h): how far the lights are followed (research 102); the sun's and the lights' factors (0 = none), the fog's end */
 void vkr_flare_info(float *strength, float *u, float *v); /* the lens flare in the road view of the last frame (flare.h): its strength (0 = none), the sun's place on the picture */
 /* The physical materials in the road view of the last frame (research 89): strength (0 = off),
  * the sun's share (daylight and weather), the sun's light for the specular (red, green, blue; linear). */

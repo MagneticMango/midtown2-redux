@@ -1791,9 +1791,12 @@ class Volumetric(unittest.TestCase):
     and rain only, the lamps, signals and car lights light up the fog round them. At the
     Golden Gate mark at night, paused, switched on in the same scene: in fog the picture beside
     the pause panel gets lighter (the fog glows), in clear weather nothing changes; switched off
-    again the fog's picture is the one before."""
+    again the fog's picture is the one before. The lamps' glows show past the fog's end
+    ([vkr] VolumetricReach, research 102; the owner on the bridge in fog: "only the closest ones
+    are lit"): with the shipped reach the far part of the view gains more light than at 100 %."""
 
-    SIDES = ("250x600+0+340", "250x600+1030+340")   # left and right of the pause panel, down to the ground
+    SIDES = ("250x600+0+340", "250x600+1030+340")
+    FAR = "250x100+1030+250"  # right of the pause panel at the horizon: the far road and its lamps, beyond the fog's end   # left and right of the pause panel, down to the ground
 
     @classmethod
     def setUpClass(cls):
@@ -1805,6 +1808,8 @@ class Volumetric(unittest.TestCase):
 
         cls.dir["fog"], cls.log["fog"] = paused_at_ggb("test-volumetric-fog", shipped_ini(), "volumetric", extra=back_off, enter_env={"MM2_TIME": "2", "MM2_WEATHER": "2"})
         cls.dir["clear"], cls.log["clear"] = paused_at_ggb("test-volumetric-clear", shipped_ini(), "volumetric", enter_env={"MM2_TIME": "2"})
+        short = re.sub(r"\nVolumetricReach=\d+\n", "\nVolumetricReach=100\n", shipped_ini())
+        cls.dir["short"], cls.log["short"] = paused_at_ggb("test-volumetric-short", short, "volumetric", enter_env={"MM2_TIME": "2", "MM2_WEATHER": "2"})
 
     def lighter(self, when):
         d = self.dir[when]
@@ -1816,6 +1821,14 @@ class Volumetric(unittest.TestCase):
         print(f"\nvolumetric light at night in fog: beside the panel {on:.3f} times as light (the paused scene by itself {still:.3f})")
         self.assertGreater(on, 1.15, f"{on:.3f} times as light; the paused scene by itself {still:.3f}")
         self.assertLess(on, 3.0, f"{on:.3f} times as light: the fog must not turn white")
+
+    def test_far_lamps_glow_past_the_fog(self):
+        gain = {w: crop_mean(self.dir[w] / "on1.png", self.FAR) - crop_mean(self.dir[w] / "off1.png", self.FAR) for w in ("fog", "short")}
+        print(f"\nvolumetric light, far part of the view: gained {gain['fog']:.4f} with the shipped reach, {gain['short']:.4f} at 100 %")
+        self.assertGreater(gain["fog"], gain["short"] + 0.02, f"shipped reach {gain['fog']:.4f}, 100 % {gain['short']:.4f}")
+        self.assertRegex(self.log["short"], r"the fog's end (\d+) m, the weather 2 \(research 96\); the lamps' glows followed to \1 m")
+        m = re.search(r"the fog's end (\d+) m, the weather 2 \(research 96\); the lamps' glows followed to (\d+) m", self.log["fog"])
+        self.assertTrue(m and int(m[2]) == 4 * int(m[1]), m and m[0])
 
     def test_in_clear_weather_nothing(self):
         d = self.dir["clear"]

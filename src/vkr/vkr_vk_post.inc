@@ -30,8 +30,8 @@ int vkr_taa_drawn(void) { return g_taa_drawn; }
 int vkr_motion_drawn(void) { return g_motion_drawn; }
 static float g_sky_info[4]; /* the road view's sky and fog in the last frame: the sky's share, the sun's (sky.h); the fog's strength, its low share (fog.h) */
 void vkr_sky_info(float *sky, float *sun, float *fog, float *low) { *sky = g_sky_info[0]; *sun = g_sky_info[1]; *fog = g_sky_info[2]; *low = g_sky_info[3]; }
-static float g_vol_info[3]; /* the road view's volumetric light in the last frame (volume.h): the sun's factor, the lights', the fog's end */
-void vkr_volume_info(float *sun, float *lights, float *fog_end) { *sun = g_vol_info[0]; *lights = g_vol_info[1]; *fog_end = g_vol_info[2]; }
+static float g_vol_info[4]; /* the road view's volumetric light in the last frame (volume.h): the sun's factor, the lights', the fog's end */
+void vkr_volume_info(float *sun, float *lights, float *fog_end, float *far_) { *sun = g_vol_info[0]; *lights = g_vol_info[1]; *fog_end = g_vol_info[2]; *far_ = g_vol_info[3]; }
 static float g_flare_info[4]; /* the road view's lens flare in the last frame (flare.h): strength, the sun's place */
 void vkr_flare_info(float *strength, float *u, float *v) { *strength = g_flare_info[0]; *u = g_flare_info[1]; *v = g_flare_info[2]; }
 static float g_mat_info[5]; /* the road view's materials in the last frame (material.h): strength, the sun's share, its light */
@@ -150,7 +150,8 @@ static void enh_ubo(frame_ubo *u, const vkr_frame *f, const vkr_pass *p, int roa
     fog_values(modern ? f->fog : 0.0f, f->fog_low, f->weather, u->enh[3]);
     /* volumetric light (research 96): the road view only, in fog and rain */
     vol_values(modern && road_view ? f->volumetric : 0.0f, f->weather, p->fog_end, u->sun[3], u->cam[3], f->sun_travel, f->sun_color, u->enh[4]);
-    if (road_view) { g_vol_info[0] = u->enh[4][0]; g_vol_info[1] = u->enh[4][1]; g_vol_info[2] = p->fog_end; }
+    vol_far(u->enh[4][1] > 0.0f ? f->volumetric_reach : 1.0f, p->fog_end, u->enh[13]); /* how far the lights' glows show (research 102) */
+    if (road_view) { g_vol_info[0] = u->enh[4][0]; g_vol_info[1] = u->enh[4][1]; g_vol_info[2] = p->fog_end; g_vol_info[3] = u->enh[13][0]; }
     /* the lens flare (research 97): the road view only; where the sun is on its picture */
     flare_values(modern && road_view ? f->flare : 0.0f, f->sun_travel, f->sun_color, f->weather, u->viewproj, u->vp, u->enh[12]);
     if (road_view) memcpy(g_flare_info, u->enh[12], sizeof(g_flare_info));

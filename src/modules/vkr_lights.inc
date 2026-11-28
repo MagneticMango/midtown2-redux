@@ -12,6 +12,7 @@
 #define LAMP_SLOTS 8192
 #define SIGNAL_SLOTS 1024
 static struct { float pos[3]; uint32_t object; int used, white, round, knocked_told; } g_lamps[LAMP_SLOTS];
+static uint32_t st_lamps_room, st_lamps_chosen; static float st_lamp_cut; /* the last frame: places left for lamps, lamps lit, the distance where the list was cut (research 102) */
 static uint32_t st_knocked_told; static uint32_t st_knocked; /* lamps near enough to light that were knocked over: dark (research 101), most in one frame */
 static uint32_t g_nround, g_nround_model; /* lamps that shine all round: all, and of those told by their model (research 100) */
 static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
@@ -518,6 +519,7 @@ static void collect_lights(void)
             near_[j].d = dist; near_[j].at = at;
         }
         if (ncand == room + 1) { cut = near_[room].d; ncand = room; }
+        st_lamps_room = room; st_lamps_chosen = ncand; st_lamp_cut = cut < 1e29f ? cut : 0.0f;
         if (knocked > st_knocked) st_knocked = knocked;
         if (!g_lamps_lit) ncand = 0;
     }
@@ -587,6 +589,7 @@ static void lights_statistics(void)
     log_printf("vkr: night lights: %lu of the lamps known shine all round by their model (lampmodels.h, research 100)", (unsigned long)g_nround_model);
     log_printf("vkr: night lights: lamps knocked over and dark, at most %lu in a frame (research 101)", (unsigned long)st_knocked);
     st_knocked = 0;
+    log_printf("vkr: night lights: places for lamps in the last frame %lu, lamps lit %lu, the list cut at %.0f m (0: not cut; research 102)", (unsigned long)st_lamps_room, (unsigned long)st_lamps_chosen, (double)st_lamp_cut);
     st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
     log_printf("vkr: police cars not drawn: beams strobing with the siren %lu (research 79); the game's frame time as last read %.4f s", (unsigned long)st_strobe_unseen, (double)g_frame_seconds);
     st_strobe_unseen = 0;

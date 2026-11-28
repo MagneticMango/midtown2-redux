@@ -3782,7 +3782,43 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       difference the owner saw is the weather: that session was in the game's fog, which at
       night ends at 50 m (the volumetric light's line: fog's end 50 m), the ones before in rain
       (120 m); in fog the far lamps vanish in it and fewer glows show
-      (`work/report/vol-rain-vs-fog.png`, runs `wx-rain`, `wx-fog`).
+      (`work/report/vol-rain-vs-fog.png`, runs `wx-rain`, `wx-fog`). The volumetric light
+      itself left out every lamp beyond the fog's end: changed in research 102.
+102. **The lamps' glows reach past the fog's end** (2026-11-28; the owner, on the Golden Gate
+    bridge at night in fog: "It still feels like only the closest ones are lit ... I don't
+    care for the fog distance. This is supposed to look nice"; enhanced option
+    `[vkr] VolumetricReach`, percent of the fog's end, 100 to 1000, 400 in the kit).
+    - Cause (reproduced, `work/report/live-ggb-lamps.png` and runs `rch-100`): the
+      volumetric light (research 96) followed the line of sight only up to the game's fog
+      end, and at night in fog that is 50 m. A lamp further off kept its glow sprite but no
+      glow in the fog round it, so on the bridge only the nearest few had their cones.
+    - Not the number of lights: on the deck with full traffic (run `deck-traffic`, the new
+      statistics line "places for lamps ..., the list cut at ... m") 45 places were left
+      for lamps after the car lights, and the list was cut at 283 to 309 m. A ranking that
+      put lamps ahead of the camera first was written and dropped again: it was not the
+      limit.
+    - Change: the lights' line goes on to reach x the fog's end (the sun's part of research
+      96 still stops at the fog's end). Up to the fog's end a lamp's glow is whole, as
+      before; beyond it fades, to 5 % at the reach, and stops a third of the extra distance
+      further (`src/vkr/volume.h`, `vol_far` and `vol_seen`; the shader's copy in
+      `post.frag` is checked by the static level). `frame_ubo.enh[13]` carries it (the
+      array grew to 14). At 100 % the lines and weights are exactly those of research 96.
+    - Choice: stills at 100, 250, 400 and 700 % on the deck and on the boulevard
+      (`work/report/reach-bridge.png`, `reach-blvd.png`, runs `rch-*`): at 100 % the lamps
+      past 50 m are dots, from 250 % their cones show down the deck, 400 and 700 % differ
+      little. The kit ships 400 % (200 m in night fog, 480 m in rain).
+    - Test: race class `Volumetric` gains a run at 100 % (`test-volumetric-short`): right of
+      the pause panel at the horizon the shipped reach adds more light than 100 % (0.251
+      against 0.204 of full grey); the log line "the lamps' glows followed to 200 m" is four
+      times the fog's end. Host test `test_volume.c`: 100 % cuts at the end, 400 % fades to
+      e^-3 at four times it, nothing past the stop.
+    - Cost (AMD, the Golden Gate mark at night in fog, 1280x960 capped at 60, `scripts/bench.sh`
+      with the kit's ini, Volumetric 1 and the reach 100 and 400: `volreach100-1280`,
+      `volreach400-1280`): the graphics card's load 37 % both (mean of 30 s), the renderer's
+      processor time 4.21 to 4.36 and 4.21 to 4.37 ms per frame: no difference measured.
+    - Race runs: `Volumetric`, `Validation`, `ValidationOriginalLook`, `ValidationEnhanced`,
+      `ValidationEnhancedEach`: 18 tests pass (`work/report/race-reach-0230.log`).
+    - Not yet: the owner's eye on it live, the Nvidia machine.
 
 ### Reported, not yet reproduced
 

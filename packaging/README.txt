@@ -75,7 +75,7 @@ Modern look (experimental)
   the distance fog reshaped (the view clear for longer, the fog closing in only towards
   its end; [vkr] Fog, FogStrength, FogLow); volumetric light (in the game's fog and rain
   only: street lamps, traffic lights and car lights light up the fog round them; [vkr]
-  Volumetric, VolumetricStrength); a lens flare (with the sun in view by day, crisp
+  Volumetric, VolumetricStrength, VolumetricReach: how far out lamps glow); a lens flare (with the sun in view by day, crisp
   ghosts of the lens along the line from the sun through the centre, nothing blurred;
   [vkr] Flare, FlareStrength); physical materials (roads, pavements, walls, plants, metal poles and
   painted signs get a sheen of their own: the sun and the lamps make highlights, the

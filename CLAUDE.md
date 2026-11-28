@@ -276,10 +276,10 @@ Things that will trip you:
 - `[vkr] Relief` (5 cm by default since research 60, the owner's choice; research 58; `scripts/ctl.sh <run> relief`): the
   marked windows sit back in the wall. Wavy edges with the game's 64-pixel textures.
 - Module `warp` (test aid, `[warp] Enabled=1`, needs `scene`) puts the player's car
-  somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (world metres as in
+  somewhere: `scripts/ctl.sh <run> warp x y z [degrees]` (degrees: a turn from where the car points now, not a heading; world metres as in
   `mm2fix.status`; stand still first), or `VKR_WARP="x y z [degrees]"` for
   `scripts/vkr-shadows.sh` (`VKR_KEYS`, `VKR_KEY_EACH=Tab`: keys once, or before every
-  picture; Tab steps the map: small, large, off). A jump into water ends with the game putting the car back at
+  picture; Tab steps the map: small, large, off). Take the car's height from the place's camera (`mm2fix.status`) less 2 m: the Golden Gate deck rises from 31 m mid-span to about 38 m near the south end, and a car put under it falls into the bay. A jump into water ends with the game putting the car back at
   the start. Places (San Francisco, cruise start at 40 0 153 facing -z):
   - **Water view** (the owner's spot, 2026-11-21): on the quay looking over the bay to
     the bridge. Camera there 62.7 2.5 80.5 looking along x 0.643, z 0.745; the car about
@@ -351,10 +351,15 @@ Things that will trip you:
   the fog along the line of sight, a closed-form integral per light (no noise), beams cut by
   their cone and counted at 30 %; by day in fog the shaded fog loses the sun's share. The
   log line "vkr: volumetric light on in the last frame". `race -k Volumetric` (paused at the
-  mark at night: in fog the fog glows, in clear weather nothing).
+  mark at night: in fog the fog glows, in clear weather nothing; at reach 100 % the far
+  part gains less). The lamps' glows reach past the fog's end, fading (`[vkr]
+  VolumetricReach`, 400 % in the kit; research 102: `vol_far`, `vol_seen` in `volume.h`,
+  `frame_ubo.enh[13]`, the array now 14; the log line "the lamps' glows followed to ... m").
+  The statistics line "places for lamps ..., the list cut at ... m" says whether the light
+  places are what limits the lamps lit.
   The lens flare (`[vkr] Flare`, `FlareStrength`; `scripts/ctl.sh <run> flare`;
   research 97): `src/vkr/flare.h` (host test `test_flare.c`; the static level checks the
-  ghosts' table in `post.frag`), `frame_ubo.enh[12]` (the array grew to 13): the processor
+  ghosts' table in `post.frag`), `frame_ubo.enh[12]`: the processor
   puts the sun on the picture, the final pass (`post.frag` FINAL, which now reads the depth:
   is the sun hidden) draws the ghosts (a ring round the sun was dropped: "way too much"). Log line "vkr: lens flare on in the last
   frame". `race -k Flare` (the evening mark facing the sun: a ghost lighter; at night nothing).

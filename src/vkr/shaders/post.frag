@@ -29,7 +29,7 @@ layout(set = 0, binding = 0) uniform Frame {
     vec4 motion;       // y = 1: show the motion vectors (a test view, research 84)
     vec4 taa;          // y = sharpening of the smoothed picture (FINAL)
 #if defined(FINAL) || defined(COMPOSE)
-    vec4 enh[13];      // the enhanced options (vkr_vk.c, frame_ubo): FINAL [1] bloom, [2] automatic exposure; COMPOSE [4] volumetric light
+    vec4 enh[14];      // the enhanced options (vkr_vk.c, frame_ubo): FINAL [1] bloom, [2] automatic exposure; COMPOSE [4] volumetric light
 #endif
 } fr;
 #ifdef FINAL
@@ -101,6 +101,16 @@ bool vol_cone(vec3 p, vec3 a, float c, vec3 o, vec3 d, float t0, float t1, out v
     return true;
 }
 
+// How much of a light's glow shows t metres along the line of sight (src/vkr/volume.h,
+// vol_seen; fr.enh[13]: x how far, y the fade length, z where it stops, w the fog's end).
+float vol_seen(float t)
+{
+    vec4 f = fr.enh[13];
+    if (t <= f.w) return f.w > 0.0 ? 1.0 : 0.0;
+    if (!(f.y > 0.0) || t > f.z) return 0.0;
+    return exp(-(t - f.w) / f.y);
+}
+
 // The light the lights at places scatter towards the eye along the line of sight from the
 // camera (direction v, length 1) up to len metres: per light, the closed-form integral of
 // its fall-off over the piece of the line within its reach, and for a light shining one way,
@@ -126,6 +136,7 @@ vec3 vol_lights(vec3 v, float len)
             got *= 0.5;
         } else got = vol_point(a2, tc, s, t0, t1);
         if (lc.dir[i].w > 0.0) got *= 0.3; // VOL_BEAM_SHARE: a headlight's beam (narrower than a half space)
+        got *= vol_seen(clamp(tc, t0, t1)); // beyond the fog's end the glow fades (research 102)
         sum += lc.col[i].rgb * (edge * edge * got);
     }
     sum *= fr.enh[4].y * fr.local.y; // (local.y: the lights' strength, as on the surfaces)
@@ -175,7 +186,10 @@ vec3 volumetric(vec3 c)
         float fogged = clamp((z - fr.fogrange.x) / max(fr.fogrange.y - fr.fogrange.x, 1.0), 0.0, 1.0); // the game's fog before it (linear in depth)
         c = max(c - pow(fr.fogcolor.rgb, vec3(2.2)) * (fogged * fr.enh[4].x * vol_shaded(v, len)), vec3(0.0));
     }
-    if (fr.enh[4].y > 0.0) c += vol_lights(v, len);
+    if (fr.enh[4].y > 0.0) {   // the lights: the line goes on past the fog's end, as far as they show (research 102)
+        float zl = d >= 0.99999 ? fr.enh[13].x : min(fr.proj.w / (d - fr.proj.z), fr.enh[13].x);
+        c += vol_lights(v, length(w) * zl);
+    }
     return c;
 }
 #endif

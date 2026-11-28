@@ -76,7 +76,7 @@ typedef struct { VkImage img; VkDeviceMemory mem; VkImageView view; VkDescriptor
 typedef struct { float viewproj[16], fogcolor[4], fogrange[4], light[16], sun[4], cam[4], proj[4], ao[4], rect[4], misc[4], viewrot[12], vp[4], local[4], relief[4], ground[4], plants[4], test[4];
                  float prevviewproj[16], motion[4]; /* the last frame's camera of this view; motion: x = 1 it is known, y = 1 the test view, zw = this frame's jitter (clip space) */
                  float taa[4];      /* x = the history's share, y = sharpening, z = 1: the history is there */
-                 float enh[13][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
+                 float enh[14][4];  /* the camera effects (research 87; vkr_vk_post2.inc): [0] motion blur: x the shutter (0 = off), y the longest blur
                                      * (fraction of the picture's width); [1] bloom: x its share (0 = off), y 1 / the levels summed; [2] automatic
                                      * exposure: x the factor (1 = none); [3] the fog reshaped (research 95; src/vkr/fog.h); [4] volumetric light (research 96;
                                      * src/vkr/volume.h); [5] to [11] the sky (research 88; src/vkr/sky.h, sky_values); [12] the lens flare (research 97; src/vkr/flare.h) */

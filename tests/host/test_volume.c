@@ -86,6 +86,20 @@ int main(void)
         CHECK(wrong == 0, "cone %d: %d of %d points wrong (got %d, %g to %g, inside %d)", i, wrong, n, got, (double)ta, (double)tb, inside_n);
         if (wrong) break;
     }
+    /* how far the glows show (research 102): reach 1 = up to the fog's end, as before; more: the
+     * line goes on and a light's glow fades beyond the end, down to 5 % at reach x end */
+    {
+        float f[4];
+        vol_far(1.0f, 50.0f, f);
+        CHECK(f[0] == 50.0f && f[1] == 0.0f && vol_seen(49.0f, f) == 1.0f && vol_seen(51.0f, f) == 0.0f, "reach 1: %g %g, %g %g", (double)f[0], (double)f[1], (double)vol_seen(49.0f, f), (double)vol_seen(51.0f, f));
+        vol_far(4.0f, 50.0f, f);
+        CHECK(f[0] == 200.0f && vol_seen(50.0f, f) == 1.0f && vol_seen(30.0f, f) == 1.0f, "reach 4: far %g", (double)f[0]);
+        CHECK(fabsf(vol_seen(200.0f, f) - expf(-3.0f)) < 1e-4f && vol_seen(120.0f, f) > vol_seen(150.0f, f) && vol_seen(260.0f, f) == 0.0f, "reach 4: %g at the far end", (double)vol_seen(200.0f, f));
+        vol_far(0.0f, 50.0f, f);
+        CHECK(f[0] == 50.0f && f[1] == 0.0f, "reach 0 is taken as 1");
+        vol_far(4.0f, 0.0f, f);
+        CHECK(f[0] == 0.0f && vol_seen(1.0f, f) == 0.0f, "no fog range");
+    }
     /* the glow levels off: never above VOL_LEVEL in luminance, unchanged where it is faint, more is still more */
     {
         float g[3] = { 0.01f, 0.01f, 0.01f }, h[3] = { 50.0f, 40.0f, 30.0f }, k[3] = { 500.0f, 400.0f, 300.0f };

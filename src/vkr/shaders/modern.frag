@@ -35,7 +35,7 @@ layout(set = 0, binding = 0) uniform Frame {
     mat4 prevviewproj;
     vec4 motion;
     vec4 taa;
-    vec4 enh[13];      // the enhanced options (vkr_vk.c, frame_ubo); here [3] the fog (src/vkr/fog.h), [5] to [11] the sky (src/vkr/sky.h)
+    vec4 enh[14];      // the enhanced options (vkr_vk.c, frame_ubo); here [3] the fog (src/vkr/fog.h), [5] to [11] the sky (src/vkr/sky.h)
     vec4 mat[3];       // the physical materials (research 89; src/vkr/material.h, material.glsl): [0].x = 0 when off
 } fr;
 layout(set = 0, binding = 7) uniform Local { // lights at places: street lamps, headlights

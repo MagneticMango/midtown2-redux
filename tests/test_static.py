@@ -339,6 +339,17 @@ class Shaders(unittest.TestCase):
         self.assertIn(f"return sum / (1.0 + much / {level}); // VOL_LEVEL", frag)
         self.assertIn("float much = 0.3f * g[0] + 0.5f * g[1] + 0.2f * g[2];", head)
         self.assertIn("float much = dot(sum, vec3(0.3, 0.5, 0.2));", frag)
+        # how far the glows show (research 102): the shader's vol_seen is volume.h's, and the lights' line
+        # goes on to the reach, each light weighted by it
+        self.assertIn("if (t <= f[3]) return f[3] > 0.0f ? 1.0f : 0.0f;", head)
+        self.assertIn("if (t <= f.w) return f.w > 0.0 ? 1.0 : 0.0;", frag)
+        self.assertIn("if (!(f[1] > 0.0f) || t > f[2]) return 0.0f;", head)
+        self.assertIn("if (!(f.y > 0.0) || t > f.z) return 0.0;", frag)
+        self.assertIn("return expf(-(t - f[3]) / f[1]);", head)
+        self.assertIn("return exp(-(t - f.w) / f.y);", frag)
+        self.assertIn("got *= vol_seen(clamp(tc, t0, t1));", frag)
+        self.assertIn("c += vol_lights(v, length(w) * zl);", frag)
+        self.assertIn("vol_far(u->enh[4][1] > 0.0f ? f->volumetric_reach : 1.0f, p->fog_end, u->enh[13]);", (ROOT / "src/vkr/vkr_vk_post.inc").read_text())
         local = lambda src: re.search(r"uniform Local \{(.*?)\} lc;", src, re.S)[1]
         self.assertEqual(re.findall(r"vec4 (\w+)\[(\d+)\];", local(frag)), re.findall(r"vec4 (\w+)\[(\d+)\];", local((ROOT / "src/vkr/shaders/modern.frag").read_text())))
 
