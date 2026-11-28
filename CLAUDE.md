@@ -173,7 +173,9 @@ Things that will trip you:
   two have opponents), `MM2_RACENAME` (clicks on the race name: Blitz 2 = Amazing Grace), `MM2_VEHICLE` (clicks on the vehicle page: -7 the VW New
   Beetle), `MM2_TIME` (-1 morning, 1 evening, 2 night),
   `MM2_WEATHER` (1 cloudy, 2 foggy, 3 raining) and `MM2_CITY` (1 London): clicks on the
-  Races page. `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
+  Races page. A change of city puts the page's sliders back to their defaults (police on,
+  the owner): the script turns the police down after the city, time and weather, and after a
+  change of city puts pedestrians and traffic back to maximum (`races-page.png` shows it). `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
   through our renderer and the game's; `scripts/vkr-menu.sh` goes race, menu, race.
   "STATE NOT REPRODUCED" in `mm2fix.log` names a drawing state our shaders lack.
 - Module `scene` (off by default, `[scene] Enabled=1`) tells `vkr` what each draw

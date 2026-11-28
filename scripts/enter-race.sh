@@ -23,7 +23,7 @@ else
   # No police (the owner's wish for every cruise test): through the Races page, where the
   # cop density slider is turned all the way down. The setting is not kept in the profile.
   sleep 2; "$C" "$NAME" click 520 330    # main menu: Races
-  sleep 4; i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 458 399; i=$((i + 1)); done   # cop density: left arrow
+  sleep 4
   # MM2_CITY, MM2_TIME, MM2_WEATHER: clicks on the arrows of Location, Time of Day and
   # Weather; positive = down arrow, negative = up arrow. They start at San Francisco, Noon,
   # Clear. Time: -1 morning, 1 evening, 2 night. Weather: 1 cloudy, 2 foggy, 3 raining.
@@ -48,6 +48,13 @@ else
   arrows "${MM2_CITY:-0}" 624 213 229
   arrows "${MM2_TIME:-0}" 542 250 267
   arrows "${MM2_WEATHER:-0}" 542 285 301
+  # cop density: left arrow, last: a change of city puts the page's sliders back to their
+  # defaults, police included (the owner, 2026-11-28). Pedestrians and traffic go back to the
+  # maximum the profile had (cruise-max): right arrows.
+  i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 458 399; i=$((i + 1)); done
+  if [ "${MM2_CITY:-0}" != 0 ]; then
+    i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 623 330; "$C" "$NAME" click 623 364; i=$((i + 1)); done
+  fi
   sleep 0.5; "$C" "$NAME" shot races-page >/dev/null
   "$C" "$NAME" click 525 447             # Races: Select Vehicle
 fi
