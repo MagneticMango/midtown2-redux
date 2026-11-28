@@ -4,7 +4,8 @@
  * gone fades out where it last was; a light that moved a little between frames (a driving
  * car) is the same light and does not start again; a light of another kind or pointing
  * elsewhere at the same place is another light; a full tracker refuses new lights and
- * keeps the old ones right. */
+ * keeps the old ones right. A light that switches (a brake light) comes on and goes out at
+ * once; a lamp knocked over is dropped at once, not faded (research 103). */
 #include "../../src/vkr/lightfade.h"
 #include <math.h>
 #include <stdio.h>
@@ -128,6 +129,34 @@ int main(void)
     for (i = 0; i < 40; i++) lf_update(&t, in, 1, 1.0f / 60.0f, out, 16);
     n = lf_update(&t, in, 0, 5.0f, out, 16);
     CHECK(n == 0, "after a pause of 5 s the gone light is gone: %d", n);
+    /* a brake light (instant): full at once, gone at once; a tail light beside it still fades */
+    lf_init(&t, tracks, 8, 0.5f, 0.4f, 3.0f);
+    in[0] = light(0, 0, 0, 0, LF_SMALL, 5.0f); in[0].instant = 1;
+    n = lf_update(&t, in, 1, 1.0f / 60.0f, out, 8);
+    CHECK(n == 1 && fabsf(out[0].color[0] - 5.0f) < 1e-5f, "a brake light comes on at once: %d, %.2f", n, n ? out[0].color[0] : 0.0f);
+    n = lf_update(&t, in, 0, 1.0f / 60.0f, out, 8);
+    CHECK(n == 0 && t.n == 0, "a brake light goes out at once: %d drawn, %u kept", n, t.n);
+    in[0] = light(0, 0, 0, 0, LF_SMALL, 5.0f);
+    n = lf_update(&t, in, 1, 1.0f / 60.0f, out, 8);
+    CHECK(n == 1 && out[0].color[0] < 1.0f, "a light that is not instant still fades in: %.2f", out[0].color[0]);
+    /* a lamp knocked over: dropped at once, where it was; another lamp 5 m off stays */
+    lf_init(&t, tracks, 8, 0.5f, 0.4f, 3.0f);
+    in[0] = light(0, 0, 0, -1, LF_LAMP, 17.0f); in[1] = light(5, 0, 0, -1, LF_LAMP, 17.0f);
+    for (i = 0; i < 40; i++) lf_update(&t, in, 2, 1.0f / 60.0f, out, 8);
+    {
+        float at[3] = { 0.1f, 0.3f, 0.0f };
+        lf_drop(&t, at, LF_LAMP, 1.0f);
+    }
+    n = lf_update(&t, in + 1, 1, 1.0f / 60.0f, out, 8);
+    CHECK(n == 1 && fabsf(out[0].pos[0] - 5.0f) < 1e-5f && fabsf(out[0].color[0] - 17.0f) < 1e-3f, "the knocked lamp gone at once, the other lit: %d drawn, first at %.1f", n, out[0].pos[0]);
+    {   /* dropping a lamp leaves a car light at the same place alone */
+        float at[3] = { 5.0f, 0.0f, 0.0f };
+        in[0] = light(5, 0, 1, 0, LF_HEAD, 16.0f);
+        for (i = 0; i < 40; i++) lf_update(&t, in, 1, 1.0f / 60.0f, out, 8);
+        lf_drop(&t, at, LF_LAMP, 1.0f);
+        n = lf_update(&t, in, 1, 1.0f / 60.0f, out, 8);
+        CHECK(n == 1 && out[0].kind == LF_HEAD, "a beam at a dropped lamp's place stays: %d", n);
+    }
     if (!fails) printf("ok\n");
     return fails != 0;
 }

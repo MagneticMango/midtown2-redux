@@ -12,6 +12,7 @@
 #define LAMP_SLOTS 8192
 #define SIGNAL_SLOTS 1024
 static struct { float pos[3]; uint32_t object; int used, white, round, knocked_told; } g_lamps[LAMP_SLOTS];
+static float g_knocked_at[16][3]; static uint32_t g_nknocked_at, st_dropped, st_brakes; /* lamps of this frame knocked over: their lights dropped at once, not faded (research 103) */
 static uint32_t st_lamps_room, st_lamps_chosen; static float st_lamp_cut; /* the last frame: places left for lamps, lamps lit, the distance where the list was cut (research 102) */
 static uint32_t st_knocked_told; static uint32_t st_knocked; /* lamps near enough to light that were knocked over: dark (research 101), most in one frame */
 static uint32_t g_nround, g_nround_model; /* lamps that shine all round: all, and of those told by their model (research 100) */
@@ -435,7 +436,11 @@ static void collect_lights(void)
                 continue;
             }
             if (!g_night) continue;
-            if (cls == GLOW_TAIL) { square_middle(d, 0, d->index_count - d->index_count % 6, c); note_small(c, cam, 5.0f * g_tail_strength, 0.35f * g_tail_strength, 0.2f * g_tail_strength, 14.0f, 0); continue; }
+            if (cls == GLOW_TAIL) { /* the game draws this glow while the car brakes: on and off at once, not faded (research 103) */
+                square_middle(d, 0, d->index_count - d->index_count % 6, c); note_small(c, cam, 5.0f * g_tail_strength, 0.35f * g_tail_strength, 0.2f * g_tail_strength, 14.0f, 0);
+                for (k = 0; k < g_nsmall; k++) if (g_small[k].view == g_small_view && !memcmp(g_small[k].pos, c, 12)) g_small[k].instant = 1;
+                continue;
+            }
             if (cls != GLOW_SIG_RED && cls != GLOW_SIG_GRN && !(cls == GLOW_LAMP && is_signal(d->object))) continue;
             for (k = 0; k + 6 <= d->index_count; k += 6) {
                 square_middle(d, k, 6, c);
@@ -498,13 +503,15 @@ static void collect_lights(void)
     {
         uint32_t room = LIGHTS_CHOSEN - g_nlocal;
         uint32_t knocked = 0;
+        g_nknocked_at = 0;
         for (i = 0; i < g_nlamps; i++) {
             uint32_t at = g_lamp_list[i], j;
             float dx = g_lamps[at].pos[0] - cam[0], dy = g_lamps[at].pos[1] - cam[1], dz = g_lamps[at].pos[2] - cam[2], dist = sqrtf(dx * dx + dy * dy + dz * dz);
             if (is_signal(g_lamps[at].object)) continue;
             if (ncand == room + 1 && dist >= near_[ncand - 1].d) continue;
-            if (scene_prop_standing(g_lamps[at].object) == 0) { /* run over: its light goes out (research 101) */
+            if (scene_prop_standing(g_lamps[at].object) == 0) { /* run over: its light goes out (research 101), at once (research 103) */
                 knocked++;
+                if (g_nknocked_at < 16) memcpy(g_knocked_at[g_nknocked_at++], g_lamps[at].pos, 12);
                 if (!g_lamps[at].knocked_told && st_knocked_told < 40) {   /* each one named once: which lamp, so that a wrong one shows */
                     char model[48]; WORD fl = 0;
                     g_lamps[at].knocked_told = 1; st_knocked_told++;
@@ -549,7 +556,7 @@ static void fade_lights(LONGLONG now, uint32_t heads, uint32_t smalls)
 {
     static lf_light in[VKR_MAX_LOCAL_LIGHTS], out[VKR_MAX_LOCAL_LIGHTS];
     float dt = g_lf_last_us ? (float)(now - g_lf_last_us) * 1e-6f : 0.0f, first = 0.0f;
-    uint32_t i, fading = 0;
+    uint32_t i, fading = 0, brakes = 0;
     int n;
     g_lf_last_us = now;
     if (!g_lf_ready) { lf_init(&g_lf, g_lf_tracks, sizeof(g_lf_tracks) / sizeof(g_lf_tracks[0]), 0.5f, 0.4f, 3.0f); g_lf_ready = 1; }
@@ -557,9 +564,13 @@ static void fade_lights(LONGLONG now, uint32_t heads, uint32_t smalls)
         const vkr_local_light *l = &g_local[i];
         memcpy(in[i].pos, l->pos, 12); memcpy(in[i].dir, l->dir, 12); memcpy(in[i].color, l->color, 12);
         in[i].kind = i < heads ? LF_HEAD : i < smalls ? LF_SMALL : LF_LAMP;
+        in[i].instant = in[i].kind == LF_SMALL && i - heads < g_nsmall ? g_small[i - heads].instant : 0;
+        brakes += (uint32_t)in[i].instant;
         in[i].extra[0] = l->range; in[i].extra[1] = l->size; in[i].extra[2] = l->cone; in[i].extra[3] = l->soft; in[i].extra[4] = l->edge;
     }
+    for (i = 0; i < g_nknocked_at; i++) st_dropped += (uint32_t)lf_drop(&g_lf, g_knocked_at[i], LF_LAMP, 1.0f); /* knocked over: out at once (the light sits 0.4 m under the lamp's head) */
     /* (followed whether or not the fading is on: the statistics say how hard lights come on either way) */
+    if (brakes > st_brakes) st_brakes = brakes;
     n = lf_update(&g_lf, in, (int)g_nlocal, dt, out, VKR_MAX_LOCAL_LIGHTS);
     for (i = 0; i < g_lf.n; i++) {
         const lf_track *t = &g_lf.t[i];
@@ -589,6 +600,8 @@ static void lights_statistics(void)
     log_printf("vkr: night lights: %lu of the lamps known shine all round by their model (lampmodels.h, research 100)", (unsigned long)g_nround_model);
     log_printf("vkr: night lights: lamps knocked over and dark, at most %lu in a frame (research 101)", (unsigned long)st_knocked);
     st_knocked = 0;
+    log_printf("vkr: night lights switched at once, not faded: brake lights, at most %lu in a frame; lights of lamps knocked over taken out %lu (research 103)", (unsigned long)st_brakes, (unsigned long)st_dropped);
+    st_brakes = 0; st_dropped = 0;
     log_printf("vkr: night lights: places for lamps in the last frame %lu, lamps lit %lu, the list cut at %.0f m (0: not cut; research 102)", (unsigned long)st_lamps_room, (unsigned long)st_lamps_chosen, (double)st_lamp_cut);
     st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
     log_printf("vkr: police cars not drawn: beams strobing with the siren %lu (research 79); the game's frame time as last read %.4f s", (unsigned long)st_strobe_unseen, (double)g_frame_seconds);

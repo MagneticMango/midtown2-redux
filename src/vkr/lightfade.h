@@ -4,7 +4,11 @@
  * of the nearest and takes a place in the list. Each light is followed from frame to frame
  * (the same kind, near where it was, pointing about the same way); a new one starts dark
  * and comes up over the fade-in time; one that is gone stays where it was last and goes
- * out over the fade-out time. No allocation: the caller hands in the tracks. */
+ * out over the fade-out time. No allocation: the caller hands in the tracks.
+ * Not all lights fade (research 103; the owner: "break lights should not fade and when
+ * destroying a street light ... it should also instant off"): a light marked `instant` (a
+ * brake light: it switches) is at full strength at once and gone at once, and lf_drop takes
+ * a lamp knocked over out at once. */
 #ifndef VKR_LIGHTFADE_H
 #define VKR_LIGHTFADE_H
 #include <stdint.h>
@@ -14,7 +18,7 @@ enum { LF_HEAD, LF_SMALL, LF_LAMP };
 
 /* A light as the renderer has it this frame, and the fields the tracker needs. `extra` is
  * carried unchanged (the caller's own description of the light). */
-typedef struct { float pos[3], dir[3], color[3]; int kind; float extra[8]; } lf_light;
+typedef struct { float pos[3], dir[3], color[3]; int kind, instant; float extra[8]; } lf_light;
 typedef struct { lf_light last; float level; int seen; } lf_track;
 /* left: after an update, how strong (r + g + b, as it would be drawn) the strongest light
  * going out was that found no room in the output; 0 = none */
@@ -75,12 +79,12 @@ static inline int lf_update(lf_tracker *t, const lf_light *in, int nin, float dt
             t->t[best].level = 0.0f;
         }
         t->t[best].last = *l; t->t[best].seen = 1 + k;
-        t->t[best].level += (dt < LF_MAX_STEP ? dt : LF_MAX_STEP) / t->fade_in;
+        t->t[best].level += l->instant ? 1.0f : (dt < LF_MAX_STEP ? dt : LF_MAX_STEP) / t->fade_in;
         if (t->t[best].level > 1.0f) t->t[best].level = 1.0f;
     }
     for (i = 0; i < t->n; ) { /* lights going out: fainter, and gone at nothing */
         lf_track *tr = &t->t[i];
-        if (!tr->seen) tr->level -= dt / t->fade_out;
+        if (!tr->seen) tr->level -= tr->last.instant ? 1.0f : dt / t->fade_out;
         if (tr->level <= 0.0f && !tr->seen) { *tr = t->t[--t->n]; continue; }
         i++;
     }
@@ -98,6 +102,21 @@ static inline int lf_update(lf_tracker *t, const lf_light *in, int nin, float dt
     }
     for (i = 0; i < t->n; i++) if (t->t[i].seen < 0) t->t[i].seen = 0;
     return nout;
+}
+
+/* A light of this kind within `radius` of `pos` is gone at once, not faded (a lamp knocked
+ * over: research 103). */
+static inline int lf_drop(lf_tracker *t, const float pos[3], int kind, float radius)
+{
+    uint32_t i;
+    int gone = 0;
+    for (i = 0; i < t->n; ) {
+        const lf_light *o = &t->t[i].last;
+        float dx = o->pos[0] - pos[0], dy = o->pos[1] - pos[1], dz = o->pos[2] - pos[2];
+        if (o->kind == kind && dx * dx + dy * dy + dz * dz < radius * radius) { t->t[i] = t->t[--t->n]; gone++; continue; }
+        i++;
+    }
+    return gone; /* how many lights were taken out */
 }
 
 #endif

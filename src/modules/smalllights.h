@@ -15,7 +15,7 @@
 
 #define MAX_SMALL_LIGHTS 12
 #define SMALL_SAME_PLACE 0.25f
-typedef struct { float d, pos[3], color[3], range; int siren; uint32_t view; } small_light;
+typedef struct { float d, pos[3], color[3], range; int siren, instant; uint32_t view; } small_light; /* instant: a brake light, not faded (research 103) */
 
 static inline int same_place(const float *a, const float *b)
 {
@@ -33,7 +33,7 @@ static inline int small_add(small_light *list, uint32_t *n, float reach, const f
     j = *n < MAX_SMALL_LIGHTS ? (*n)++ : *n - 1;
     for (; j > 0 && list[j - 1].d > dist; j--) list[j] = list[j - 1];
     list[j].d = dist; memcpy(list[j].pos, pos, 12); list[j].color[0] = r; list[j].color[1] = g; list[j].color[2] = b;
-    list[j].range = range; list[j].siren = siren; list[j].view = view;
+    list[j].range = range; list[j].siren = siren; list[j].view = view; list[j].instant = 0;
     return 1;
 }
 

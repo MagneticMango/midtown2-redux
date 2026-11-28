@@ -3819,6 +3819,26 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Race runs: `Volumetric`, `Validation`, `ValidationOriginalLook`, `ValidationEnhanced`,
       `ValidationEnhancedEach`: 18 tests pass (`work/report/race-reach-0230.log`).
     - Not yet: the owner's eye on it live, the Nvidia machine.
+103. **Brake lights and lamps run over switch at once** (2026-11-28; the owner: "break lights
+    should not fade and when destroying a street light or something like that it should also
+    instant off and not fade").
+    - Cause: the light fade of research 91 treated every light alike. The game draws the
+      red `fxltglowred` glow while a car brakes, so its light came up over half a second; a
+      lamp knocked over (research 101) left the frame's list and went out over 0.4 s.
+    - Change (`src/vkr/lightfade.h`): a light marked `instant` is at full strength at once
+      and gone at once; `lf_drop` takes the lights of one kind near a place out of the
+      tracker at once. The renderer marks the brake glows' lights instant and drops the
+      light of each lamp it finds knocked over. Host test `test_lightfade.c`: a brake light
+      on and off within one frame, a light not marked still fades in, a dropped lamp gone
+      in the next frame while a lamp 5 m off and a beam at the same place stay.
+    - Statistics line "night lights switched at once, not faded: brake lights, at most n in
+      a frame; lights of lamps knocked over taken out m".
+    - Race runs (`KnockedLamp`, `LightFade`, both pass): with traffic at night up to 10
+      brake lights in a frame switched at once (`test-lightfade`); the lamp run over in
+      `test-knockedlamp` was taken out at once (1). In that run, without traffic, one or two
+      brake lights were counted while the player's car stood (whether the game draws the
+      glow for a car standing still was not looked into).
+    - Not yet: the owner's eye on it live.
 
 ### Reported, not yet reproduced
 

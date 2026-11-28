@@ -87,7 +87,8 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **Lights no longer pop on**: headlight beams, tail lights, signals and street lamps
   fade in over half a second when a car comes into view, and out over 0.4 s when it
   goes, instead of switching on and off at full strength (`[vkr] LightFade`, on; 0 as
-  before). [91]
+  before). [91] Brake lights switch on and off at once, and a street lamp run over goes
+  dark at once: neither fades. [103]
 - **The city costs the processor less**: its thousands of small pieces are drawn in a
   few hundred calls, one per texture and state. At the costliest view known (the Golden
   Gate bridge looking at the city) a frame needs about 1.4 ms (15 %) less of the

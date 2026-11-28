@@ -2037,7 +2037,8 @@ class KnockedLamp(unittest.TestCase):
     I run over a street light the cone and lamp still is there although the mesh lies broken
     on the road. those lamps need to vanish"): at night without traffic, on the Embarcadero,
     the car is put onto a lamp's post (the game knocks it over) and driven off; the lamp is
-    known to the night lights, and the line counts it as knocked over and dark."""
+    known to the night lights, and the line counts it as knocked over and dark. Its light is
+    taken out at once, not faded (research 103)."""
 
     @classmethod
     def setUpClass(cls):
@@ -2061,6 +2062,8 @@ class KnockedLamp(unittest.TestCase):
         n = [int(x) for x in re.findall(r"vkr: night lights: lamps knocked over and dark, at most (\d+) in a frame", self.log)]
         print(f"\nknocked over and dark, per statistics line: {n}")
         self.assertTrue(n and max(n) >= 1, "no lamp counted as knocked over")
+        out = [int(x) for x in re.findall(r"lights of lamps knocked over taken out (\d+) \(research 103\)", self.log)]
+        self.assertTrue(out and sum(out) >= 1, f"the knocked lamp's light was not taken out at once: {out}")
         self.assertIn("warp: the car moved", self.log)
         self.assertNotIn("EXCEPTION #", self.log)
 
@@ -2158,7 +2161,8 @@ class LightFade(unittest.TestCase):
     """Lights of cars fade in and out instead of popping (research 91; [vkr] LightFade, on):
     at night at the start in free roam, where traffic comes and goes, the strongest light in
     the frame it came on is a small part of what it is without fading (switched off in the
-    same run), and lights are seen fading."""
+    same run), and lights are seen fading. Brake lights are not faded: they switch at once
+    (research 103), and traffic braking at night shows some."""
 
     @classmethod
     def setUpClass(cls):
@@ -2186,6 +2190,8 @@ class LightFade(unittest.TestCase):
         self.assertGreater(max(off), 5.0, f"without fading no light came on hard: the test saw no traffic light come ({lines})")
         self.assertLess(max(on), 0.15 * max(off), f"with fading: {on}; without: {off}")
         self.assertTrue(any(int(n) > 0 for state, n, _ in lines if state == "on"), "no light was seen fading")
+        brakes = [int(x) for x in re.findall(r"not faded: brake lights, at most (\d+) in a frame", self.log)]
+        self.assertTrue(brakes and max(brakes) >= 1, f"no brake light switched at once: {brakes}")
         self.assertNotIn("EXCEPTION #", self.log)
 
 
