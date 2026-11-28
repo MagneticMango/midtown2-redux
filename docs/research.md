@@ -3874,8 +3874,25 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       drawn while frozen; the bridge's part of the picture frozen as running (0.0318 against
       0.0305). That picture check is weak in the night fog (the halves are faint there); the
       log counts carry the test.
-    - Not yet: the owner's eye on it live; daylight not looked at (the fog is lighter by day:
-      the halves now fade towards it as the city does); the Nvidia machine (no shader changed).
+    - The owner's next look (London by day in fog, `work/report/live-ship.png`): a ship on the
+      Thames dark and crisp in the fog, and Tower Bridge's halves gone again while frozen. The
+      ships are the same pattern: class table 0x5B61F8, slot +4 the function 0x579820, each ship
+      through prop_draw, from the root list, fog off (run `ldnday`, the ships' draws under
+      0x5798F5; magenta with `ShowKinds`); the game draws them while paused. Wrapped as well
+      (moving objects, marked for fog only).
+    - The bridges while paused: in the owner's session the count of frames drawn by us stayed
+      at 88 from the first freeze on through five more (`work/report/live-ship.log`). Not
+      reproduced: a run with the minimap shown (the first hypothesis: the minimap drawing the
+      city through another level object) drew them while paused (run `ldnday2`). The way they
+      are kept was made simpler instead: each running frame's sky starts the list anew, the
+      game's draw adds the objects it draws, and while paused exactly those are drawn (nothing
+      is freed while paused); the comparison of level objects is gone. Run `ldnday3`: four
+      freezes with the car moved away and back between, the count rose each time (279, 399,
+      722, 1037); the ship fades into the fog and is cyan (moving) with `ShowKinds`
+      (`work/report/ldnday3-crop.png`). `LiftingBridges` freezes twice with a drive away
+      between and asserts both freezes drew the bridges (434, then 541 and 615) and that the
+      ships are followed.
+    - Not yet: the owner's eye on it live; the Nvidia machine (no shader changed).
 
 ### Reported, not yet reproduced
 

@@ -66,7 +66,7 @@ LONG display_take_limiter_us(void);
 int scene_weather(void);
 const char *scene_texture_name(const void *surface, const void *source, unsigned long stamp);
 void scene_current(unsigned int *kind, unsigned int *object);
-int scene_in_bridges(void);            /* inside the lifting bridges' draw (research 104) */
+int scene_in_bridges(void);            /* inside the lifting bridges' or the ships' draw (research 104): drawn with fog left off */
 unsigned int scene_bridges_paused(void); /* frames the bridges were drawn by us while the game was paused */
 void scene_block(unsigned int *block, unsigned int *detail); /* the city's block being drawn and its version (research 94); 0 0 outside */
 void scene_pages_info(int *last_frame, int *ever);

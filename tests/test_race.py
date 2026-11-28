@@ -2050,15 +2050,19 @@ class LiftingBridges(unittest.TestCase):
             ctl(run, "freeze"); time.sleep(3); ctl(run, "shot", "frozen")
             wait_stats(run, 1)
             ctl(run, "freeze"); time.sleep(2)
+            ctl(run, "warp", "40", "2", "0", "0"); time.sleep(6)          # away and back, then frozen again (the owner: after the
+            ctl(run, "warp", "627.1", "0.8", "591.1", "0"); time.sleep(8)  # first pause the bridges vanished again)
+            ctl(run, "freeze"); time.sleep(3); ctl(run, "freeze"); time.sleep(1)
             wait_stats(run, 1)
         drive("test-bridges", fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1,
-              enter_env={"MM2_CITY": "1", "MM2_TIME": "2", "MM2_WEATHER": "3"}, script=script)
+              enter_env={"MM2_CITY": "1", "MM2_TIME": "2", "MM2_WEATHER": "3", "MM2_TRAFFIC": "0"}, script=script)
         cls.dir = ROOT / "work/run/test-bridges"
         cls.log = fixlog("test-bridges")
 
     def test_the_bridges_are_followed_and_fogged(self):
         self.assertIn("scene: the lifting bridges followed", self.log)
-        fogged = [int(x) for x in re.findall(r"lifting bridges: draws given the fog the game leaves off (\d+)", self.log)]
+        self.assertIn("scene: the ships followed", self.log)
+        fogged = [int(x) for x in re.findall(r"draws given the fog the game leaves off (\d+)", self.log)]
         print(f"\nbridge draws given fog, per statistics line: {fogged}")
         self.assertTrue(fogged and max(fogged) > 0, "no bridge draw was given fog")
         self.assertNotIn("EXCEPTION #", self.log)
@@ -2066,6 +2070,7 @@ class LiftingBridges(unittest.TestCase):
     def test_frozen_the_bridges_stay(self):
         paused = [int(x) for x in re.findall(r"frames the game was paused and module scene drew them (\d+)", self.log)]
         self.assertTrue(paused and max(paused) > 0, f"the bridges were not drawn while frozen: {paused}")
+        self.assertGreaterEqual(len({p for p in paused if p > 0}), 2, f"the second freeze drew no bridges: {paused}")
         running, frozen = crop_mean(self.dir / "running.png", self.BRIDGE), crop_mean(self.dir / "frozen.png", self.BRIDGE)
         print(f"the bridges' part of the picture: running {running:.4f}, frozen {frozen:.4f}")
         self.assertLess(abs(running - frozen), 0.02, f"running {running:.4f}, frozen {frozen:.4f}")

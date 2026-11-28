@@ -128,3 +128,6 @@ addr	name	note
 00577940	bridges_draw_piece	calls prop_draw 0x4415E0 for one bridge piece (research 104)
 005b6004	bridges_vtable	class table of the object holding the lifting bridges' pieces: slot +4 is bridges_draw (found by searching the exe for 0x577FF0, research 104)
 004a1450	root_list_update	the game's root list: for each child node its slot +4, every frame; everything drawn in a frame is under it (draw-site dumps, research 104)
+00579820	ships_draw	the Thames ships' draw (slot +4 of the class table 0x5B61F8): per ship its place, a version by distance, then prop_draw through 0x579540; root list, fog off, drawn while paused (research 104: draw-site dump of run ldnday)
+00579540	ships_draw_one	calls prop_draw 0x4415E0 for one ship (research 104)
+005b61f8	ships_vtable	class table of the object holding the ships: slot +4 is ships_draw (found by searching the exe for 0x579820, research 104)

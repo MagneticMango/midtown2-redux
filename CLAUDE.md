@@ -174,8 +174,9 @@ Things that will trip you:
   Beetle), `MM2_TIME` (-1 morning, 1 evening, 2 night),
   `MM2_WEATHER` (1 cloudy, 2 foggy, 3 raining) and `MM2_CITY` (1 London): clicks on the
   Races page. A change of city puts the page's sliders back to their defaults (police on,
-  the owner): the script turns the police down after the city, time and weather, and after a
-  change of city puts pedestrians and traffic back to maximum (`races-page.png` shows it). `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
+  the owner): the script turns the police down after the city, time and weather
+  (`races-page.png` shows it); `MM2_TRAFFIC=0` turns traffic all the way down there too (test
+  runs: nothing bumps the car). Pedestrians and traffic are otherwise left as the page has them. `scripts/vkr-compare.sh <seconds> <name>` shows the same paused frame
   through our renderer and the game's; `scripts/vkr-menu.sh` goes race, menu, race.
   "STATE NOT REPRODUCED" in `mm2fix.log` names a drawing state our shaders lack.
 - Module `scene` (off by default, `[scene] Enabled=1`) tells `vkr` what each draw
@@ -233,8 +234,10 @@ Things that will trip you:
 - Lifting bridges (research 104): the game draws them through its root list after the city's
   frame (`GAME_BRIDGES_VT` slot +4, `0x577FF0`), with fog off and not while paused. Module
   scene wraps that slot (`[scene] Bridges`): their draws count as standing objects, the modern
-  look fogs them, and while paused (Esc, F7) module scene draws them itself. The log line
-  "lifting bridges: draws given the fog ..."; `race -k LiftingBridges` (London, on the grass
+  look fogs them, and while paused (Esc, F7) module scene draws the bridge objects of the last
+  running frame itself. The ships are the same pattern (`GAME_SHIPS_VT`, `0x579820`), drawn
+  by the game while paused: marked for fog only. The log line
+  "lifting bridges and ships: draws given the fog ..."; `race -k LiftingBridges` (London, on the grass
   by a Thames bridge). Draws the scene module does not know show magenta with `[vkr]
   ShowKinds=1`: `scripts/sites.sh`-style dumps (`ctl.sh <run> dump` with `[d3dtrace]
   Enabled=1`) give their code addresses. `[vkr] ReportSiren=n` logs for n frames the

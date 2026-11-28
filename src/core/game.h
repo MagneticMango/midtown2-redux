@@ -496,6 +496,12 @@
 #define GAME_BRIDGES_VT 0x5B6004
 #define GAME_BRIDGES_VT_DRAW 4
 #define GAME_BRIDGES_DRAW_FN 0x577FF0
+/* The ships on the Thames (research 104): the same pattern, class table 0x5B61F8, slot +4 the
+ * function 0x579820 (each ship's place through its own slot +0xC, a version by distance, then
+ * prop_draw through 0x579540); fog off as well, but drawn while paused. Found by the draw-site
+ * dump of run ldnday (the ships' draws under 0x5798F5) and searching the exe for 0x579820. */
+#define GAME_SHIPS_VT 0x5B61F8
+#define GAME_SHIPS_DRAW_FN 0x579820
 #define GAME_ROOT 0x661738
 #define GAME_ROOT_USE 0x401720
 #define GAME_ROOT_PAUSED (GAME_ROOT + 0x48)

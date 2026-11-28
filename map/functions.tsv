@@ -6126,13 +6126,13 @@ addr	size	name	provenance	note
 005793a0	192			
 00579460	183			
 00579520	23			
-00579540	16			
+00579540	16	ships_draw_one	manual	calls prop_draw 0x4415E0 for one ship (research 104)
 00579550	97			
 005795c0	135			
 00579650	45			
 00579680	323			
 005797d0	77			
-00579820	238			
+00579820	238	ships_draw	manual	the Thames ships' draw (slot +4 of the class table 0x5B61F8): per ship its place, a version by distance, then prop_draw through 0x579540; root list, fog off, drawn while paused (research 104: draw-site dump of run ldnday)
 00579910	91			
 00579970	33			
 005799a0	91			
@@ -8717,6 +8717,7 @@ addr	size	name	provenance	note
 005af17b	11	Unwind@005af17b	ghidra-fid	
 005af190	11	Unwind@005af190	ghidra-fid	
 005b6004		bridges_vtable	manual	class table of the object holding the lifting bridges' pieces: slot +4 is bridges_draw (found by searching the exe for 0x577FF0, research 104)
+005b61f8		ships_vtable	manual	class table of the object holding the ships: slot +4 is ships_draw (found by searching the exe for 0x579820, research 104)
 005c28fc		g_build_string	manual	data: \"Angel: 3393 / Nov  3 2000 14:34:22\"
 005c5708		room_detail_distances	manual	three floats 300, 100, 50 (metres): cityLevel::draw_frame draws a room in version 0 beyond 300, 1 beyond 100, 2 beyond 50, else 3 (the finest); 3 - version is stored to 0x684D35 (research 94; decompiled 0x445820, values read with rizin). Name is ours
 005c571c		lod_nothing_from	manual	data: float, metres: objects further away are not drawn (200, 250, 300, 300); read at five places from 0x445DC8

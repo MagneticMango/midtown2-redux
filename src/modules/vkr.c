@@ -555,7 +555,7 @@ static HRESULT WINAPI my_EndScene(IDirect3DDevice7 *d)
                 log_printf("vkr: volumetric light %s in the last frame: the sun's factor %.3f, the lights' %.6f per metre, the fog's end %.0f m, the weather %d (research 96); the lamps' glows followed to %.0f m (research 102)",
                            s > 0.0f || l > 0.0f ? "on" : "off (only in fog and rain)", (double)s, (double)l, (double)e, f_frame.weather, (double)far_);
             }
-            log_printf("vkr: lifting bridges: draws given the fog the game leaves off %lu, frames the game was paused and module scene drew them %u (research 104)",
+            log_printf("vkr: lifting bridges and ships: draws given the fog the game leaves off %lu, frames the game was paused and module scene drew them %u (research 104)",
                        (unsigned long)st_bridge_fog, scene_bridges_paused());
             st_bridge_fog = 0;
             if (g_modern && g_flare) {

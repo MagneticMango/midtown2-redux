@@ -49,11 +49,12 @@ else
   arrows "${MM2_TIME:-0}" 542 250 267
   arrows "${MM2_WEATHER:-0}" 542 285 301
   # cop density: left arrow, last: a change of city puts the page's sliders back to their
-  # defaults, police included (the owner, 2026-11-28). Pedestrians and traffic go back to the
-  # maximum the profile had (cruise-max): right arrows.
+  # defaults, police included (the owner, 2026-11-28). Pedestrians and traffic are left as
+  # the page has them.
   i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 458 399; i=$((i + 1)); done
-  if [ "${MM2_CITY:-0}" != 0 ]; then
-    i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 623 330; "$C" "$NAME" click 623 364; i=$((i + 1)); done
+  # MM2_TRAFFIC=0: no traffic (test runs: nothing bumps a car put somewhere; the owner's idea)
+  if [ "${MM2_TRAFFIC:-}" = 0 ]; then
+    i=0; while [ $i -lt 20 ]; do "$C" "$NAME" click 458 364; i=$((i + 1)); done
   fi
   sleep 0.5; "$C" "$NAME" shot races-page >/dev/null
   "$C" "$NAME" click 525 447             # Races: Select Vehicle
