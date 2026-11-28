@@ -3772,6 +3772,17 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       `work/report/knocked/` and `knocked-three.png`, looking back at the fallen lamp: the ground
       round it 55.5 grey levels with the fix, 67.6 with the check switched off (the pavement),
       38.5 and 49.5 across the road.
+    - Follow-up (the owner, the same day: "it feels like there are not as many volumetric lights
+      drawn at the same time as before"): the lights lit at once were as many as in the
+      sessions before (64 to 70 a frame, `work/report/live-fewer-lights.log`); up to 5 lamps
+      near the camera were dark as knocked over, which the owner had just tried. Each such
+      lamp is now named once in the log ("lamp at ... knocked over: dark", its model and
+      flags). Two minutes standing at night with full traffic and without (runs `kn-traffic`,
+      `kn-notraffic`): none, so the check does not take standing lamps (reproduced). The
+      difference the owner saw is the weather: that session was in the game's fog, which at
+      night ends at 50 m (the volumetric light's line: fog's end 50 m), the ones before in rain
+      (120 m); in fog the far lamps vanish in it and fewer glows show
+      (`work/report/vol-rain-vs-fog.png`, runs `wx-rain`, `wx-fog`).
 
 ### Reported, not yet reproduced
 

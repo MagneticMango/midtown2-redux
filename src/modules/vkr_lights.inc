@@ -11,8 +11,8 @@
  * signal, and its entries are left out. */
 #define LAMP_SLOTS 8192
 #define SIGNAL_SLOTS 1024
-static struct { float pos[3]; uint32_t object; int used, white, round; } g_lamps[LAMP_SLOTS];
-static uint32_t st_knocked; /* lamps near enough to light that were knocked over: dark (research 101), most in one frame */
+static struct { float pos[3]; uint32_t object; int used, white, round, knocked_told; } g_lamps[LAMP_SLOTS];
+static uint32_t st_knocked_told; static uint32_t st_knocked; /* lamps near enough to light that were knocked over: dark (research 101), most in one frame */
 static uint32_t g_nround, g_nround_model; /* lamps that shine all round: all, and of those told by their model (research 100) */
 static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
 static uint32_t g_signals[SIGNAL_SLOTS];
@@ -502,7 +502,17 @@ static void collect_lights(void)
             float dx = g_lamps[at].pos[0] - cam[0], dy = g_lamps[at].pos[1] - cam[1], dz = g_lamps[at].pos[2] - cam[2], dist = sqrtf(dx * dx + dy * dy + dz * dz);
             if (is_signal(g_lamps[at].object)) continue;
             if (ncand == room + 1 && dist >= near_[ncand - 1].d) continue;
-            if (scene_prop_standing(g_lamps[at].object) == 0) { knocked++; continue; } /* run over: its light goes out (research 101) */
+            if (scene_prop_standing(g_lamps[at].object) == 0) { /* run over: its light goes out (research 101) */
+                knocked++;
+                if (!g_lamps[at].knocked_told && st_knocked_told < 40) {   /* each one named once: which lamp, so that a wrong one shows */
+                    char model[48]; WORD fl = 0;
+                    g_lamps[at].knocked_told = 1; st_knocked_told++;
+                    if (!scene_model_name(g_lamps[at].object, model, sizeof(model))) strcpy(model, "(no name)");
+                    mem_read(&fl, (const void *)(ULONG_PTR)(g_lamps[at].object + GAME_INSTANCE_FLAGS), 2);
+                    log_printf("vkr: night lights: lamp at %.1f %.1f %.1f (%s, flags %04x) knocked over: dark, %.0f m from the camera", (double)g_lamps[at].pos[0], (double)g_lamps[at].pos[1], (double)g_lamps[at].pos[2], model, (unsigned)fl, (double)dist);
+                }
+                continue;
+            }
             j = ncand < room + 1 ? ncand++ : ncand - 1;
             for (; j > 0 && near_[j - 1].d > dist; j--) near_[j] = near_[j - 1];
             near_[j].d = dist; near_[j].at = at;
