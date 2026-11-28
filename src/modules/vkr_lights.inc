@@ -12,6 +12,7 @@
 #define LAMP_SLOTS 8192
 #define SIGNAL_SLOTS 1024
 static struct { float pos[3]; uint32_t object; int used, white, round; } g_lamps[LAMP_SLOTS];
+static uint32_t st_knocked; /* lamps near enough to light that were knocked over: dark (research 101), most in one frame */
 static uint32_t g_nround, g_nround_model; /* lamps that shine all round: all, and of those told by their model (research 100) */
 static uint32_t g_lamp_list[LAMP_SLOTS], g_nlamps;
 static uint32_t g_signals[SIGNAL_SLOTS];
@@ -495,16 +496,19 @@ static void collect_lights(void)
     /* The lamps: the nearest ones; those about to drop out of the list fade first, so that none goes out at once. */
     {
         uint32_t room = LIGHTS_CHOSEN - g_nlocal;
+        uint32_t knocked = 0;
         for (i = 0; i < g_nlamps; i++) {
             uint32_t at = g_lamp_list[i], j;
             float dx = g_lamps[at].pos[0] - cam[0], dy = g_lamps[at].pos[1] - cam[1], dz = g_lamps[at].pos[2] - cam[2], dist = sqrtf(dx * dx + dy * dy + dz * dz);
             if (is_signal(g_lamps[at].object)) continue;
             if (ncand == room + 1 && dist >= near_[ncand - 1].d) continue;
+            if (scene_prop_standing(g_lamps[at].object) == 0) { knocked++; continue; } /* run over: its light goes out (research 101) */
             j = ncand < room + 1 ? ncand++ : ncand - 1;
             for (; j > 0 && near_[j - 1].d > dist; j--) near_[j] = near_[j - 1];
             near_[j].d = dist; near_[j].at = at;
         }
         if (ncand == room + 1) { cut = near_[room].d; ncand = room; }
+        if (knocked > st_knocked) st_knocked = knocked;
         if (!g_lamps_lit) ncand = 0;
     }
     for (i = 0; i < ncand; i++) {
@@ -571,6 +575,8 @@ static void lights_statistics(void)
 {
     log_printf("vkr: night lights %s: %lu lamps known, %d lit in the last frame, %lu of them headlights (cars with headlight glows %lu, of them without a body drawn %lu, with one lamp %lu; beams of cars not drawn %lu); the picture stopped %lu times; street lamps %s (%lu of those known are lanterns); signals and tail lights %lu; lamps of police light bars lit at once, at most %lu; strobing police beams %lu (strongest flash %.2f); glows of a lamp already taken from another view, left out: %lu small, %lu headlights; lamps of light bars of cars not drawn %lu", g_lights ? "on" : "off", (unsigned long)g_nlamps, vkr_local_drawn(), (unsigned long)g_nheads, (unsigned long)st_head_cars, (unsigned long)st_head_nobody, (unsigned long)st_head_single, (unsigned long)st_head_unseen, (unsigned long)st_night_asked, g_lamps_lit ? "lit" : "not lit", (unsigned long)g_nround, (unsigned long)st_small, (unsigned long)st_siren, (unsigned long)st_strobe_beams, (double)st_strobe, (unsigned long)st_small_twice, (unsigned long)st_head_twice, (unsigned long)st_siren_unseen);
     log_printf("vkr: night lights: %lu of the lamps known shine all round by their model (lampmodels.h, research 100)", (unsigned long)g_nround_model);
+    log_printf("vkr: night lights: lamps knocked over and dark, at most %lu in a frame (research 101)", (unsigned long)st_knocked);
+    st_knocked = 0;
     st_strobe_beams = 0; st_strobe = 0.0f; st_small_twice = 0; st_head_twice = 0; st_siren_unseen = 0;
     log_printf("vkr: police cars not drawn: beams strobing with the siren %lu (research 79); the game's frame time as last read %.4f s", (unsigned long)st_strobe_unseen, (double)g_frame_seconds);
     st_strobe_unseen = 0;

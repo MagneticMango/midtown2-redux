@@ -631,3 +631,12 @@ int scene_model_name(unsigned int object, char *name, int size)
     name[i] = 0;
     return name[0] != 0;
 }
+
+/* Whether a prop that can be knocked over still stands (research 101): bit 0 of the game
+ * instance's flags, cleared by the game when it is hit (0x442010), read through mem_read. */
+int scene_prop_standing(unsigned int object)
+{
+    WORD flags = 0;
+    if (!object || !mem_read(&flags, (const void *)(ULONG_PTR)(object + GAME_INSTANCE_FLAGS), 2)) return -1;
+    return (flags & GAME_INSTANCE_STANDING) != 0;
+}

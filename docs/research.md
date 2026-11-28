@@ -3748,6 +3748,30 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       rain, the street lamps' light still downwards).
     - `scripts/spot.sh` takes `MM2_TRAFFIC` (percent of the traffic, the owner's idea: the
       first report's warp landed among cars), and so does the race classes' `drive()`.
+101. **A street lamp run over goes dark** (2026-11-28; reported by the owner in a live session: "If
+    I run over a street light the cone and lamp still is there although the mesh lies broken
+    on the road. those lamps need to vanish"; reproduced in run `knock4`).
+    - Our lamps are kept once their glow has been seen (research 50), by place, so that they
+      light the street also when their glow is out of view; nothing told a kept lamp that it
+      had been knocked over.
+    - What the game does (runs `knock`, `knock2` to `knock4`: at night without traffic, a
+      temporary log line for the kept lamps within 20 m; the car warped onto a lamp's post at
+      -67.0 -5.5 on the Embarcadero and driven off): the lamp's glow is no longer drawn from
+      that frame on, and its instance's flags go from 0x02d3 to 0x82d2 (bit 0 cleared, bit 15
+      set) while it moves to another list. Our decompile: 0x469620 (the collision of two
+      instances, "CollideInstances") sets bit 15 on what the player's object touched; 0x442010
+      (mm2hook: `dgBangerInstance::Impact`, cross-check) takes the instance out of its room,
+      clears bit 0 and hands the drawing to a moving copy (0x442780). So bit 0 says the prop
+      stands where it was placed (`GAME_INSTANCE_STANDING`).
+    - Fix: a kept lamp whose instance has bit 0 clear gives no light
+      (`scene_prop_standing`, through `mem_read`, only for the lamps near enough to be
+      chosen); the light fade (research 91) takes it out over 0.4 s. Should the game set the
+      prop up again, the bit and the light come back. The log line "lamps knocked over and
+      dark, at most N in a frame".
+    - Test: race class `KnockedLamp` (the same hit: from the hit on, 1 lamp dark). Pictures in
+      `work/report/knocked/` and `knocked-three.png`, looking back at the fallen lamp: the ground
+      round it 55.5 grey levels with the fix, 67.6 with the check switched off (the pavement),
+      38.5 and 49.5 across the road.
 
 ### Reported, not yet reproduced
 

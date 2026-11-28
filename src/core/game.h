@@ -388,6 +388,15 @@
  * the count after it): the instance's 16-bit model number at +0xA is that count, so its
  * name is the pointer at GAME_MODEL_NAMES + 4 x (number - 1). The layout of the instance
  * (+6 room, +8 flags, +0xA model) as mm2hook's lvlInstance has it (cross-check only). */
+#define GAME_INSTANCE_FLAGS 0x8 /* (16 bits) */
+/* Bit 0 of an instance's flags: the prop stands where it was placed (research 101; our
+ * decompile of 0x442010, which the collision code calls when a prop that can be knocked over
+ * is hit: it takes the instance out of its room, clears this bit and hands the drawing to a
+ * moving copy made by 0x442780; a street lamp run over went from 0x02d3 to 0x82d2, its glow
+ * no longer drawn; bit 15 is set by 0x469620 on what the player's car touched). mm2hook
+ * calls 0x442010 dgBangerInstance::Impact (cross-check). */
+#define GAME_INSTANCE_STANDING 0x1
+#define GAME_PROP_KNOCKED 0x442010
 #define GAME_INSTANCE_MODEL 0xA
 #define GAME_MODEL_ADD 0x4632C0
 #define GAME_MODEL_NAMES 0x651760

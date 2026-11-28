@@ -73,6 +73,7 @@ void scene_want_survey(int wanted);   /* the renderer casts sun shadows now: blo
 int scene_survey_count(void);          /* blocks out of sight that module scene had drawn once */
 unsigned int scene_level_stamp(void);  /* changes when another city is loaded */
 int scene_model_name(unsigned int object, char *name, int size); /* the model of the game instance drawn as `object` (research 100): its name, 0 when not known */
+int scene_prop_standing(unsigned int object); /* the game instance drawn as `object` stands where it was placed: 1, knocked over: 0, not known: -1 (research 101) */
 int scene_detailed_car(void); /* the current draw belongs to a car of the player's class */
 typedef struct { float placement[12]; /* three axes, then the position */ unsigned int object; /* the number its draws carry */ int siren; /* its light bar is switched on */ float head_exponent[2]; /* its headlamps' (0: not read) */ } scene_car;
 int scene_car_states(scene_car *out, int max); /* the cars of the player's class drawn so far, as they are now */

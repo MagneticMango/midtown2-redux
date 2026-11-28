@@ -917,7 +917,7 @@ addr	size	name	provenance	note
 00441f40	39			
 00441f70	80			
 00441fd0	24			
-00442010	1366			
+00442010	1366	prop_knocked	manual	a prop that can be knocked over is hit (our decompile): takes the instance out of its room, clears bit 0 of its flags (+8), hands the drawing to a moving copy from 0x442780, sets bit 4 (research 101). mm2hook has this address as dgBangerInstance::Impact
 00442570	5			
 00442580	245			
 00442680	42			
@@ -1278,7 +1278,7 @@ addr	size	name	provenance	note
 00469110	455	dgPhysManager::?	string-hint	message names the class only
 004692e0	512			
 004694e0	312	dgPhysManager::GatherCollidables	string	
-00469620	1078			
+00469620	1078	instances_collide	manual	collision of two instances (its message \"CollideInstances: Attempting to ...\"); sets bit 15 of the flags of what the player's object touched (research 101)
 00469a60	1089	dgPhysManager::CollideTerrain	string	
 00469ed0	33			
 00469f90	208			

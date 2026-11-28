@@ -2019,6 +2019,39 @@ class CableLights(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class KnockedLamp(unittest.TestCase):
+    """A street lamp run over gives no light any more (research 101; the owner, 2026-11-28: "If
+    I run over a street light the cone and lamp still is there although the mesh lies broken
+    on the road. those lamps need to vanish"): at night without traffic, on the Embarcadero,
+    the car is put onto a lamp's post (the game knocks it over) and driven off; the lamp is
+    known to the night lights, and the line counts it as knocked over and dark."""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda run, *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), run, *a], capture_output=True)
+        def script(run):
+            ctl(run, "warp", "-57", "4.5", "-5.3", "270"); time.sleep(8)   # facing the lamp from the road: it is met and lit
+            ctl(run, "shot", "before")
+            ctl(run, "warp", "-67.0", "5.5", "-5.5", "270"); time.sleep(1)  # onto its post
+            ctl(run, "down", "Up"); time.sleep(2); ctl(run, "up", "Up")
+            ctl(run, "down", "Down"); time.sleep(1.5); ctl(run, "up", "Down")
+            time.sleep(3)
+            ctl(run, "warp", "-57", "4.5", "-5.3", "270"); time.sleep(8)   # back where it was met: the lamp lies there
+            ctl(run, "shot", "after")
+            wait_stats(run, 2)
+        drive("test-knockedlamp", fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1,
+              enter_env={"MM2_TIME": "2", "MM2_TRAFFIC": "0"}, script=script)
+        cls.log = fixlog("test-knockedlamp")
+
+    def test_the_lamp_goes_dark(self):
+        n = [int(x) for x in re.findall(r"vkr: night lights: lamps knocked over and dark, at most (\d+) in a frame", self.log)]
+        print(f"\nknocked over and dark, per statistics line: {n}")
+        self.assertTrue(n and max(n) >= 1, "no lamp counted as knocked over")
+        self.assertIn("warp: the car moved", self.log)
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class Materials(unittest.TestCase):
     """The physical materials ([vkr] Materials, an enhanced option, research 89). At the Golden
     Gate mark by day, paused, switched on in the same scene: the asphalt left of the pause panel

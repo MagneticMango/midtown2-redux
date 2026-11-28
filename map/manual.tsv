@@ -122,3 +122,5 @@ addr	name	note
 006316d8	model_table	the level's models, 0x20 bytes each, filled by 0x4632C0 (research 100)
 00651760	model_names	the models' names, a pointer each, filled by 0x4632C0; an instance's model number n is named at +4 x (n - 1) (research 100)
 00655764	model_count	the number of models in the table, counted up by 0x4632C0 (research 100)
+00442010	prop_knocked	a prop that can be knocked over is hit (our decompile): takes the instance out of its room, clears bit 0 of its flags (+8), hands the drawing to a moving copy from 0x442780, sets bit 4 (research 101). mm2hook has this address as dgBangerInstance::Impact
+00469620	instances_collide	collision of two instances (its message "CollideInstances: Attempting to ..."); sets bit 15 of the flags of what the player's object touched (research 101)
