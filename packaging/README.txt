@@ -157,9 +157,9 @@ Modern look (experimental)
   mm2fix-original.ini is the same settings file with the modern look and every part
   switched off (the game looks as it always did, and it costs least): to use it, copy
   it into the game folder under the name mm2fix.ini.
-  Tested under Wine on Linux with an AMD card. Earlier kits also ran on an Nvidia card
-  and, through Proton, on the Steam Deck (there with the game's own renderer only);
-  this kit's settings have not been tried there yet. Nothing has run on Windows.
+  Played under Wine on Linux with an AMD card and with an Nvidia card (0.9 on both).
+  Earlier kits also ran through Proton on the Steam Deck (there with the game's own
+  renderer only); 0.9 has not been tried there yet. Nothing has run on Windows.
 
 Music
   Under Wine and Proton the game starts without its music ([wine] NoMusic=1 in

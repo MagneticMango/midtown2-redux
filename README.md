@@ -16,7 +16,8 @@ mirroring windows and ground detail, with further effects (temporal smoothing, b
 volumetric light and more) to switch on in its F9 menu. Four unattended half-hour drives
 ended without a crash. It has also run on a second Linux machine with an Nvidia card and,
 through Proton, on the Steam Deck. Music does not play yet, and **nothing has been tested
-on Windows**. [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems
+on Windows**. The kit is on the [Releases](../../releases/latest) page; installing it takes
+two zips and no tools ([below](#installing-the-fix-into-your-game)). [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems
 version by version; [docs/research.md](docs/research.md) has the evidence.
 
 ## Goals
@@ -34,24 +35,58 @@ In order of priority:
 
 ## What you get
 
-- **A patch kit**: our own files plus installers that check your copy of the game by hash
-  and add the fix next to it. It contains no file of the game. One file in it is worked
-  out from the game's pictures: `mm2fix-masks.bin`, hand-marked glass masks for 430 wall
-  textures (texture names and, per pixel, glass or not; no colour). From 0.9 on each
-  version's kit is built by GitHub from this repository and attached to its release
-  (`.github/workflows/kit.yml`; 0.9 was the first, research 105); `scripts/package.sh`
-  builds the same kit locally (output in `dist/`).
-- **A ready-to-copy overlay zip** for personal use is planned. It will never be published.
+One download: the kit, `mm2fix-<version>.zip` (under 1 MB), from this repository's
+[Releases](../../releases/latest) page. It works with the RIP version of the game (below)
+and nothing else; how to install it is under [Installing](#installing-the-fix-into-your-game).
+Installed, it gives the game:
+
+- **A modern window**: borderless at your desktop's resolution (or a race resolution of
+  your choice, with bars when its shape differs), menus scaled up, the speed and damage
+  display enlarged. `mm2fix-original.ini` keeps the game's own look for those who want it.
+- **A renderer of our own (Vulkan)**, on as installed. It draws the game as it always
+  looked, or (as installed) in a modern look: sun shadows, ambient occlusion, reflections
+  on cars, water and wet roads, street lamps and headlights that light the night, windows
+  with glass, ground detail and plants that move in the wind. F10 switches to the game's own
+  renderer at any time.
+- **The F9 menu** with every graphics setting while you drive: each part of the look,
+  race resolution, frame rate limit, edge smoothing (MSAA) and texture filtering, and the
+  "Enhanced options", off as installed: temporal smoothing (TAA), motion blur, bloom,
+  automatic exposure, a physical sky, reshaped fog, volumetric light, a lens flare and
+  physical materials.
+- **Detail from further away**: buildings, props and cars in full detail to three times
+  the game's distance.
+- **Fixes**: no more hanging starts (the processor speed test), no crash at race load
+  with music ticked, no lost traffic cars, sound on the right output, a game that wakes up
+  again after losing focus, no flickering sheets across the picture in police chases, and
+  a larger game heap. [CHANGELOG.md](CHANGELOG.md) has them all.
+- **Game pads without set-up**: Xbox-style pads drive and work the menus.
+
+In the zip: `mm2fix.dll` and `mm2launch.exe` (our code), `mm2fix.ini` (the settings, a
+comment on each) and `mm2fix-original.ini` (the same with the modern look off), the
+installers `install.sh` and `install.bat`, `README.txt` and `LICENSE.txt`. It contains no
+file of the game. One file in it is worked out from the game's pictures:
+`mm2fix-masks.bin`, hand-marked glass masks for 430 wall textures (texture names and, per
+pixel, glass or not; no colour).
+
+Each version's kit is built by GitHub from this repository and attached to its release
+(`.github/workflows/kit.yml`; 0.9 was the first, research 105); `scripts/package.sh` builds
+the same kit locally (output in `dist/`). A ready-to-copy overlay zip (the game with the fix
+already in it) is planned for personal use only: it holds game files and will never be
+published.
 
 ## Getting the game files
 
 The game is no longer sold and circulates as abandonware. You need your own copy of the
-CD-less "RIP version" as a zip, placed here:
+CD-less "RIP version" as a zip:
 
 ```
-source/MidtownMadness2/Midtown-Madness-2_Win_EN_RIP-Version.zip
+Midtown-Madness-2_Win_EN_RIP-Version.zip
 sha256 9c4f90737828061b34829e927390f87ecb96197c48e4a1326d49ed9966259b7c
 ```
+
+To play, the zip can be anywhere (see Installing). To develop, place it at
+`source/MidtownMadness2/Midtown-Madness-2_Win_EN_RIP-Version.zip`, where
+`scripts/unpack.sh` looks for it.
 
 This is the only supported input. It carries game build 3393 (the "XP patch" version),
 `midtown2.exe` sha256 `4f24cf2d1ee4f883fc005f875ca0226653a74a8cbef00a871cd1acf7d5174eb0`.
@@ -182,9 +217,10 @@ Windows yet.
 ```sh
 nix develop
 scripts/unpack.sh                       # verifies the zip, unpacks to work/game
-scripts/build.sh                        # mm2fix.dll, mm2launch.exe (32-bit MinGW)
+scripts/build.sh                        # mm2fix.dll, mm2launch.exe, dinput.dll (32-bit MinGW)
 scripts/run-wine.sh baseline -nomovie   # headless test run with screenshots
-scripts/test.sh                         # static checks, seconds; `smoke`, `race`, `soak` go further
+scripts/test.sh                         # static level, about 45 s; `smoke`, `race`, `soak` go further
+scripts/package.sh                      # the kit, in dist/
 ```
 
 Results land in `work/run/<name>/`. `CLAUDE.md` describes live sessions in gamescope,
@@ -210,13 +246,21 @@ remote control, the unattended test driver and the virtual game pad.
 - A start with no window was the game's processor speed measurement repeating without
   end. Replaced.
 - The fixed 32 MB heap never filled in our runs (at most 17.7 MB). Enlarged anyway.
-- The crash while driving that started the project was **not reproduced**.
+- Drawing objects in full detail from further away than the game does (module lod) met
+  a parked police car whose wheels the game had not placed yet: each wheel became a sheet
+  across the picture in police chases. Our fault, not the game's; fixed, with a guard
+  against any draw at a broken position (research 111).
+- The crash while driving that started the project was **not reproduced**; the owner has
+  not had it since the first kit.
 
 ## Approach
 
-The game is a 32-bit DirectDraw / Direct3D 7 program. The plan is a small DLL that loads with
-the game and fixes it in memory, leaving `midtown2.exe` untouched, plus configuration for the
-graphics layer underneath (Wine's own Direct3D, or a wrapper on Windows).
+The game is a 32-bit DirectDraw / Direct3D 7 program. A small DLL (`mm2fix.dll`, started by
+`mm2launch.exe`) loads with the game and fixes it in memory, leaving `midtown2.exe` untouched.
+It also carries a Vulkan renderer of our own that takes the game's Direct3D 7 draws and
+draws them itself; the game's own path (Wine's Direct3D under Linux) stays as the fallback,
+one key away (F10). Wrappers such as dgVoodoo2 or DDrawCompat are tested against, never
+shipped or required.
 
 Everything is done in this project: the executable is mapped here and the fixes are written
 here, as separate modules that can be switched on and off. The patch depends on no other
@@ -230,44 +274,26 @@ parts replaced piece by piece. That is a long road; stable play through Wine com
 
 Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, the patch kit.
 Done in 0.2 to 0.9 (CHANGELOG.md has each step): our own renderer and its modern look,
-night lights, window glass and ground detail, the F9 menu, the review of research 63 and
-its guards, the fixes from the sessions on the Nvidia machine, the enhanced options, and
-release kits built by GitHub.
+night lights (also of traffic and police behind the camera), window glass and ground
+detail, the F9 menu, the review of research 63 and its guards, the fixes from the sessions
+on the Nvidia machine, the first tier of realism as "Enhanced options" (materials, temporal
+smoothing, motion blur, bloom, automatic exposure, sky, reshaped fog, volumetric light, lens
+flare; depth of field, the lens and the haze were built and dropped by the owner's verdict),
+the F9 menu's picture settings, the water, ceiling, mud, fog and police-chase fixes, and
+release kits built by GitHub. The owner played 0.9 on both machines, AMD and Nvidia
+(2026-11-29).
 
-Next (after the review of 2026-11-23, research 63, which put stability and tests before
-further graphics work):
+Next (the review of 2026-11-23, research 63, put stability and tests before further
+graphics work; the modern look as of 0.9 is the base, every new effect goes into the F9
+menu's "Enhanced options", off by default, and optimizations that leave the picture alone
+are always on):
 
-0. **Night lights, what was left** (the owner's choice, 2026-11-26; the items below
-   waited for it): done. Lights of traffic behind the camera (research 78), the
-   strobing beam of a police car that is not drawn (research 79), the headlight beams'
-   soft sides (research 80, the owner's choice of three shapes). Confirmed by the
-   owner on the Nvidia machine (kit 7af8485).
-0a. **Realism, first tier** (the owner's choice, 2026-11-27, research 82 and 83; it
-   displaces items 1 to 4 below until done): groundwork first (the ray-tracing support
-   line in the log: done; the city's draws joined: done; motion vectors; the city kept
-   between frames: tried on the processor's side, slower, left for ray tracing), then
-   materials (done), temporal smoothing (done) and motion blur (done), sky and haze (done,
-   the haze since replaced by the reshaped fog, research 95;
-   research 88; the owner's eye and the Nvidia machine owed), exposure and bloom
-   (done, research 87; depth of field and the lens built and dropped by the owner's verdict, 2026-11-27; the owner's eye and the Nvidia machine
-   owed; open: with automatic exposure on, pausing lightens the picture, the meter reads
-   the pause panel), materials (done, research 89; the owner's eye and the Nvidia machine
-   owed; streets shaded by kept coarse versions of themselves fixed, research 94). The first tier is complete: items 1 to 4 below are next. The owner's first live
-   look (2026-11-27): the lights' fade works (research 91, the overtaken car's lights
-   fixed since); by day the effects washed the colours out, fixed in research 92 (colour
-   from the game, light from the models; the owner's eye owed). Today's modern look is the base: every new
-   effect sits in an "Enhanced options" column of the F9 menu, off by default;
-   optimizations that leave the picture alone are always on, without a menu line.
-   Benchmark place: the Golden Gate mark (`scripts/bench.sh`).
-   After the owner's second look (2026-11-27): the lens and the haze dropped, the game's
-   fog reshaped in the haze's place (done, research 95), then volumetric light in fog and
-   rain (done, research 96, its glows reaching past the fog's end since research 102; the owner's eye on it live and the Nvidia machine owed), then a subtle lens flare (its own switch, no blur; done, research 97, same owed). These come before items 1
-   to 4 below.
-1. **What the review left open**: the modern look on the Steam Deck and its cost
-   there, the cause behind the broken lane chain (research 56). (The key-colour picture
-   at 2560x1440 on the Nvidia machine, research 64 to 66, is fixed by the owner's report
-   of 2026-11-26; its cause was never established.)
-   (`src/vkr/vkr_vk.c` was split into parts on 2026-11-26, research 75.)
+1. **What is left open**: the modern look on the Steam Deck and its cost there; the
+   cause behind the broken lane chain (research 56); with automatic exposure on, pausing
+   lightens the picture (the meter reads the pause panel); the DLL is not reproducible bit
+   for bit between builds (research 105). (The key-colour picture at 2560x1440 on the
+   Nvidia machine, research 64 to 66, is gone since the owner's report of 2026-11-26; its
+   cause was never established.)
 2. **Step 9 of the graphics mode**: replacement textures next to the originals.
 3. **Verify elsewhere**: Windows 10/11 (not tested for now, by the owner's decision),
    Steam Input.
@@ -275,7 +301,7 @@ further graphics work):
    music cannot sound: its DirectMusic style track only prints "stub", and all the game's
    music is in style tracks. Making it audible needs a player of our own for styles and DLS
    instruments. That is a large piece of work and not started: the owner's decision.
-   Then the remaining HUD items, 1440p and 4K.
+   Then the remaining HUD items at 1440p and 4K.
 5. **Keep mapping the executable** (functions, classes, data) so each fix rests on
    understood code.
 6. **Stretch**: an alternate graphics mode next to the original look, upgraded textures and
@@ -296,9 +322,9 @@ purpose. Evidence for each step is in `docs/research.md` under the finding named
 | 5 | Ambient occlusion | done (48) |
 | 6 | Reflections: wet roads, car paint from a probe of the surroundings, water | done (49) |
 | 7 | Night lights: street lamps, headlights and traffic lights light what is near them | done (50): street lamps, lanterns, headlights, signals, tail lights; police (72) and traffic (78) behind the camera |
-| 8 | Surface detail: per-texture maps the game never had (see below) | rain rings (52), windows from night twins (53), made on the player's machine (55) done; relief, more textures next |
+| 8 | Surface detail: per-texture maps the game never had (see below) | done: rain rings (52), windows from night twins (53), made on the player's machine (55), the owner's glass masks shipped (2026-11-23), windows set back in the wall (58), ground grain (59), joints, wheel tracks and plants (60); more textures next |
 | 9 | Asset overrides: replacement textures and models next to the originals | planned |
-| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | done (82 to 89): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure, motion blur (87; depth of field built, then dropped); sky and haze (88); physical materials (89): the first tier is complete. Then (92 to 98): colours kept, the fog reshaped in place of the haze (95), volumetric light in fog and rain (96), a lens flare of ghosts (97), F7 freezes the game for exact comparisons (98); texture slots given back at each load of the city (99); the bridge's cable lights shine all round (100); a lamp run over goes dark (101) |
+| 10 | Realism, first tier: motion vectors, the city kept, materials, temporal smoothing, sky and haze, camera effects | done (82 to 89): stills, device report, city draws joined, motion vectors, temporal smoothing; the city kept on the processor's side tried and dropped (85); camera effects: lens, bloom, automatic exposure, motion blur (87; depth of field built, then dropped); sky and haze (88); physical materials (89): the first tier is complete. Then (92 to 98): colours kept, the fog reshaped in place of the haze (95), volumetric light in fog and rain (96), a lens flare of ghosts (97), F7 freezes the game for exact comparisons (98); texture slots given back at each load of the city (99); the bridge's cable lights shine all round (100); a lamp run over goes dark (101); lamps' glows past the fog's end (102), lifting bridges and ships fogged (104), the picture settings in the F9 menu (106), the game's teal water with depth (107), no mirrors on tunnel ceilings (108), mud stays mud (109), the Golden Gate's cut end in the fog (110) |
 | 11 | Ray tracing, VR | later (the device offers ray queries under Wine here: 83) |
 
 **Step 8, surface detail.** The game's textures are flat pictures of 64 to 256 pixels.
@@ -312,27 +338,33 @@ For realism the modern mode needs, per texture, what the picture is *of*:
 - for water and wet ground, detail the shader makes itself: **rain drops and their
   rings** on puddles and on the sea, finer ripples.
 
-Where the maps come from is the open question. Painting them by hand for some thousand
-textures is out. The idea to try: a small model trained on a few hand-labelled samples
-("this is a window, this is wall, the window sits 20 cm back"), run over all textures,
-with a page to look through the results and correct the worst, which become new samples.
-Two constraints from this project's rules: the maps are derived from the game's
-textures, so they are not shipped and are made on the player's machine from their own
-game files (the exception, decided by the owner on 2026-11-23: the hand-corrected glass
-masks, `packaging/mm2fix-masks.bin`); and the originals stay untouched, the maps go in beside them like
-any other override (step 9 shares that mechanism).
+How the maps are made (research 52 to 55): the DLL carries a generator (`src/mapgen`)
+that makes them at the first start from the player's own `mm2tex.ar`, into
+`mm2fix-cache/maps` in the game folder, so no map derived from the game is shipped. The one
+exception, decided by the owner on 2026-11-23: the glass masks of 430 wall textures,
+corrected by hand on a review page (`tools/mapreview.py`), ship as
+`packaging/mm2fix-masks.bin`. A classifier trained on those corrections
+(`tools/maptrain2.py`) fills in masks for the other textures in development builds; it is
+not part of the kit. The originals stay untouched; the maps go in beside them like any
+other override (step 9 shares that mechanism). Normal and height maps beyond the windows'
+relief, and other materials than glass, are still open.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/` | mm2fix: core, one file per module, launcher |
-| `packaging/` | Installers, default `mm2fix.ini` and readme for the kit |
-| `scripts/` | Unpack, build, run, control, test-drive and packaging helpers |
-| `tools/` | Readers for the game's archives and road map, exe map builder |
+| `src/core/`, `src/modules/` | mm2fix: core (log, settings, patch helpers, the module table, the game's addresses in `game.h`) and one file per fix or feature, each with its switch |
+| `src/vkr/` | Our Vulkan renderer: the seam (`vkr.h`), the backend and its shaders |
+| `src/mapgen/` | The surface-detail map generator the DLL carries |
+| `src/launcher/`, `src/proxy/` | `mm2launch.exe` and the `dinput.dll` stand-in |
+| `packaging/` | Installers, default `mm2fix.ini`, `mm2fix-masks.bin` and readme for the kit |
+| `scripts/` | Unpack, build, run, control, test-drive, benchmark and packaging helpers |
+| `tests/` | The test suite (static, smoke, race, soak) and host unit tests in `tests/host/` |
+| `tools/` | Readers for the game's archives, textures and road map, map and mask tools, the exe map builder |
 | `map/` | Our map of the exe: addresses and names, with how each is known |
 | `docs/research.md` | Findings, evidence, file hashes, open questions |
-| `CHANGELOG.md` | Fixes, features and known problems per milestone |
+| `CHANGELOG.md` | Fixes, features and known problems per version |
+| `VERSION`, `.github/workflows/kit.yml` | The version number; GitHub's build of the kit and the release |
 | `flake.nix` | Development shell with all tools |
 | `CLAUDE.md` | Working rules for AI coding agents |
 | `source/`, `work/` | Your game files and everything derived from them. Git-ignored |

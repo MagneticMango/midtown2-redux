@@ -2,8 +2,9 @@
 
 What mm2fix changes for a player. Evidence for each entry is in `docs/research.md`
 (finding numbers in brackets). Everything was tested under Wine 11 on Linux in a nested
-gamescope session; kits have also run on a second Linux machine with an Nvidia card and,
-through Proton, on the Steam Deck (the owner's reports, findings 40, 61, 62). **Nothing
+gamescope session; kits have also run on a second Linux machine with an Nvidia card (0.9
+too, the owner, 2026-11-29) and, through Proton, on the Steam Deck (the owner's reports,
+findings 40, 61, 62). **Nothing
 has been run on Windows yet.** Entries below that name the keys F2 to F7 describe how a
 feature was first switched; since finding 60 everything is in the F9 menu.
 
