@@ -135,7 +135,10 @@ int main(void)
             { "s_glass_light", VKR_MAT_GLASS, VKR_MAT_GLASS }, { "glass_light", VKR_MAT_GLASS, VKR_MAT_GLASS }, { "s_bigwin", VKR_MAT_NONE, VKR_MAT_NONE },
             { "r4_f", VKR_MAT_GROUND, VKR_MAT_GROUND }, { "r4_rails_f", VKR_MAT_GROUND, VKR_MAT_GROUND }, { "rinter_f", VKR_MAT_GROUND, VKR_MAT_GROUND },
             { "rxwalk_f", VKR_MAT_GROUND, VKR_MAT_GROUND }, { "swalk_inter_f", VKR_MAT_GROUND, VKR_MAT_GROUND }, { "s_concrt", VKR_MAT_GROUND, VKR_MAT_GROUND },
-            { "s_grass2mud", VKR_MAT_GROUND, VKR_MAT_GROUND }, { "roof", VKR_MAT_NONE, VKR_MAT_NONE },
+            { "s_grass2mud", VKR_MAT_EARTH, VKR_MAT_EARTH }, { "roof", VKR_MAT_NONE, VKR_MAT_NONE },
+            /* research 109: unpaved ground (mud, dirt, gravel) is ground without paint: its brown was taken for yellow road paint */
+            { "s_grassndirt", VKR_MAT_EARTH, VKR_MAT_EARTH }, { "r2_dirtwalk_f", VKR_MAT_EARTH, VKR_MAT_EARTH }, { "r2_dirt_walk", VKR_MAT_EARTH, VKR_MAT_EARTH },
+            { "r1_gravel128_l", VKR_MAT_EARTH, VKR_MAT_EARTH }, { "s_grass", VKR_MAT_GROUND, VKR_MAT_GROUND }, { "vp4x4_mud_bk", VKR_MAT_NONE, VKR_MAT_NONE },
             { "palm_frond", VKR_MAT_PALM, VKR_MAT_PALM }, { "treebark", VKR_MAT_PLANT, VKR_MAT_PLANT }, { "p_tree_big", VKR_MAT_PLANT, VKR_MAT_PLANT },
             { "s_metalpole", VKR_MAT_NONE, VKR_MAT_METAL }, { "t_pole", VKR_MAT_NONE, VKR_MAT_METAL }, { "s_railing", VKR_MAT_NONE, VKR_MAT_METAL },
             { "tl_bridgerail_l", VKR_MAT_NONE, VKR_MAT_METAL }, { "sp_light", VKR_MAT_NONE, VKR_MAT_METAL }, { "sp_light_ni", VKR_MAT_NONE, VKR_MAT_NONE },

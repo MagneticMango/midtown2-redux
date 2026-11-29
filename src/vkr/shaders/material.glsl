@@ -77,6 +77,7 @@ vec3 mat_params(int flags, vec3 albedo, vec2 uv, float paint, vec3 seen)
         p = mix(vec3(MAT_ROUGH[1], 0.0, MAT_SHARE[1]), vec3(MAT_ROUGH[2], 0.0, MAT_SHARE[2]), paved);
         p = mix(p, vec3(MAT_ROUGH[3], 0.0, MAT_SHARE[3]), clamp(paint, 0.0, 1.0));
         p = mix(p, vec3(MAT_ROUGH[4], 0.0, MAT_SHARE[4]), green);
+        if ((flags & 65536) != 0) p = vec3(MAT_ROUGH[4], 0.0, MAT_SHARE[4]); // unpaved ground (mud, dirt, gravel): as rough as grass, no asphalt's or paint's sheen (research 109)
     } else if (k == 5)
         p = mix(p, vec3(MAT_ROUGH[6], 0.0, MAT_SHARE[6]), green);
     else if (k == 0) // green on a wall or a surface without a known name (the large ground pictures, hedges): grass

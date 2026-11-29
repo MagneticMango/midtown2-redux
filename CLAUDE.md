@@ -539,7 +539,9 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   between two races: bars, a click through them, the orange notice; research 106),
   `ValidationBars` (the layer at 1280x720 with bars), `FrameLimit` (the menu's frame limit to 30
   and back), `WaterColour` (the bay keeps the game's teal; research 107), `TunnelCeiling` (the Golden Gate
-  turnaround tunnel: the ceiling takes no mirror with the materials on; research 108), `MenuKeys` (the F9 menu's
+  turnaround tunnel: the ceiling takes no mirror with the materials on; research 108), `PondMud`
+  (the pond by the Golden Gate: its muddy shore stays brown with ground detail and materials;
+  research 109), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
   driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
   `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the

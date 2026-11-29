@@ -297,7 +297,8 @@ void main()
         vec2 gp = vworld.xz;
         float glum = dot(own, vec3(0.299, 0.587, 0.114));
         float green = smoothstep(0.02, 0.10, own.g - max(own.r, own.b));
-        float paint = max(smoothstep(0.62, 0.8, glum), smoothstep(0.18, 0.3, own.r - own.b)) * (1.0 - green); // lane lines, kerb paint
+        bool earth = (flags & 65536) != 0; // unpaved ground: mud, dirt, gravel (research 109: their brown was taken for yellow paint)
+        float paint = earth ? 0.0 : max(smoothstep(0.62, 0.8, glum), smoothstep(0.18, 0.3, own.r - own.b)) * (1.0 - green); // lane lines, kerb paint
         // light: concrete; dark: asphalt. Judged from the picture around the place (a
         // coarse level of it), not from the one pixel: a white line's soft edge passes
         // through concrete's grey, and concrete must not be taken for such an edge.
@@ -321,7 +322,7 @@ void main()
             // is a ramp from asphalt grey to white. Real paint has a clean edge, is the
             // brightest thing on the road, lies a little proud of it and wears off in
             // chips. The ramp is made steep, the paint brightened, chipped and raised.
-            if (paved < 0.999) { // on asphalt only
+            if (paved < 0.999 && !earth) { // on asphalt only
                 bool yellow = own.r - own.b > 0.16;
                 // (white: how far the place stands out from the picture around it, so that a plain grey surface, however light, is no line)
                 float ramp = yellow ? clamp((own.r - own.b - 0.10) / 0.30, 0.0, 1.0) : clamp((glum - around - 0.05) / max(0.74 - around, 0.12), 0.0, 1.0);

@@ -191,7 +191,7 @@ static uint32_t texture_for(IDirectDrawSurface7 *s)
         if (name) {
             /* what it is made of (vkr_texnames.h): water, glass, ground, plants; metal and painted for the option Materials */
             uint32_t material = texnames_material(name, 1);
-            int water = material == VKR_MAT_WATER, glass = material == VKR_MAT_GLASS, ground = material == VKR_MAT_GROUND;
+            int water = material == VKR_MAT_WATER, glass = material == VKR_MAT_GLASS, ground = material == VKR_MAT_GROUND || material == VKR_MAT_EARTH;
             e->named = 1;
             uint32_t id = 2166136261u; const char *q;
             for (q = name; *q; q++) id = (id ^ (unsigned char)*q) * 16777619u;

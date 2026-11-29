@@ -9,6 +9,7 @@
  *     banners, cardboard, fruit, flowers, wood and trees; road and street signs, traffic
  *     signals, parking meters, mail and news boxes, telephones, bollards, fences,
  *     dumpsters, bins, the Golden Gate bridge's steel (painted orange) and trusses.
+ * Unpaved ground (VKR_MAT_EARTH, research 109): the ground's names with mud, dirt or gravel.
  * A vehicle's textures (v...) are never metal or painted: a car's own material comes from
  * the draw (lacquer for the detailed car, research 49). Rusty metal is left as it is
  * (rough, as stone); so are concrete rails (jersey barriers), the rails in a road (ground)
@@ -71,6 +72,9 @@ static inline uint32_t texnames_material(const char *name, int dry)
     c0 = (char)texnames_lower((unsigned char)name[0]); c1 = name[1];
     ground = c0 == 'r' && ((c1 >= '0' && c1 <= '9') || c1 == '_' || texnames_starts(name, "rinter") || texnames_starts(name, "rfwy") || texnames_starts(name, "rxwalk"));
     ground = ground || texnames_starts(name, "swalk") || texnames_starts(name, "s_asphalt") || texnames_starts(name, "s_concrt") || texnames_starts(name, "s_grass");
+    /* unpaved ground (s_grass2mud, s_grassndirt, r2_dirtwalk, r1_gravel...): ground, but its brown is no
+     * road paint (research 109: the mud by the Golden Gate's pond was painted yellow, like sand) */
+    if (ground && (texnames_has(name, "mud") || texnames_has(name, "dirt") || texnames_has(name, "gravel"))) return VKR_MAT_EARTH;
     if (ground) return VKR_MAT_GROUND;
     /* palms and trees: palm..., tree..., p_tree... */
     if (texnames_starts(name, "palm")) return VKR_MAT_PALM;

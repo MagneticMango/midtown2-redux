@@ -77,6 +77,10 @@ each tagged version (finding 105).
 
 ### Fixes
 
+- **Mud looks like mud again**, not yellow sand (the shore of the pond by the Golden Gate;
+  also dirt paths and gravel). With ground detail on, its brown was taken for yellow road
+  paint: brightened, chipped and given paint's sheen by the physical materials. Unpaved
+  ground now has a class of its own (by the texture's name: mud, dirt, gravel). [109]
 - **No more sliding triangles on tunnel ceilings** with physical materials on (the
   Golden Gate turnaround tunnel most of all, also the city's underpasses). A surface facing
   down mirrored the reflection probe, which is taken at the camera; the seams between its

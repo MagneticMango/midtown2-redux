@@ -2364,6 +2364,57 @@ class KnockedLamp(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class PondMud(unittest.TestCase):
+    """The mud between the grass and the pond by the Golden Gate stays mud (the owner,
+    2026-11-29: "it does look more like sand"; research 109): its brown was taken for yellow
+    road paint, brightened to fresh yellow, chipped, and given paint's sheen by the materials.
+    Frozen at the owner's place; the mud's pixels are found in the picture with all ground
+    detail off (brown: red over green over blue, dark), then the same pixels with ground detail
+    on, and with the materials on too: neither makes them much lighter or bluer. Before:
+    104 86 47 against 84 64 24 (ground detail), and the materials' sheen on top."""
+
+    NAME = "test-mud"
+    WARP = ("-1509.3", "9.2", "-673.7", "29.5")   # the car where the owner's camera stood, facing the pond and the bridge
+    MUD = "(u.r>u.g && u.g>u.b && u.r-u.b>0.12 && u.r<0.45 && (u.r+u.g+u.b)/3<0.35) ? 1 : 0"
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *a], capture_output=True)
+
+        def script(run):
+            time.sleep(6)
+            ctl("warp", *cls.WARP); time.sleep(8)
+            ctl("freeze"); time.sleep(2)
+            ctl("shot", "on")
+            ctl("ground"); time.sleep(1.5); ctl("shot", "off"); ctl("ground"); time.sleep(1.5)
+            ctl("materials"); time.sleep(1.5); ctl("shot", "mat"); ctl("materials")
+            ctl("freeze")
+
+        drive(cls.NAME, shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script, enter_env={"MM2_TRAFFIC": "0"})
+        cls.dir = run_dir(cls.NAME)
+
+    def mean(self, shot, channel):
+        """The mean of a channel ('r', 'g', 'b' or 'lum') of `shot` over the mud's pixels (as the picture "off" shows them), 0..255."""
+        expr = {"r": "u.r", "g": "u.g", "b": "u.b", "lum": "(u.r+u.g+u.b)/3"}[channel]
+        mask = ["(", str(self.dir / "off.png"), "-fx", self.MUD, ")"]
+        q = lambda args: float(subprocess.run(["magick"] + args + ["-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout or "nan")
+        both = q([str(self.dir / f"{shot}.png"), "-fx", expr] + mask + ["-compose", "multiply", "-composite"])
+        return 255 * both / q(mask[1:-1])
+
+    def test_the_mud_stays_mud(self):
+        share = float(subprocess.run(["magick", str(self.dir / "off.png"), "-fx", self.MUD,
+                                      "-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout)
+        self.assertGreater(share, 0.03, "no mud in the picture: not at the pond")
+        off = {c: self.mean("off", c) for c in ("r", "g", "b", "lum")}
+        for shot in ("on", "mat"):
+            got = {c: self.mean(shot, c) for c in ("r", "g", "b", "lum")}
+            print(f"\nthe mud ({share:.0%} of the picture), {shot}: {[round(got[c], 1) for c in 'rgb']} against ground detail off {[round(off[c], 1) for c in 'rgb']}")
+            with self.subTest(shot=shot):
+                self.assertLess(got["lum"], off["lum"] * 1.12, "the mud is lighter: sand")
+                self.assertLess(got["b"] - off["b"], 8.0, "the mud is bluer: a sheen")
+
+
 class TunnelCeiling(unittest.TestCase):
     """A tunnel's ceiling takes no mirror of the surroundings (the owner, 2026-11-29: "weird
     triangles" on the ceilings, changing while driving; research 108). In the Golden Gate

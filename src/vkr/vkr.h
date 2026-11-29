@@ -70,7 +70,8 @@ typedef struct {
 } vkr_draw;
 
 enum { VKR_MAT_NONE, VKR_MAT_WATER, VKR_MAT_LACQUER /* a detailed car: the player's class */, VKR_MAT_GLASS /* a see-through pane of a building */, VKR_MAT_GROUND /* road, pavement, grass */, VKR_MAT_PLANT /* tree: trunk and leaves */, VKR_MAT_PALM /* palm: the same, its trunk has rings */,
-       VKR_MAT_METAL /* bare or galvanized metal: poles, rails (enhanced option Materials, research 89) */, VKR_MAT_PAINTED /* painted street furniture and signs (the same) */ };
+       VKR_MAT_METAL /* bare or galvanized metal: poles, rails (enhanced option Materials, research 89) */, VKR_MAT_PAINTED /* painted street furniture and signs (the same) */,
+       VKR_MAT_EARTH /* unpaved ground: mud, dirt, gravel; ground without road paint (research 109) */ };
 
 typedef struct { float dir[3], color[3]; } vkr_light; /* directional; dir = the way the light travels */
 

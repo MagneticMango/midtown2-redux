@@ -4042,6 +4042,28 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Not yet: London's subway (the same code; not looked at); the Nvidia machine (a
       shader change, rule 5).
 
+109. **Mud drawn as yellow sand** (2026-11-29; the owner, at the pond by the Golden Gate: "the
+    part between water and grass looks very bright and wrong ... it does look more like sand").
+    - Reproduced in the owner's session (camera -1509.3 11.1 -673.7, every option on), the
+      shore (300x120 at 930,500): the game's renderer 75 59 21; ours 104 86 47; ground detail
+      off 84 64 24; materials off 102 82 20; reflections off 104 84 27. Two parts: the ground
+      detail made it lighter and yellow, the materials (their mirror of the surroundings) bluer.
+    - Cause, from the shader and the log ("ground map for s_grass2mud"): `s_grass2mud` starts
+      with `s_grass`, so it is ground (`VKR_MAT_GROUND`); the ground block tells road paint by
+      `own.r - own.b` (yellow lines), and brown mud passes: the paint ramp pushed it to fresh
+      yellow, chipped it (the dark blotches) and marked it `ground_paint`, which the materials
+      give a glossy class. The other unpaved ground of the archive is named alike:
+      `s_grassndirt`, `r2_dirt_walk`, `r2_dirtwalk_f`, `r1_gravel...`.
+    - Fix: `VKR_MAT_EARTH` (`vkr_texnames.h`: ground whose name has mud, dirt or gravel;
+      host test in `test_material.c`), flag 65536 for the shader: ground (grass blades and
+      grain stay), no paint, and the materials take it as rough as grass.
+    - Test `race -k PondMud` (the owner's place by warp `-1509.3 9.2 -673.7 29.5`, frozen; the
+      mud's pixels found in the picture with ground detail off): before, ground detail on
+      119 84 19 against 80 49 17 (failed: lighter); after, 80 49 17 and with the materials
+      81 50 19 (passed). Pictures `work/report/mud-*.png`.
+    - Not a regression of the day's water or ceiling changes: the paint test is from research
+      59; the owner had not stood there with ground detail on before.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |
