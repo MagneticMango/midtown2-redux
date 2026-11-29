@@ -59,6 +59,16 @@ each tagged version (finding 105).
   game draws them with its fog left off, so they stood out from the fogged city), and the
   bridges stay drawn while the game is paused (the game stops drawing them; with F7 they
   vanished). `[scene] Bridges`. [104]
+- **The sea and rivers keep the game's teal** in the modern look (the owner: ours was far
+  bluer). Their own colour is now the game's at about its own brightness; before, half of it
+  was a fixed blue-green and it came out at about 45 % of the game's brightness, so the sky's
+  mirror decided the colour. Near the quay in San Francisco the water's green went from 76
+  to 94 (the game's own: 86). The sky's reflection is as it was. [107]
+- **Water with depth and a livelier surface**: looking down into it the water is deeper and
+  darker, the troughs darker, and light passes through the crests turned to you, lighter
+  and greener in sunshine. Twelve finer trains of ripples, in scattered directions and at
+  the speed real waves of their size run, break the broad smooth sheets into small facets.
+  Chosen by the owner from three strengths. [107]
 - **Volumetric light reaches farther**: far lamps glow in the fog too, fading out beyond
   where the game's fog closes, instead of only the nearest few (`[vkr] VolumetricReach`,
   400 % of the fog's distance). [102]

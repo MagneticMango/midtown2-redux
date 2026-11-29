@@ -283,6 +283,18 @@ class Shaders(unittest.TestCase):
     def sources(self):
         return {f.name: re.sub(r"//[^\n]*", "", f.read_text()) for f in sorted((ROOT / "src/vkr/shaders").glob("*.*"))}
 
+    def test_water_keeps_its_colour_depth_and_chop(self):
+        """The water of the modern look (research 107, the owner's choices A and D2): the game's own
+        colour (no fixed blue-green mixed in), the depth and the finer chop switched on. The chop
+        has no picture test (a still of moving water measured it unreliably), so this reads it."""
+        frag = self.sources()["modern.frag"]
+        for name in ("WATER_CHOP", "WATER_GLOW", "WATER_DEPTH"):
+            with self.subTest(name=name):
+                self.assertRegex(frag, rf"#define {name} 1\.0\b")
+        self.assertIn("vec3 hue = lit;", frag)
+        self.assertIn("t * sqrt(9.81 * cfreq)", frag, "the chop's trains no longer run at the speed of deep-water waves")
+        self.assertNotIn("vec3(0.10, 0.42, 0.48)", frag, "the fixed blue-green is back in the water's colour")
+
     def test_no_sine_hash(self):
         """fract(sin(x) * large) runs out of digits for large x and differs between graphics cards."""
         for name, text in self.sources().items():

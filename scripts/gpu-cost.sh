@@ -16,7 +16,7 @@
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 NAME=${1:-cost}; [ $# -gt 0 ] && shift
-PLACE=${*:-66.5 0.5 85 40}
+PLACE=${*:-66.5 0.5 85 220}   # (the water view, facing the bay; 40 until research 107 faced the quay)
 BUSY=$(ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1)
 if [ -n "$BUSY" ] && [ "${MM2_COST_ANYWAY:-0}" != 1 ]; then
   sum=0; n=0; while [ $n -lt 10 ]; do sum=$((sum + $(cat "$BUSY"))); n=$((n + 1)); sleep 0.5; done

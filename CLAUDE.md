@@ -310,7 +310,9 @@ Things that will trip you:
   the start. Places (San Francisco, cruise start at 40 0 153 facing -z):
   - **Water view** (the owner's spot, 2026-11-21): on the quay looking over the bay to
     the bridge. Camera there 62.7 2.5 80.5 looking along x 0.643, z 0.745; the car about
-    6 m ahead of it, near 66.5 0.5 85.
+    6 m ahead of it, near 66.5 0.5 85: `warp 66.5 0.5 85 220` from the cruise start (40 faces the
+    quay; research 107). The bay's water there: `race -k WaterColour`; its colour, depth and chop
+    are `WATER_*` in `modern.frag` (the owner's choices A and D2).
   - 95 2 95 is in the bay (top-down view of the water for a moment).
   - 22 2 146 is on the boulevard among traffic.
   - **Chinatown** (the owner's spot, 2026-11-22): lantern lamps on both pavements, banners
@@ -535,7 +537,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `GameSettingResolution` and `AboveWindowResolution` (`Width=-1`: the game's 640x480 drawn by
   us; 1920x1440 in the 1280x960 window), `ResolutionMenu` (the F9 menu's resolution changed
   between two races: bars, a click through them, the orange notice; research 106),
-  `ValidationBars` (the layer at 1280x720 with bars), `MenuKeys` (the F9 menu's
+  `ValidationBars` (the layer at 1280x720 with bars), `FrameLimit` (the menu's frame limit to 30
+  and back), `WaterColour` (the bay keeps the game's teal; research 107), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
   driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
   `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the

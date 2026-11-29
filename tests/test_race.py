@@ -1114,6 +1114,50 @@ def enhanced_all_on(ini):
     return ini.replace("[vkr]\n", "[vkr]\n" + on, 1)
 
 
+class WaterColour(unittest.TestCase):
+    """The bay's water in the modern look keeps the game's teal (the owner, 2026-11-29: ours was
+    far bluer; research 107): at the water view, frozen, the water near the car is at least as
+    bright in green as the game's own water colour (our reflections off: the texture as the
+    game draws it), and not burnt out. Before: green 76 against 85, blue-dominated."""
+
+    NAME = "test-water"
+    BOX = "560x150+20+420"   # the water between the quay and the far shore, left of the car
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        game = run_dir(cls.NAME) / "game"
+
+        def ctl(*a):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *a], capture_output=True)
+
+        def script(name):
+            time.sleep(6)
+            ctl("warp", "66.5", "0.5", "85", "220"); time.sleep(6)   # the water view (CLAUDE.md): the car turned from the start's heading
+            ctl("freeze"); time.sleep(2)
+            cls.status = (game / "mm2fix.status").read_text().split()
+            ctl("shot", "water"); ctl("reflections"); time.sleep(1.5); ctl("shot", "plain"); ctl("reflections"); time.sleep(1)
+            ctl("freeze")
+
+        ini = shipped_ini() + "\n[warp]\nEnabled=1\n"
+        drive(cls.NAME, ini, 1, script=script, enter_env={"MM2_TRAFFIC": "0"})
+        cls.dir = run_dir(cls.NAME)
+
+    def rgb(self, shot):
+        out = subprocess.run(["magick", str(self.dir / f"{shot}.png"), "-crop", self.BOX, "+repage", "-format",
+                              "%[fx:mean.r*255] %[fx:mean.g*255] %[fx:mean.b*255]", "info:"], capture_output=True, text=True).stdout
+        return [float(x) for x in out.split()]
+
+    def test_the_water_keeps_the_games_teal(self):
+        dx, dz = float(self.status[7]), float(self.status[8])
+        self.assertTrue(dx > 0.5 and dz > 0.6, f"the camera does not look over the bay: {dx} {dz}")
+        ours, plain = self.rgb("water"), self.rgb("plain")
+        print(f"\nwater near the car: ours {ours}, the game's colour {plain}")
+        self.assertGreaterEqual(ours[1], plain[1] * 0.97, "our water is darker in green than the game's: the sky's blue decides its colour")
+        self.assertLess(ours[1], plain[1] * 1.4, "our water is burnt out")
+        self.assertGreater(ours[1] / ours[2], 0.74, "our water is blue, not teal")
+
+
 class FrameLimit(unittest.TestCase):
     """The F9 menu's frame rate limit ([display] MaxFps, at once): in a race lowered with the
     keys from the screen's refresh rate to 30, then raised back to it. Never to unlimited

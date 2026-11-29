@@ -3974,6 +3974,48 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Not yet: the Nvidia machine (the copy into the window changed: rule 5), a real screen
       of another shape than the test window, the owner's eye on the menu.
 
+107. **The water: the game's teal, depth and chop** (2026-11-29; the owner: "the original water
+    in the San Francisco map looks a lot more teal than ours which is way more blue", then
+    "the sky reflections are okay but the base color is too blue", then after the fix "some
+    more depth ... it looks very.. made out of flat tiles that move").
+    - Reproduced (runs `water-before`, `water-base`; the water view frozen with F7, the camera
+      facing the bay; pictures in `work/report/water/`). In the patch of water left of the car
+      (560x150 at 20,420, display values): the game's own renderer r 38 g 85 b 97 (green/blue
+      0.88); ours r 55 g 76 b 100 (0.76); ours with our reflections off r 40 g 85 b 98, the
+      game's colour. Ours with the reflection at 1 % (its own colour alone): r 17 g 38 b 45:
+      the right hue at about 45 % of the brightness. Cause, from the shader: the water's own
+      colour was half a fixed blue-green and was multiplied by a wave shading of about 0.45
+      and by the share the mirror does not take; so the sky's reflection (in linear light as
+      bright as the game's whole water in blue) decided the colour.
+    - Three base colours with the sky's reflection unchanged (runs `water-A`, `-B`, `-C`):
+      A the game's colour at about its own brightness (g 93, green/blue 0.79), B leaning
+      green (0.86), C greener (0.91). The owner chose A (`variants.png`).
+    - Then depth and chop, three strengths (runs `water-D1`, `-D2`, `-D3`,
+      `depth-variants.png`): the waves now give a height as well as a slope; looking down
+      the water is darker and less red, troughs darker, light passes through the crests
+      turned to the viewer (lighter, greener, more in sunshine); twelve finer trains (4.8 m
+      to 20 cm) in directions a golden angle apart, each at the deep-water speed sqrt(g k),
+      over a place bent by noise, faded out with distance sooner than the swell. The owner
+      chose D2 (`WATER_CHOP`, `WATER_GLOW`, `WATER_DEPTH` at 1.0 in `modern.frag`).
+    - Cost (AMD, the water view facing the bay, 1280x960 at 60 fps, `scripts/gpu-cost.sh`,
+      runs `water-A`, `water-D2`): the reflections row (it includes the water) 31 % (31 to
+      32) with A, 32 % (32 to 33) with D2; every part on 33 % both. About a point.
+    - `gpu-cost.sh`'s default place, "the water view", turned the car 40 degrees, which faces
+      the quay, not the bay; its earlier tables measured the quay. Now 220 (facing the bay).
+      The same turn in `Mirror` and `MenuKeys` is meant (the road, the quay).
+    - Tests: `race -k WaterColour` (the green near the car at least 97 % of the game's
+      colour, green/blue above 0.74; passed with A: 94 against 86, with D2: 96 against 86, and
+      the validation layer clean with D2; the colour before fails
+      it: 76 against 85); the static level reads the shader for the game's colour, the chop
+      at deep-water speed and the three strengths. The chop itself has no picture test: a
+      still of moving water measured its fine detail unreliably (the old water scored
+      higher than A, by the contrast of its dark base against the sky's streaks).
+    - The screenshots' hard colour steps come from gamescope's lossy picture format, not
+      from the game: our window picture is 8 bits per channel (format 44), and the measured
+      patch holds 2690 colours.
+    - Not yet: the Nvidia machine (a shader change, rule 5); London's Thames and the
+      fountains (the same code, not looked at); night and rain on the water.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

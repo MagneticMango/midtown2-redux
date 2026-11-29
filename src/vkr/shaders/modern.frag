@@ -434,7 +434,14 @@ void main()
             // is worked out exactly; ripples too fine for their distance are faded out.
             float t = fr.misc.z, dist = distance(vworld, fr.cam.xyz);
             vec2 p = vworld.xz + 2.5 * vec2(patches(vworld.xz * 0.045), patches(vworld.zx * 0.045 + 9.0));
+            // (research 107: the depth of the water and its finer chop, after the owner's look:
+            // "flat tiles that move". WATER_CHOP: the finer ripples, WATER_GLOW: light through
+            // the crests, WATER_DEPTH: deeper and darker looking down, darker troughs.)
+            #define WATER_CHOP 1.0
+            #define WATER_GLOW 1.0
+            #define WATER_DEPTH 1.0
             vec2 slope = vec2(0.0);
+            float height = 0.0; // metres above the mean surface, as far as the waves' sum goes
             float freq = 0.22, steep = 0.12, turn = 0.6;
             for (int i = 0; i < 8; i++) {
                 vec2 d = vec2(cos(turn), sin(turn));
@@ -442,7 +449,22 @@ void main()
                 float keep = 1.0 / (1.0 + dist * freq * 0.02);
                 // sharpened crests: the slope of sin(ph) pushed towards the crest
                 slope += d * steep * keep * cos(ph) * (1.0 + 0.35 * sin(ph));
+                height += steep / freq * keep * sin(ph);
                 freq *= 1.62; steep *= 0.93; turn += 2.2;
+            }
+            // The chop: twelve finer trains (4.8 m down to 20 cm) in scattered directions (the
+            // golden angle apart), each at the speed deep water gives a wave of its length
+            // (sqrt(g k)), over a place bent by its own noise. They break the swell's broad
+            // smooth sheets into many small facets. Faded out sooner with distance than the swell.
+            vec2 q = vworld.xz + 0.9 * vec2(patches(vworld.xz * 0.21 + 3.0), patches(vworld.zx * 0.21 + 5.0));
+            float cfreq = 1.3, csteep = 0.05 * WATER_CHOP, cturn = 0.3;
+            for (int i = 0; i < 12; i++) {
+                vec2 d = vec2(cos(cturn), sin(cturn));
+                float ph = dot(d, q) * cfreq + t * sqrt(9.81 * cfreq) + float(i) * 2.3;
+                float keep = 1.0 / (1.0 + dist * cfreq * 0.05);
+                slope += d * csteep * keep * cos(ph) * (1.0 + 0.5 * sin(ph));
+                height += csteep / cfreq * keep * sin(ph);
+                cfreq *= 1.33; csteep *= 0.9; cturn += 2.39996;
             }
             if (fr.local.z > 0.0) slope += rain_rings(vworld.xz, t) * 0.5 * fr.local.z / (1.0 + dist * 0.04); // rain on the water
             vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -475,9 +497,22 @@ void main()
             vec3 mean = vec3(0.0);
             for (int i = 0; i < 4; i++) mean += textureLod(tex, vuv + vec2(0.37, 0.61) * float(i), 16.0).rgb * 0.25;
             vec3 lit = (flags & 2) != 0 ? vcol.rgb * mean : c.rgb;
-            float lum = dot(lit, vec3(0.3, 0.5, 0.2));
-            vec3 hue = mix(lit, vec3(0.10, 0.42, 0.48) * lum * 3.0, 0.5);
-            c.rgb = hue * (0.38 + 0.5 * pow(1.0 - facing, 2.0) + 0.9 * clamp(dot(n.xz, -view.xz) , 0.0, 1.0)) * (1.0 - amount);
+            // (research 107, the owner's choice of three: the game's own colour at about its own
+            // brightness, the waves' light and shade around it. Before, half of it was a fixed
+            // blue-green and it came out at about 45 % of the game's brightness, so the sky's
+            // mirror decided the colour: blue where the game's water is teal.)
+            vec3 hue = lit;
+            float shade = 0.85 + 0.3 * pow(1.0 - facing, 2.0) + 0.6 * clamp(dot(n.xz, -view.xz), 0.0, 1.0);
+            // Depth (research 107): looking down into it the water is deeper, darker and less red;
+            // the troughs darker; light passes through the crests turned to the viewer, lighter
+            // and greener, more in sunshine.
+            float crest = clamp(height / 0.9, -1.0, 1.0);
+            float toward = clamp(dot(n.xz, -view.xz) * 3.0, 0.0, 1.0);
+            shade *= 1.0 - WATER_DEPTH * (0.25 * facing * facing + 0.18 * max(-crest, 0.0));
+            vec3 deep = mix(vec3(1.0), vec3(0.80, 0.97, 0.92), clamp(WATER_DEPTH * facing, 0.0, 1.0));
+            float through = WATER_GLOW * max(crest, 0.0) * (0.35 + 0.65 * toward) * (0.5 + 0.5 * sun);
+            vec3 glow = lit * vec3(0.55, 1.35, 1.05) * through * 0.6;
+            c.rgb = (hue * deep * shade + glow) * (1.0 - 0.6 * amount);
         } else if (kind == 4 && (flags & 512) == 0) {
             // Traffic: simple models, paint and glass in one texture, normals not made for
             // this. Only a weak, soft sheen by each flat face, strongest at flat angles.
