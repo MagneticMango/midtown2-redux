@@ -77,6 +77,11 @@ each tagged version (finding 105).
 
 ### Fixes
 
+- **The Golden Gate's cut end stays in the fog** with the reshaped fog on. The game stops
+  drawing the bridge's deck at about 900 m, three quarters into its fog; the reshaped fog
+  left that distance twice as clear as the game does, and the cut showed in mid-air. From
+  half its range the fog now turns back into the game's, which it is from there on; the
+  city nearer than about 800 m stays as clear as before. Chosen by the owner from stills. [110]
 - **Mud looks like mud again**, not yellow sand (the shore of the pond by the Golden Gate;
   also dirt paths and gravel). With ground detail on, its brown was taken for yellow road
   paint: brightened, chipped and given paint's sheen by the physical materials. Unpaved

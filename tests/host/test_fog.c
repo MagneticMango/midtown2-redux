@@ -25,7 +25,16 @@ int main(void)
     CHECK(fog_seen(0.0f, 0.0f, e) < 1e-6f, "at the fog's end: nothing seen (the edge stays hidden)");
     CHECK(fog_seen(0.02f, 0.0f, e) < 0.05f, "close to the end: next to nothing seen");
     CHECK(NEAR(fog_seen(0.5f, 0.0f, e), 0.875f, 1e-4f), "half way: 0.875 seen against the game's 0.5");
-    CHECK(fog_seen(0.25f, 0.0f, e) > 0.25f + 0.3f, "three quarters of the way: far clearer than the game's");
+    /* research 109: the game stops drawing at about three quarters of its fog (the Golden Gate's
+     * deck at 900 m of 600 to 1000): from half the range the game's own fog comes back, from three
+     * quarters it is the game's, so that its edge shows no more than in the game */
+    CHECK(fog_seen(0.6f, 0.0f, e) > 0.6f + 0.3f, "two fifths of the way: far clearer than the game's");
+    CHECK(NEAR(fog_seen(0.25f, 0.0f, e), 0.25f, 1e-4f), "three quarters of the way: the game's (where it stops drawing)");
+    CHECK(NEAR(fog_seen(0.1f, 0.0f, e), 0.1f, 1e-4f), "beyond: the game's");
+    CHECK(fog_seen(0.4f, 0.0f, e) > 0.4f + 0.1f && fog_seen(0.4f, 0.0f, e) < 0.875f, "between: on its way back to the game's");
+    fog_values(1.0f, 1.0f, 1, e);
+    CHECK(NEAR(fog_seen(0.25f, 300.0f, e), 0.25f, 1e-4f), "low fog: on a hill too the game's from three quarters on");
+    fog_values(1.0f, 0.0f, 0, e);
     {
         float last = 2.0f; int monotone = 1;
         for (g = 1.0f; g >= 0.0f; g -= 0.01f) { float s = fog_seen(g, 0.0f, e); if (s > last + 1e-6f) monotone = 0; last = s; }

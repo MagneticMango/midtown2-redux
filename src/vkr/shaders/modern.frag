@@ -126,6 +126,7 @@ float fog_seen(float game, float y)
     float late = pow(f, 1.0 + 2.0 * fr.enh[3].x); // FOG_LATE
     float low = exp(-max(y - 0.0, 0.0) / 60.0); // FOG_GROUND, FOG_THIN
     float h = late * (1.0 - fr.enh[3].y + fr.enh[3].y * low);
+    h = mix(h, f, smoothstep(0.5, 0.75, f)); // FOG_GAME_FROM, FOG_GAME_TO: the game's fog again where it stops drawing (research 109)
     return 1.0 - clamp(max(h, smoothstep(0.8, 1.0, f)), 0.0, 1.0); // FOG_END_FROM: the end stays hidden
 }
 

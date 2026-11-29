@@ -395,7 +395,9 @@ Things that will trip you:
   In its place the game's own fog is reshaped (`[vkr] Fog`, `FogStrength`, `FogLow`;
   `scripts/ctl.sh <run> fog`; research 95): `src/vkr/fog.h` (`fog_seen`, host test
   `test_fog.c`, the static level checks `modern.frag`'s copy), `frame_ubo.enh[3]`: clear
-  for longer, closing in towards the fog's end, which stays hidden; in the game's fog and
+  for longer, closing in towards the fog's end, which stays hidden; from half the range back
+  to the game's fog, which it is from three quarters on (`FOG_GAME_FROM`, `FOG_GAME_TO`,
+  research 110: the game stops drawing the Golden Gate's deck there; `race -k PondMud`); in the game's fog and
   rain it is off. It acts only on draws the game fogs (the pause panel stays out).
   `race -k Fog` (paused at the mark: the far city clearer, near things not; in fog weather nothing).
   Race classes that pause at the mark (`paused_at_ggb`) and a few others run with `[vkr]
@@ -540,8 +542,8 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   `ValidationBars` (the layer at 1280x720 with bars), `FrameLimit` (the menu's frame limit to 30
   and back), `WaterColour` (the bay keeps the game's teal; research 107), `TunnelCeiling` (the Golden Gate
   turnaround tunnel: the ceiling takes no mirror with the materials on; research 108), `PondMud`
-  (the pond by the Golden Gate: its muddy shore stays brown with ground detail and materials;
-  research 109), `MenuKeys` (the F9 menu's
+  (the pond by the Golden Gate: its muddy shore stays brown with ground detail and materials,
+  and the bridge's cut end stays in the fog with the reshaped fog; research 109, 110), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
   driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
   `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the

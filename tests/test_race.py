@@ -1994,14 +1994,18 @@ class Fog(unittest.TestCase):
 
     def test_the_far_city_clearer(self):
         """The city seen through the pause panel lies in the fog's range: 1.18 times the detail
-        and 1.11 times as far from the sky's colour in the stills of research 95."""
+        and 1.11 times as far from the sky's colour in the stills of research 95. Since research
+        109 the fog turns back into the game's from half its range (the game stops drawing at
+        three quarters, and the cut showed): much of that city is beyond, so its colour is now
+        held only to be no hazier than the game's (0.098 against 0.100 measured, 1.11 before)."""
         d, box = self.dir["day"], GGB_CITY[1]
         sky = colour_mean(d / "off1.png", GGB_CITY_SKY[1])
         on, off, again = (detail(d / f"{s}.png", box) for s in ("on1", "off1", "off2"))
         self.assertGreater(on, 1.1 * off, f"fine detail {on:.4f} with the fog reshaped, {off:.4f} without ({again:.4f} a second later)")
         c_on, c_off = colour_mean(d / "on1.png", box), colour_mean(d / "off1.png", box)
         to_sky = lambda c: sum((a - b) ** 2 for a, b in zip(c, sky)) ** 0.5
-        self.assertGreater(to_sky(c_on), 1.05 * to_sky(c_off), f"colour {c_on} with the fog reshaped, {c_off} without; the sky {sky}")
+        print(f"\nthe far city: fine detail {on:.4f} reshaped, {off:.4f} the game's; from the sky's colour {to_sky(c_on):.4f}, {to_sky(c_off):.4f}")
+        self.assertGreater(to_sky(c_on), 0.95 * to_sky(c_off), f"colour {c_on} with the fog reshaped, {c_off} without; the sky {sky}")
 
     def test_the_hillside_unchanged(self):
         """The hillside left of the panel is nearer than where the fog starts (research 95: 0.0183
@@ -2389,6 +2393,7 @@ class PondMud(unittest.TestCase):
             ctl("shot", "on")
             ctl("ground"); time.sleep(1.5); ctl("shot", "off"); ctl("ground"); time.sleep(1.5)
             ctl("materials"); time.sleep(1.5); ctl("shot", "mat"); ctl("materials")
+            ctl("fog"); time.sleep(1.5); ctl("shot", "fog"); ctl("fog")
             ctl("freeze")
 
         drive(cls.NAME, shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script, enter_env={"MM2_TRAFFIC": "0"})
@@ -2413,6 +2418,20 @@ class PondMud(unittest.TestCase):
             with self.subTest(shot=shot):
                 self.assertLess(got["lum"], off["lum"] * 1.12, "the mud is lighter: sand")
                 self.assertLess(got["b"] - off["b"], 8.0, "the mud is bluer: a sheen")
+
+    def test_the_bridges_end_stays_in_the_fog(self):
+        """The Golden Gate's deck ends where the game stops drawing it, about 900 m off, three
+        quarters into the game's fog (600 to 1000 m by day). The reshaped fog (the enhanced option
+        Fog) left it twice as clear as the game's fog does and the cut showed (the owner,
+        2026-11-29; research 109); from half the fog's range it now hands back to the game's
+        fog. The deck's last metres (in this view x 810 to 830, its tip at about 830): nearly as
+        faded as in the game's fog (before: about 45 against 0 in the stills, research 109)."""
+        red = lambda shot: 255 * float(subprocess.run(["magick", str(self.dir / f"{shot}.png"), "-crop", "20x60+810+280", "+repage", "-fx", "r-b",
+                                                        "-format", "%[fx:maxima]", "info:"], capture_output=True, text=True).stdout)
+        game_fog, reshaped = red("on"), red("fog")
+        print(f"\nthe bridge's end, red over blue: the game's fog {game_fog:.0f}, reshaped {reshaped:.0f}")
+        self.assertGreater(red("off"), 8, "no bridge's end in the picture: the view has moved")
+        self.assertLess(reshaped, game_fog + 25, "the reshaped fog shows the end of the bridge")
 
 
 class TunnelCeiling(unittest.TestCase):

@@ -4064,6 +4064,36 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Not a regression of the day's water or ceiling changes: the paint test is from research
       59; the owner had not stood there with ground detail on before.
 
+110. **The Golden Gate's deck cut off in mid-air** (2026-11-29; the owner, at the same pond:
+    "it is very visible where in the distance the golden gate bridge is not loaded anymore.
+    Before that it was kind of covered by the fog").
+    - Reproduced: in the owner's session the deck's last metres, red over blue: the game's
+      renderer 3 and 0 (x 810, 825), our original look about as faded, ours 45 and 20.
+      Switched off one at a time: only the enhanced option Fog (research 95) gave the game's
+      fade back (5 and -8); sky, materials, reflections, exposure, smoothing, motion blur,
+      shadows, AO, volumetric light, bloom, flare, lights, city batching changed nothing.
+      (Read wrongly by eye at first as "fog makes no difference"; the numbers said otherwise.)
+    - Cause: the game's fog by day in San Francisco runs from 600 to 1000 m ("views of the
+      last frame" in `mm2fix.log`); the deck ends about three quarters in (game visibility
+      0.25, about 900 m). The reshaped fog (f cubed) left 0.58 there. It brought its own fog
+      back only from 80 % of the range (`FOG_END_FROM`), after the cut. Three variants that
+      ended the fog sooner (full at 93 %, 90 %: runs `fog-F1`, `fog-F2`) changed nothing at the
+      deck: there the reshaped value still won. One experiment, `[lod] Scale=400` (nothing
+      beyond 1200 m instead of 900, run `fog-L4`): the deck ends where it did, only cables
+      farther out show faintly; so the cut is the game's drawing of the city, not module lod.
+      At a second spot 40 m off the game's own renderer shows the cut too, fainter.
+    - Fix (the owner's choice of G1 and G2, `work/report/fog-variants.png`): from half the
+      range (`FOG_GAME_FROM` 0.5) the reshaped fog turns back into the game's, which it is from
+      three quarters on (`FOG_GAME_TO` 0.75); `fog.h`, host test `test_fog.c`, the static level
+      checks the shader's copy. At the deck's tip: game 0, before 45, G1 18, G2 39.
+    - Tests: `race -k PondMud` (the bridge's end with and without the option, x 810 to 830):
+      without the fix 78 against 16 (failed), with it 34 against 14 (passed). `race -k Fog`:
+      the far city through the pause panel at the mark is much of it beyond three quarters
+      now; its fine detail still 1.11 times the game's (0.0080 against 0.0072), its colour no
+      longer farther from the sky's (0.0669 against 0.0650; 1.11 times in research 95), so
+      that check now asks only for no more haze than the game's. `Sky`, `Colours`,
+      `Validation` pass.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

@@ -128,7 +128,8 @@ Modern look (experimental)
   clear sky worked out from the sun's height, the sun's disc and glow; the
   game's clouds, dawn, dusk, night, fog and rain skies stay; [vkr] Sky, SkyStrength);
   the distance fog reshaped (the view clear for longer, the fog closing in only towards
-  its end; [vkr] Fog, FogStrength, FogLow); volumetric light (in the game's fog and rain
+  its end; from half its range back to the game's own fog, which hides where the game
+  stops drawing; [vkr] Fog, FogStrength, FogLow); volumetric light (in the game's fog and rain
   only: street lamps, traffic lights and car lights light up the fog round them; [vkr]
   Volumetric, VolumetricStrength, VolumetricReach: how far out lamps glow); a lens flare (with the sun in view by day, crisp
   ghosts of the lens along the line from the sun through the centre, nothing blurred;
