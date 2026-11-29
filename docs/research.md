@@ -4094,6 +4094,51 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       that check now asks only for no more haze than the game's. `Sky`, `Colours`,
       `Validation` pass.
 
+111. **Flickering sheets across the picture in police chases** (2026-11-29; the owner, playing
+    the 0.9 kit: "HEAVY graphical glitches ... Evening foggy with police on", "heavy flickering",
+    "it's with the old renderer and the new one", "not when the game is paused").
+    - Reproduced in the owner's session: of six screenshots a second apart one was a flat
+      grey-brown sheet over most of the picture; at another place a green one cutting across
+      it; with F10 (the game's own renderer) the same. Frame dumps (`work/report/sheet/`): in
+      each, three to twelve draws of a police car's wheels (texture `vpcop_whl`) carried
+      world matrices of NaN or about 10^36 to 10^38; the car's body was placed normally.
+    - A first lead was wrong: the wheel's angle (+0x1E4) grows by spin x frame time and the
+      matrix is built with x87 fsin/fcos, which return their argument beyond 2^63; a diagnostic
+      (module wheelwatch, since removed) wrapped the wheel's update (0x4D34E0) and the
+      drivetrain's (0x4D9E90), and in a chase with 12,700 broken matrices no spin went above
+      139 rad/s (run of the owner's, `work/report/sheet2/chase1-mm2fix.log`).
+    - The call stack of the first broken matrices (module worldguard logs it): 0x4CE4C9,
+      0x4CE504, 0x4CE53F, 0x4CE57B, the four wheel draws of the car's draw (0x4CE040), from the
+      city's object drawing (0x446000). The car's draw reads the wheels' matrices from the car's
+      physics object (car +0x1C), its wheels at +0x4B8, +0x724, +0x990, +0xBFC, each matrix at
+      +0x24. Logged at the first broken draw (`chase3-mm2fix.log`): the physics object a real
+      one (class table 0x5B2C74, "vehCarSim"), its four wheels real (0x5B2DCC, "vehWheel"),
+      the body placed at -415.5 58.9 -525.5, the four wheels' matrices random memory, the same
+      values every time; the same car at the same place in all three of the owner's chases and
+      in the first frame dump. A police car parked beside a hill street whose wheels the game
+      has not written (hypothesis: it writes them once the car comes to life).
+    - Ours or the game's: the car's draw takes a version 0 to 3; version 0 is the body only.
+      The game draws beyond 200 m only version 0 and nothing beyond 300 m; module lod (300 %)
+      makes that 600 and 900 m. Test (runs `lod-100`, `lod-300`, police on, the
+      car warped to the owner's place 293 m from it, facing it): with the game's distances 0
+      broken-wheel draws (and 0 at 120 and 60 m, where the police were awake and driving); with
+      300 % 1,052 in 12 s. Reproduced: caused by our module lod, which drew a car the game would
+      have drawn without wheels. Whether the game shows such wheels within 200 m of a car not
+      yet woken was not seen (at 60 m the police had woken).
+    - Fix: module lod wraps the car's draw; a car whose four wheel matrices are not all fit to
+      draw with (`wheels_placed` in `worldguard.h`, host test `test_worldguard.c`) is drawn in
+      version 0, as the game would draw it there. The log line "lod: a car whose wheels the
+      game has not placed is drawn in its lowest version". Safety net: module worldguard (on)
+      leaves out any draw of untransformed vertices while the world matrix is broken (NaN or
+      beyond 10^5; the largest element of a sane one in five frames was 1325), with its own
+      switch and a test switch; its hooks are installed last and so run first.
+    - Tests: `race -k ParkedPolice` (the owner's place, police on: 0 broken matrices reach the
+      device, no sheet in six pictures, the lod line present; passed), `race -k WorldGuard`
+      (`TestBreak=50`: without the guard 1 of 6 pictures with a sheet in ours and in the
+      game's, with it 0 of 6 and 71,964 draws left out; passed).
+    - The warp test aid sometimes replaces only three copies of the car's place and the game
+      puts the car back (runs `holes-all`, `lod-100`): the class retries until the camera is there.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

@@ -94,7 +94,14 @@ Recommendations and FAQ
 Detail from further away
   The game shows buildings, props and cars in full detail only up to 70 m. Module lod
   makes that three times as far ([lod] Scale=300 in mm2fix.ini; 100 = the game's own,
-  Enabled=0 switches it off). Tried on one machine only.
+  Enabled=0 switches it off). Tried on one machine only. A parked police car the game
+  has not woken yet is drawn without wheels, as the game itself draws it from afar (its
+  wheels were drawn as flickering sheets across the picture before 0.9).
+
+Broken positions left out
+  Module worldguard leaves out anything the game asks to draw at a broken position (not
+  a number, or far beyond the city): one such wheel covers the whole picture. On in the
+  kit ([worldguard] Enabled=0 switches it off); mm2fix.log counts what it left out.
 
 Modern look (experimental)
   On as installed, with every part (see "The F9 menu" above). In a race press F9: a menu with every graphics

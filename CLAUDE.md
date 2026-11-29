@@ -161,7 +161,15 @@ Things that will trip you:
   exception handler around each AI object's update: a fault was caught and the game went
   on. The `EXCEPTION` record just above it in `mm2fix.log` says where (research 43).
 - Module `lod` (`[lod] Scale`, percent) multiplies the distances at which the game
-  changes an object's version (research 67); on in the kit.
+  changes an object's version (research 67); on in the kit. It also wraps the car's draw
+  (`GAME_CARMODEL_DRAW`): a car whose wheels the game has not placed (a parked police car
+  not yet woken, at -415.5 58.9 -525.5 in San Francisco) is drawn in its lowest version,
+  without wheels (research 111; `race -k ParkedPolice`).
+- Module `worldguard` (on; research 111) leaves out draws of untransformed vertices while the
+  world matrix is broken (NaN, or beyond `WORLD_LIMIT`); last in the module table, so its hooks
+  run first. The log line "worldguard: broken world matrices from the game so far"; the first
+  few give the game's call stack. `[worldguard] Guard=0` lets them through, `TestBreak=n`
+  (test switch) breaks every n-th world matrix; `race -k WorldGuard`.
 - Fast race start (research 90): module racesetup (test aid, `[racesetup] Enabled=1`, `Time`
   0-3, `Weather` 0-3, `Cops`/`Traffic`/`Pedestrians` percent) sets the race in the game's
   memory; `MM2_FAST=1 scripts/enter-race.sh` then needs only Quick Race and Go Drive.
@@ -541,7 +549,9 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   between two races: bars, a click through them, the orange notice; research 106),
   `ValidationBars` (the layer at 1280x720 with bars), `FrameLimit` (the menu's frame limit to 30
   and back), `WaterColour` (the bay keeps the game's teal; research 107), `TunnelCeiling` (the Golden Gate
-  turnaround tunnel: the ceiling takes no mirror with the materials on; research 108), `PondMud`
+  turnaround tunnel: the ceiling takes no mirror with the materials on; research 108), `ParkedPolice` (police on, 293 m from the
+  parked police car: no broken matrix reaches the device; research 111), `WorldGuard` (the test
+  switch: sheets without the guard, none with it), `PondMud`
   (the pond by the Golden Gate: its muddy shore stays brown with ground detail and materials,
   and the bridge's cut end stays in the fog with the reshaped fog; research 109, 110), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no

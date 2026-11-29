@@ -2997,7 +2997,7 @@ addr	size	name	provenance	note
 004d2720	729			
 004d2a00	2621			
 004d3440	146			
-004d34e0	2681			
+004d34e0	2681	wheel_update	manual	a wheel's update: in the class table beside wheel_class_name (0x5B2DD4 holds it, 0x5B2DF8 the name function); adds frame time x spin rate (+0x23C) to the angle (+0x1E4) and builds the wheel's matrix (+0x24) from it (research 111; mm2hook: vehWheel::Update)
 004d3f60	28			
 004d3f80	167			
 004d4030	89			
@@ -3006,6 +3006,7 @@ addr	size	name	provenance	note
 004d4110	165			
 004d41c0	458			
 004d4390	33			
+004d43c0		wheel_class_name	manual	returns \"vehWheel\" (research 111)
 004d43d0	236			
 004d44c0	200			
 004d4590	93			
@@ -3143,8 +3144,8 @@ addr	size	name	provenance	note
 004d9e00	24			
 004d9e20	21			
 004d9e40	9			
-004d9e50	53			
-004d9e90	1759			
+004d9e50	53	drivetrain_add_wheel	manual	puts a wheel into the list at +0x28 (count +0x24, at most 4: \"Too many wheels\") (research 111)
+004d9e90	1759	drivetrain_update	manual	sets each driven wheel's spin rate (+0x23C) from its +0x38 times the split +0x3C or 1/+0x3C; the only store to a wheel's +0x23C while driving (research 111)
 004da570	82			
 004da5d0	33			
 004da610	110			

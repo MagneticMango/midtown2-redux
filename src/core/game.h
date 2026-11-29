@@ -506,4 +506,25 @@
 #define GAME_ROOT_USE 0x401720
 #define GAME_ROOT_PAUSED (GAME_ROOT + 0x48)
 
+/* The wheels (research 111: a parked police car's wheels drawn as sheets). A wheel's matrix
+ * is at its +0x24 (0x4D34E0, the wheel's update, builds it there; the class table holding
+ * 0x4D43C0, which returns "vehWheel", has 0x4D34E0 at 0x5B2DD4). */
+/* GAME_CARMODEL_DRAW (our map: vehCarModel::Draw, 0x4CE040, thiscall, one argument: ret 4)
+ * draws a car's four wheels with the matrices of the wheels inside the car's physics object:
+ * the object at +0x1C of the drawn car, the wheels at +0x4B8, +0x724, +0x990, +0xBFC of it, each
+ * wheel's matrix at its +0x24 (Ghidra: it passes +0x4DC, +0x748, +0x9B4, +0xC20 to 0x4CE840,
+ * which copies twelve floats into the world matrix). The physics object's class table is
+ * 0x5B2C74: its slot +0x2C (0x5B2CA0) holds 0x4CCF10, which returns "vehCarSim", and the
+ * constructor 0x4CB660 writes 0x5B2C74 as the object's first word. The wheel's class table is
+ * 0x5B2DCC (its +0x2C, 0x5B2DF8, holds 0x4D43C0: "vehWheel"). */
+#define GAME_CARMODEL_DRAW 0x4CE040
+#define GAME_CARMODEL_SIM 0x1C
+#define GAME_CARSIM_WHEEL0 0x4B8   /* the car's physics' four wheels (the draw reads their matrices at +0x24) */
+#define GAME_CARSIM_WHEEL1 0x724
+#define GAME_CARSIM_WHEEL2 0x990
+#define GAME_CARSIM_WHEEL3 0xBFC
+#define GAME_CARSIM_VTABLE 0x5B2C74
+#define GAME_WHEEL_VTABLE 0x5B2DCC
+#define GAME_WHEEL_MATRIX 0x24
+
 #endif

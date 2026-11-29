@@ -131,3 +131,7 @@ addr	name	note
 00579820	ships_draw	the Thames ships' draw (slot +4 of the class table 0x5B61F8): per ship its place, a version by distance, then prop_draw through 0x579540; root list, fog off, drawn while paused (research 104: draw-site dump of run ldnday)
 00579540	ships_draw_one	calls prop_draw 0x4415E0 for one ship (research 104)
 005b61f8	ships_vtable	class table of the object holding the ships: slot +4 is ships_draw (found by searching the exe for 0x579820, research 104)
+004d34e0	wheel_update	a wheel's update: in the class table beside wheel_class_name (0x5B2DD4 holds it, 0x5B2DF8 the name function); adds frame time x spin rate (+0x23C) to the angle (+0x1E4) and builds the wheel's matrix (+0x24) from it (research 111; mm2hook: vehWheel::Update)
+004d9e90	drivetrain_update	sets each driven wheel's spin rate (+0x23C) from its +0x38 times the split +0x3C or 1/+0x3C; the only store to a wheel's +0x23C while driving (research 111)
+004d9e50	drivetrain_add_wheel	puts a wheel into the list at +0x28 (count +0x24, at most 4: "Too many wheels") (research 111)
+004d43c0	wheel_class_name	returns "vehWheel" (research 111)

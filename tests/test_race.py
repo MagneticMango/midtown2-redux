@@ -2,6 +2,7 @@
 
 A frame-capped gamescope window on the desktop, the owner's settings (maximum detail and
 densities, display and HUD scaling), no police. Each class is one game start."""
+import math
 import os
 import shutil
 import re
@@ -2432,6 +2433,110 @@ class PondMud(unittest.TestCase):
         print(f"\nthe bridge's end, red over blue: the game's fog {game_fog:.0f}, reshaped {reshaped:.0f}")
         self.assertGreater(red("off"), 8, "no bridge's end in the picture: the view has moved")
         self.assertLess(reshaped, game_fog + 25, "the reshaped fog shows the end of the bridge")
+
+
+def flat_tiles(png, top=640):
+    """How many 160x160 tiles of the picture's upper part are one flat colour (a sheet across the
+    picture: research 111; the city, the sky and the road all have some texture)."""
+    out = subprocess.run(["magick", str(png), "-crop", f"1280x{top}+0+0", "+repage", "-crop", "160x160",
+                          "-format", "%[fx:standard_deviation*255 < 2.5 ? 1 : 0]\n", "info:"], capture_output=True, text=True).stdout
+    return sum(int(x) for x in out.split())
+
+
+class ParkedPolice(unittest.TestCase):
+    """A police car parked in San Francisco (at -415.5 58.9 -525.5) keeps four wheels whose
+    matrices the game has not written, random memory, until it comes to life (research 111).
+    The game draws it only in its lowest version, without wheels, from that far; with module
+    lod's longer distances it was drawn with wheels, and each wheel became a sheet across the
+    picture: the owner's flickering in police chases. With police on, the car about 293 m from
+    it and facing it (the owner's place), standing 15 s: no broken world matrix reaches the
+    device (module worldguard counts them) and lod says it drew such a car without wheels.
+    Before the fix the same stand gave 1052 draws of broken wheels in 12 s (run lod-300)."""
+
+    NAME = "test-parkedpolice"
+    WARP = ("-128.1", "1.4", "-476.4")
+    COP = (-415.5, -525.5)
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *a], capture_output=True)
+        game = run_dir(cls.NAME) / "game"
+
+        def script(run):
+            time.sleep(5)
+            h = lambda dx, dz: 180 - math.degrees(math.atan2(dx, -dz))
+            for attempt in range(4):   # (the warp test aid sometimes misses a copy of the car's place and the game puts it back)
+                st = (game / "mm2fix.status").read_text().split()
+                turn = (h(cls.COP[0] - float(cls.WARP[0]), cls.COP[1] - float(cls.WARP[2])) - h(float(st[7]), float(st[8]))) % 360
+                ctl("warp", *cls.WARP, f"{turn:.1f}"); time.sleep(4)
+                st = (game / "mm2fix.status").read_text().split()
+                if math.hypot(float(st[2]) - float(cls.WARP[0]), float(st[4]) - float(cls.WARP[2])) < 15:
+                    break
+            time.sleep(11)
+            cls.status = (game / "mm2fix.status").read_text().split()
+            for i in range(6):
+                ctl("shot", f"s{i}")
+
+        drive(cls.NAME, shipped_ini() + "\n[warp]\nEnabled=1\n", 1, script=script, enter_env={"MM2_COPS": "1"})
+        cls.dir, cls.log = run_dir(cls.NAME), fixlog(cls.NAME)
+
+    def test_no_wheel_drawn_broken(self):
+        x, z = float(self.status[2]), float(self.status[4])
+        dist = math.hypot(x - self.COP[0], z - self.COP[1])
+        self.assertLess(abs(dist - 293), 15, f"not at the owner's place: {x} {z}, {dist:.0f} m from the parked police car")
+        broken = re.findall(r"worldguard: broken world matrices from the game so far (\d+)", self.log)
+        print(f"\n{dist:.0f} m from the parked police car; broken world matrices: {broken[-1] if broken else 0}; flat tiles {[flat_tiles(self.dir / f's{i}.png') for i in range(6)]}")
+        self.assertIn("lod: a car whose wheels the game has not placed is drawn in its lowest version", self.log, "the parked police car was not met")
+        self.assertFalse(broken, "broken world matrices still reached the device")
+        for i in range(6):
+            self.assertLess(flat_tiles(self.dir / f"s{i}.png"), 4, f"a sheet across picture s{i}")
+
+
+class WorldGuard(unittest.TestCase):
+    """Module worldguard (research 111) with its test switch: every 50th world matrix the game
+    sets is broken the way the parked police car's wheels were. With the guard off sheets cross
+    the picture (in our renderer and in the game's own, F10); with it on there are none, and the
+    log counts the draws it left out. (The switch breaks any matrix, a city block's or the
+    player's car's too, so with the guard on those are missing for a frame: holes, not sheets.)"""
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        cls.dir, cls.log = {}, {}
+        for guard in (0, 1):
+            name = f"test-worldguard{guard}"
+            ctl = lambda *a, n=name: subprocess.run([str(ROOT / "scripts/ctl.sh"), n, *a], capture_output=True)
+
+            def script(run, ctl=ctl):
+                time.sleep(8)
+                for i in range(6): ctl("shot", f"ours{i}")
+                ctl("vkr"); time.sleep(2)
+                for i in range(6): ctl("shot", f"game{i}")
+                ctl("vkr"); time.sleep(11)
+
+            ini = shipped_ini().replace("[worldguard]\n", f"[worldguard]\nGuard={guard}\nTestBreak=50\n")
+            drive(name, ini, 1, script=script, enter_env={"MM2_TRAFFIC": "0"})
+            cls.dir[guard], cls.log[guard] = run_dir(name), fixlog(name)
+
+    def sheets(self, guard, kind):
+        """Pictures with a sheet: half or more of the upper part one flat colour (without the guard
+        32 of 32 tiles; with it the test switch's broken city blocks and props are left out, and
+        what shows through those holes is the plain background: up to 8 tiles were measured)."""
+        return sum(flat_tiles(self.dir[guard] / f"{kind}{i}.png") >= 16 for i in range(6))
+
+    def test_without_the_guard_sheets(self):
+        self.assertIn("worldguard: TEST SWITCH ON", self.log[0])
+        ours, game = self.sheets(0, "ours"), self.sheets(0, "game")
+        print(f"\nwithout the guard, pictures with a sheet: ours {ours} of 6, the game's {game} of 6")
+        self.assertGreater(ours + game, 0, "the broken matrices drew no sheet: the test does not show the fault")
+
+    def test_with_the_guard_none(self):
+        ours, game = self.sheets(1, "ours"), self.sheets(1, "game")
+        left = re.findall(r"worldguard: broken world matrices from the game so far (\d+), draws left out (\d+)", self.log[1])
+        print(f"\nwith the guard, pictures with a sheet: ours {ours}, the game's {game}; {left[-1] if left else None}")
+        self.assertEqual(ours + game, 0)
+        self.assertTrue(left and int(left[-1][1]) > 0, "the guard left nothing out")
 
 
 class TunnelCeiling(unittest.TestCase):

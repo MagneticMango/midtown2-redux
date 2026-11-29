@@ -77,6 +77,13 @@ each tagged version (finding 105).
 
 ### Fixes
 
+- **No more flickering sheets in police chases.** A police car parked in San Francisco
+  keeps four wheels the game has not placed yet (random memory) until it wakes. The game
+  draws such a car only from afar, without wheels; with module lod's longer distances it was
+  drawn with them, and each wheel became a sheet across the whole picture, changing every
+  frame, in our renderer and the game's own. Module lod now draws a car whose wheels are not
+  placed without wheels, and a new module, worldguard, leaves out anything the game asks to
+  draw at a broken position (NaN or far beyond the city) as a safety net. [111]
 - **The Golden Gate's cut end stays in the fog** with the reshaped fog on. The game stops
   drawing the bridge's deck at about 900 m, three quarters into its fog; the reshaped fog
   left that distance twice as clear as the game does, and the cut showed in mid-air. From

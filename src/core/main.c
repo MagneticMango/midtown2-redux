@@ -11,7 +11,9 @@
 
 static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_cpuspeed, &mod_traffic, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_music, &mod_perf, &mod_scene, &mod_lod, &mod_vkr,
     /* after vkr, so that it still sees the draws vkr withholds (hooks installed last are called first) */
-    &mod_d3dtrace, &mod_where, &mod_hitch, &mod_warp, &mod_racesetup, &mod_freeze };
+    &mod_d3dtrace, &mod_where, &mod_hitch, &mod_warp, &mod_racesetup, &mod_freeze,
+    /* last of all: its hooks are called first, so that no one sees a draw it leaves out (research 111) */
+    &mod_worldguard };
 #define NMODULES (sizeof(modules) / sizeof(modules[0]))
 static BOOL active[NMODULES];
 
