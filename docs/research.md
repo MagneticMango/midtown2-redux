@@ -3921,6 +3921,16 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Reported (CircleCI's support article and a GitHub Community thread citing GitHub
       support): GitHub sends no push event for more than three tags in one push, so the
       release tag is pushed on its own.
+    - Released (2026-11-29): `main` pushed and built (run 46312434686), then `v0.9` alone
+      (run 46312613804: static level, kit, release "mm2fix 0.9" with `mm2fix-0.9.zip`), then
+      `v0.1` to `v0.8` together (their commits have no workflow: no runs, no releases).
+      The release's files are the same as the local kit's except `mm2fix.dll`.
+    - Open: the DLL is not reproducible bit for bit. GitHub's, the local one and one from a
+      fresh clone in the `ci` shell (the same compiler and glslang store paths as GitHub's)
+      are the same size and differ from each other in 19,734 bytes each (most in `.text`);
+      no build paths are embedded and `__DATE__` is the shell's fixed 1980 date. Cause not
+      looked for yet. So the DLL the owner tested on both machines is not byte-identical to
+      the released one, though built from the same commit.
 
 106. **Race resolution, edge smoothing and texture filtering in the F9 menu** (2026-11-29;
     the owner: MSAA 2 as installed; resolution "game setting, 720p, 1080p, 1440p/2k, 4k,

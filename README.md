@@ -38,9 +38,9 @@ In order of priority:
   and add the fix next to it. It contains no file of the game. One file in it is worked
   out from the game's pictures: `mm2fix-masks.bin`, hand-marked glass masks for 430 wall
   textures (texture names and, per pixel, glass or not; no colour). From 0.9 on each
-  version's kit is meant to be built by GitHub from this repository and attached to its
-  release (`.github/workflows/kit.yml`; rehearsed in a fresh clone, not yet run on GitHub:
-  research 105); `scripts/package.sh` builds the same kit locally (output in `dist/`).
+  version's kit is built by GitHub from this repository and attached to its release
+  (`.github/workflows/kit.yml`; 0.9 was the first, research 105); `scripts/package.sh`
+  builds the same kit locally (output in `dist/`).
 - **A ready-to-copy overlay zip** for personal use is planned. It will never be published.
 
 ## Getting the game files
@@ -60,12 +60,43 @@ Other editions are not supported; why is explained in
 
 ## Installing the fix into your game
 
-Unpack the kit and run `install.sh <game folder>` (Linux) or `install.bat` (Windows,
-untested), then start the game through `mm2launch.exe`. Settings are in `mm2fix.ini`; the
-kit's `README.txt` explains them. As installed the game runs in a borderless window at the
-desktop's resolution with an enlarged HUD, drawn by our own renderer in its modern look
-with every part on. The effects beyond it (the "Enhanced options") are off until you
-switch them on in the F9 menu.
+You need two zips and nothing else (no build tools, no copy of this repository): your copy
+of the game (the RIP version, above) and the kit, `mm2fix-<version>.zip`, from this
+repository's [Releases](../../releases/latest) page.
+
+1. **Unpack the game** anywhere. The zip holds one folder, `Midtown Madness 2 RIP`, with
+   `midtown2.exe` in it: that is your game folder (move or rename it as you like).
+2. **Unpack the kit** anywhere, for example next to the game folder. It holds one folder,
+   `mm2fix-<version>`.
+3. **Install** into the game folder:
+   - Linux: `sh mm2fix-0.9/install.sh "/path/to/Midtown Madness 2 RIP"`
+   - Windows (untested): double-click `install.bat` in the kit's folder and pick or type
+     the game folder.
+
+   The installer checks `midtown2.exe` by its sha256 and refuses any other build. It copies
+   `mm2fix.dll`, `mm2launch.exe`, `mm2fix-masks.bin` and `mm2fix.ini` (only if the game folder
+   has none yet) into the game folder and changes none of the game's own files. Copying those
+   four files by hand does the same, but then nothing checks that your exe is the supported one.
+4. **Play by starting `mm2launch.exe`** instead of `midtown2.exe` (same folder, same
+   command-line switches):
+   - Linux with Wine: `cd "/path/to/Midtown Madness 2 RIP" && wine mm2launch.exe`. A plain
+     Wine prefix is enough.
+   - Steam on Linux or the Steam Deck: *Add a Non-Steam Game*, browse to `mm2launch.exe`,
+     then in its *Properties > Compatibility* force a Proton version. Earlier kits ran this
+     way on the Steam Deck (with the game's own renderer only); 0.9 has not been tried there.
+   - Windows: double-click `mm2launch.exe` (untested).
+5. **Press F9 in the game** for every graphics setting (below). Other settings are in
+   `mm2fix.ini` in the game folder; the kit's `README.txt` explains them.
+
+As installed the game runs in a borderless window at the desktop's resolution with an
+enlarged HUD, drawn by our own renderer in its modern look with every part on. The effects
+beyond it (the "Enhanced options") are off until you switch them on in the F9 menu.
+
+**Updating**: unpack the new kit and run its installer on the same folder. Your
+`mm2fix.ini` is kept; delete it first to get the new version's defaults (what you saved in
+the F9 menu is in `mm2fix-graphics.ini` and stays either way). **Removing**: delete
+`mm2fix.dll`, `mm2launch.exe`, `mm2fix.ini`, `mm2fix-graphics.ini`, `mm2fix-masks.bin`,
+`mm2fix.log`, `mm2fix.status` and the folder `mm2fix-cache` from the game folder.
 
 ## The F9 menu: every graphics setting, while you drive
 
