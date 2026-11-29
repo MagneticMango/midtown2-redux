@@ -209,10 +209,12 @@ class ShippedSettings(unittest.TestCase):
     def test_every_menu_line_is_a_documented_setting(self):
         """The menu's keys (vkr_settings.inc) are the keys of [vkr] in the shipped file: each has a default and a comment there."""
         text = (ROOT / "src/modules/vkr_settings.inc").read_text()
-        keys = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM|CHOICE), &[\w.]+, "(\w+)"', text)
+        found = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM|CHOICE), &[\w.]+, "(\w+)"(?:, -?\d+, -?\d+, "(\w+)")?', text)
+        keys = [k for k, _ in found]
         self.assertGreaterEqual(len(keys), 20)
         ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
-        self.assertEqual([k for k in keys if k not in ini["vkr"]], [])
+        self.assertEqual([f"[{s or 'vkr'}] {k}" for k, s in found if k not in ini[s or "vkr"]], [])
+        self.assertIn(("MaxFps", "display"), found, "the frame limit's line is saved as [display] MaxFps")
         # the race's size (research 106): saved as [display] Width and Height, the keys of mm2fix.ini
         sizes = re.findall(r'\{ "[^"]+", MENU_SIZE, \w+, "(\w+)", 0, 0, "(\w+)", "(\w+)"', text)
         self.assertEqual(sizes, [("Width", "display", "Height")])

@@ -154,13 +154,24 @@ static BOOL WINAPI my_MoveWindow(HWND hwnd, int x, int y, int w, int h, BOOL rep
 /* Frame limiter. The scaled copy to the window does not wait for the display the way the
  * game's fullscreen flip does, so without this the game runs as fast as the machine
  * allows (hundreds of frames a second). g_frame_us is the minimum time per frame. */
-static LONGLONG g_frame_us;
+static volatile LONG g_frame_us; /* (LONG: written by the F9 menu's thread, read by the game's) */
+static int g_refresh;            /* the screen's refresh rate (0: not known) */
+static int g_max_fps = -2;       /* [display] MaxFps or the F9 menu's line (-2: not set yet) */
 static LARGE_INTEGER g_qpf, g_next_frame;
 static volatile LONG g_waited_us; /* time spent waiting since the perf module last asked */
 
 LONG display_take_limiter_us(void) { return InterlockedExchange(&g_waited_us, 0); }
 
 int display_in_race(void) { return (int)g_in_race; }
+
+void display_set_max_fps(int fps)
+{
+    if (!g_display_on || fps == g_max_fps) return;
+    g_max_fps = fps;
+    InterlockedExchange(&g_frame_us, (LONG)display_frame_us(fps, g_refresh));
+    if (fps < 0) log_printf("display: frame limit %d fps (the screen's refresh rate%s)", g_refresh > 1 ? g_refresh : 60, g_refresh > 1 ? "" : " not known");
+    else log_printf("display: frame limit %d fps%s", fps, fps ? "" : " (none)");
+}
 
 int display_race_pending(void)
 {
@@ -198,7 +209,8 @@ static void limit_frame(void)
 {
     LARGE_INTEGER now, entered;
     LONGLONG step, left_us;
-    if (g_frame_us <= 0) return;
+    LONG frame_us = g_frame_us;
+    if (frame_us <= 0) return;
     if (!g_qpf.QuadPart) {
         /* Windows sleeps in steps of about 15 ms unless asked for finer ones; Wine already
          * uses 1 ms. Loaded at run time: the game imports winmm, so it is present. */
@@ -207,7 +219,7 @@ static void limit_frame(void)
         if (begin_period) begin_period(1);
         QueryPerformanceFrequency(&g_qpf);
     }
-    step = g_frame_us * g_qpf.QuadPart / 1000000;
+    step = (LONGLONG)frame_us * g_qpf.QuadPart / 1000000;
     QueryPerformanceCounter(&now);
     entered = now;
     if (g_next_frame.QuadPart == 0 || now.QuadPart - g_next_frame.QuadPart > step * 4)
@@ -281,15 +293,10 @@ static void init(void)
     }
     {
         /* [display] MaxFps: -1 (default) = the display's refresh rate, 0 = no limit. */
-        int fps = cfg_int("display", "MaxFps", -1);
-        if (fps < 0) {
-            DEVMODEA dm;
-            dm.dmSize = sizeof(dm);
-            fps = (EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
-                      ? (int)dm.dmDisplayFrequency : 60;
-        }
-        g_frame_us = fps > 0 ? 1000000 / fps : 0;
-        log_printf("display: frame limit %d fps%s", fps, fps ? "" : " (none)");
+        DEVMODEA dm;
+        dm.dmSize = sizeof(dm);
+        g_refresh = EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1 ? (int)dm.dmDisplayFrequency : 0;
+        display_set_max_fps(cfg_int("display", "MaxFps", -1));
     }
     *(void **)&real_SetRes = hook_function((void *)GAME_SETRES_FN, my_SetRes, GAME_SETRES_PROLOGUE);
     *(void **)&real_MoveWindow = patch_import("USER32.dll", "MoveWindow", my_MoveWindow);

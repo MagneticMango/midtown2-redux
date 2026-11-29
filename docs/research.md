@@ -3962,6 +3962,15 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       run). The graphics card's load per size was not measured here; MSAA 2 against 4 not
       measured either. The benchmark baselines `base-1280`, `base-2560` (finding 83) were
       taken at 4 samples.
+    - The frame rate limit (the owner, the same day: 30, 60, 80, 100, 120, 144, screen,
+      unlimited): module display's `[display] MaxFps`, until now read at the start only; now
+      `display_set_max_fps` changes it at once (`display_frame_us` in `placement.h`, host
+      test). The line is saved as `[display] MaxFps`. Our renderer presents in mailbox or
+      immediate mode where offered, so "unlimited" is not held at the screen's rate by it.
+      `FrameLimit` (race class, gamescope at 60 Hz): 59.9 fps at the screen's rate, lowered
+      with the keys to 30: 30.0 and 30.0, raised back: 60.0; unlimited not tried (an uncapped
+      run is said first). Its first version pressed Down again on reopening the menu and
+      changed another line: the menu keeps its chosen line, the test now relies on that.
     - Not yet: the Nvidia machine (the copy into the window changed: rule 5), a real screen
       of another shape than the test window, the owner's eye on the menu.
 

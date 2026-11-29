@@ -724,7 +724,7 @@ static void tick(void)
         if ((f8 && !f8_was) || DeleteFileA(plain)) { g_plain = !g_plain; log_printf("vkr: effects %s", g_plain ? "off for the moment (F8)" : "back on"); }
         f8_was = f8;
         menu_tick(g_menu, N_MENU);
-        apply_race_size();
+        apply_display();
         {
             char kinds[MAX_PATH];
             snprintf(kinds, sizeof(kinds), "%smm2fix.kinds", game_dir());
@@ -810,7 +810,7 @@ static void init(void)
 {
     read_settings(); /* (vkr_settings.inc) */
     menu_load(g_menu, N_MENU); /* what the player saved in the menu wins over mm2fix.ini */
-    apply_race_size();
+    apply_display();
     log_printf("vkr: starts in the %s; parts switched on: shadows %d, ambient occlusion %d, reflections %d, night lights %d, window glass %d, ground detail %d",
                g_modern ? "modern look" : "original look", g_shadows, g_ao, g_refl, g_lights, g_detail, g_ground_on);
     vkr_keys_init(); /* the menu's keys stay the menu's while it is open (vkr_keys.c) */

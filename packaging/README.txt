@@ -46,8 +46,9 @@ The F9 menu: every graphics setting, while you drive
   switch over; the mouse works too (left button more, right button less). While the
   menu is open its keys do not drive the car.
   First column: the modern look and its parts, and under PICTURE the race resolution
-  (game setting, 720p, 1080p, 1440p, 4K, screen), edge smoothing (MSAA: off, 2x, 4x, 8x)
-  and texture filtering. Second column, "Enhanced options": effects beyond the modern
+  (game setting, 720p, 1080p, 1440p, 4K, screen), the frame rate limit (30 to 144 fps,
+  the screen's refresh rate or unlimited; at once), edge smoothing (MSAA: off, 2x, 4x,
+  8x) and texture filtering. Second column, "Enhanced options": effects beyond the modern
   look, all off as installed (temporal smoothing, motion blur, bloom, automatic
   exposure, sky, fog, volumetric light, lens flare, materials).
   The last line of the first column, SAVE AS DEFAULT, keeps your settings for the next

@@ -8,6 +8,9 @@
 static int g_race_size[2];
 static const int g_race_sizes[] = { -1, -1, 1280, 720, 1920, 1080, 2560, 1440, 3840, 2160, 0, 0 };
 static const char *const g_race_size_names[] = { "GAME SETTING", "1280X720 (720P)", "1920X1080 (1080P)", "2560X1440 (1440P)", "3840X2160 (4K)", "SCREEN" };
+static int g_max_fps;   /* module display's [display] MaxFps: -1 the screen's refresh rate, 0 none */
+static const int g_fps_codes[] = { 30, 60, 80, 100, 120, 144, -1, 0 };
+static const char *const g_fps_names[] = { "30 FPS", "60 FPS", "80 FPS", "100 FPS", "120 FPS", "144 FPS", "SCREEN REFRESH RATE", "UNLIMITED" };
 static const int g_msaa_codes[] = { 1, 2, 4, 8 };
 static const char *const g_msaa_names[] = { "OFF", "2X", "4X", "8X" };
 static const int g_aniso_codes[] = { 1, 2, 4, 8, 16 };
@@ -45,6 +48,7 @@ static menu_item g_menu[] = {
     { "TRUNK AND LEAF DETAIL", MENU_PERCENT, &g_plant_detail, "PlantDetail", 10, 200 },
     { "PICTURE", MENU_HEADING, NULL, NULL, 0, 0 },
     { "RACE RESOLUTION", MENU_SIZE, g_race_size, "Width", 0, 0, "display", "Height", g_race_sizes, g_race_size_names, 6, "NEXT RACE. OTHER SIZES: WIDTH/HEIGHT UNDER DISPLAY IN MM2FIX.INI OR MM2FIX-GRAPHICS.INI", 0 },
+    { "FRAME RATE LIMIT", MENU_CHOICE, &g_max_fps, "MaxFps", 0, 0, "display", NULL, g_fps_codes, g_fps_names, 8, "APPLIES AT ONCE. SAVE TO KEEP IT", 0 },
     { "EDGE SMOOTHING (MSAA)", MENU_CHOICE, &g_options.msaa, "Msaa", 0, 0, NULL, NULL, g_msaa_codes, g_msaa_names, 4, "APPLIES AT THE NEXT START OF THE GAME (SAVED)", 1 },
     { "TEXTURE FILTERING", MENU_CHOICE, &g_options.anisotropy, "Anisotropy", 0, 0, NULL, NULL, g_aniso_codes, g_aniso_names, 5, "APPLIES AT THE NEXT START OF THE GAME (SAVED)", 1 },
     { "SETTINGS", MENU_HEADING, NULL, NULL, 0, 0 },
@@ -77,8 +81,8 @@ static menu_item g_menu[] = {
     { "MATERIAL SHINE", MENU_PERCENT, &g_material_shine, "MaterialShine", 10, 300 },
 };
 
-/* The race's size, as the menu has it, to module display (which takes it at the next race). */
-static void apply_race_size(void) { display_set_race_size(g_race_size[0], g_race_size[1]); }
+/* The race's size and the frame limit, as the menu has them, to module display (the size it takes at the next race, the limit at once). */
+static void apply_display(void) { display_set_race_size(g_race_size[0], g_race_size[1]); display_set_max_fps(g_max_fps); }
 
 /* The files mm2fix.<name> in the game folder switch the enhanced options (scripts/ctl.sh). */
 static void enhanced_files(void)
@@ -101,6 +105,7 @@ static void read_settings(void)
     g_verify_frames = cfg_int("vkr", "Verify", 0);
     g_report_at = cfg_int("vkr", "Report", 0);
     g_options.msaa = cfg_int("vkr", "Msaa", 2); /* (4 until research 106) */
+    g_max_fps = cfg_int("display", "MaxFps", -1);
     g_race_size[0] = cfg_int("display", "Width", 0); g_race_size[1] = cfg_int("display", "Height", 0);
     g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
     g_options.copy_to_window = cfg_int("vkr", "CopyToWindow", 0); /* the route a set resolution takes, at the window's size too (research 64) */

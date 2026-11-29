@@ -78,8 +78,9 @@ the way you want: it is worth opening on the first drive.
   While the menu is open its keys do not drive the car.
 - **First column, the modern look**: sun shadows, ambient occlusion, night lights and
   headlight beams, reflections, rain, window glass, ground and plant detail, each with its
-  strength. Under **Picture**: the race resolution, edge smoothing (MSAA) and texture
-  filtering.
+  strength. Under **Picture**: the race resolution, the frame rate limit (30, 60, 80, 100,
+  120 or 144 fps, the screen's refresh rate, or unlimited; it applies at once), edge
+  smoothing (MSAA) and texture filtering.
 - **Second column, "Enhanced options"**: effects beyond the modern look, all off as
   installed: temporal smoothing (TAA), motion blur, bloom, automatic exposure, a physical
   sky, reshaped distance fog, volumetric light in fog and rain, a lens flare, physical

@@ -282,7 +282,9 @@ Things that will trip you:
   there in `mm2fix-graphics.ini`; `-1` the game's own setting, 0 the screen's; applies at the
   next race), edge smoothing (`[vkr] Msaa`, 2 as shipped since 2026-11-29; the bench
   baselines `base-1280`/`base-2560` were taken at 4) and texture filtering (`Anisotropy`):
-  both made at the renderer's start, saved the moment they change. While a change waits the
+  both made at the renderer's start, saved the moment they change; the frame rate limit
+  (`[display] MaxFps`, at once: `display_set_max_fps`; `race -k FrameLimit` goes to 30 and
+  back, never to unlimited). While a change waits the
   panel shows an orange notice (`menu_set_notice`; log line "vkr: menu: notice:"). Module
   display decides what is a race (`display_in_race`), not the picture's width; a race size of
   another shape gets bars (`vkr_frame.present`).

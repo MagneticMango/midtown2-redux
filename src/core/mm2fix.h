@@ -67,6 +67,9 @@ void display_set_race_size(int w, int h);
 /* 1 between the game's switch to a race and its switch to a menu, 0 otherwise; -1 while
  * module display is off (then nobody here knows). */
 int display_in_race(void);
+/* The frame limit as [display] MaxFps means it (-1 the screen's refresh rate, 0 none), at
+ * once. From module vkr's F9 menu. Nothing while module display is off. */
+void display_set_max_fps(int fps);
 /* 1 while the next race would get another size than the race being driven (the F9 menu's
  * line was changed in it): the menu says so. */
 int display_race_pending(void);

@@ -38,6 +38,9 @@ each tagged version (finding 105).
   race menu and start a race" for the resolution (the owner's request). The resolution
   line's note says where other sizes go: Width and Height under `[display]` in `mm2fix.ini`,
   or in `mm2fix-graphics.ini` once saved. [106]
+- **The frame rate limit in the F9 menu** (Picture): 30, 60, 80, 100, 120 or 144 fps, the
+  screen's refresh rate (as installed) or unlimited. It applies at once and is saved as
+  `[display] MaxFps`; before, it was read only at the start. [106]
 - **The readmes explain the F9 menu**, with recommendations: what to lower first when the
   frame rate is low, and how edge smoothing (MSAA) and temporal smoothing (TAA) differ.
 

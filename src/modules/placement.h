@@ -27,6 +27,15 @@ static inline void display_race_size(int set_w, int set_h, int asked_w, int aske
     out[0] = w; out[1] = h;
 }
 
+/* display: the frame limit as the shortest time per frame, in microseconds. fps (from
+ * [display] MaxFps or the F9 menu's line): -1 = the screen's refresh rate (refresh; 60 when
+ * not known), 0 = none (0 back). */
+static inline long display_frame_us(int fps, int refresh)
+{
+    if (fps < 0) fps = refresh > 1 ? refresh : 60;
+    return fps > 0 ? 1000000L / fps : 0;
+}
+
 /* display: a position in the window, along one axis, as the game's picture counts it
  * (the mouse over the bars beside the picture counts as its edge). */
 static inline int display_to_picture(int at, int dest_start, int dest_len, int pic_len)

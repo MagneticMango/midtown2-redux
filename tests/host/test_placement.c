@@ -34,6 +34,15 @@ int main(void)
     CHECK(display_to_picture(0, 240, 1440, 640) == 0, "over the left bar");
     CHECK(display_to_picture(1919, 240, 1440, 640) == 639, "over the right bar");
     CHECK(display_to_picture(240, 240, 1440, 640) == 0 && display_to_picture(1679, 240, 1440, 640) == 639, "the picture's first and last column");
+    {   /* the frame limit ([display] MaxFps, the F9 menu's line): microseconds per frame; -1 the
+         * screen's refresh rate (60 when it is not known), 0 none */
+        CHECK(display_frame_us(30, 144) == 33333, "30 fps: %ld", display_frame_us(30, 144));
+        CHECK(display_frame_us(144, 60) == 6944, "144 fps: %ld", display_frame_us(144, 60));
+        CHECK(display_frame_us(-1, 120) == 8333, "the screen's 120 Hz: %ld", display_frame_us(-1, 120));
+        CHECK(display_frame_us(-1, 0) == 16666 && display_frame_us(-1, 1) == 16666, "the screen's rate not known: 60");
+        CHECK(display_frame_us(0, 60) == 0, "0: no limit, got %ld", display_frame_us(0, 60));
+        CHECK(display_frame_us(5, 60) == 200000 && display_frame_us(100000, 60) == 10, "5 fps and 100000 fps as asked (%ld)", display_frame_us(100000, 60));
+    }
     {   /* the race's size from [display] Width/Height (or the F9 menu's line): 0 the screen's,
          * -1 the one the game's own options ask for, otherwise as set, also above the screen's */
         int o[2];

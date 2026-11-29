@@ -540,10 +540,9 @@ class ResolutionMenu(unittest.TestCase):
 
         def script(name):
             time.sleep(6)
-            # the panel at 960 lines: scale 2, lines 20 pixels from y 60, x from 24; the race
-            # resolution is the column's row 30 (vkr_settings.inc)
+            # the panel at 960 lines: scale 2, lines 20 pixels from y 60, x from 24
             tap("F9"); time.sleep(1)
-            ctl("click", "124", str(60 + 30 * 20 + 7)); time.sleep(1)   # chooses the line (left on SCREEN, the last choice: no change)
+            ctl("click", "124", str(60 + menu_row("Width") * 20 + 7)); time.sleep(1)   # chooses the line (left on SCREEN, the last choice: no change)
             for _ in range(4):   # left: one choice down each, from SCREEN to 1280X720
                 tap("Left")
             ctl("shot", "menu1")
@@ -558,10 +557,10 @@ class ResolutionMenu(unittest.TestCase):
             wait_loops(n + 2); time.sleep(8)
             ctl("shot", "race2")
             # the panel at 720 lines: scale 1, lines 10 pixels from y 30, x from 12; in the window
-            # 120 pixels lower (the bar above); edge smoothing is row 31
+            # 120 pixels lower (the bar above)
             cls.cut = len(fixlog(name))
             tap("F9"); time.sleep(1)
-            ctl("click", "72", str(120 + 30 + 31 * 10 + 4)); time.sleep(1)
+            ctl("click", "72", str(120 + 30 + menu_row("Msaa") * 10 + 4)); time.sleep(1)
             ctl("shot", "menu2")
             tap("F9"); time.sleep(2)
 
@@ -939,6 +938,32 @@ class TexturesRefused(unittest.TestCase):
         self.assertLess(every, paced - 10, f"the old way is not slower ({every} against {paced}): the test does not show what it is for")
 
 
+def menu_table():
+    """The F9 menu's lines in order (vkr_settings.inc): (kind, key or None)."""
+    text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+    start = text.index("g_menu[]")
+    return re.findall(r'\{ "[^"]*", MENU_(\w+), [^,]+, (?:"(\w+)"|NULL)', text[start:text.index("};", start)])
+
+
+def menu_row(key):
+    """The row of a line with this key in its column of the panel (the first column's heading
+    line is row 0; vkr_menu.c place())."""
+    row = 0
+    for kind, k in menu_table():
+        if kind == "COLUMN":
+            row = 0
+        if k == key:
+            return row
+        row += 1
+    raise AssertionError(f"no menu line {key}")
+
+
+def downs_to(key):
+    """How many presses of Down take the menu from its first line to the line with this key."""
+    lines = [k for kind, k in menu_table() if kind not in ("HEADING", "COLUMN")]
+    return lines.index(key)
+
+
 def downs_to_save():
     """How many presses of Down take the menu from its first line to its save line (vkr_settings.inc:
     Down goes through the table in order, over headings and the column break). Until research 88 the
@@ -1087,6 +1112,52 @@ def enhanced_all_on(ini):
     """The ini with every enhanced option switched on (its switches; values as shipped)."""
     on = "".join(f"{key}=1\n" for kind, key in enhanced_keys() if kind == "SWITCH")
     return ini.replace("[vkr]\n", "[vkr]\n" + on, 1)
+
+
+class FrameLimit(unittest.TestCase):
+    """The F9 menu's frame rate limit ([display] MaxFps, at once): in a race lowered with the
+    keys from the screen's refresh rate to 30, then raised back to it. Never to unlimited
+    (CLAUDE.md: an uncapped run is said first)."""
+
+    NAME = "test-framelimit"
+    FPS = re.compile(r"perf: \d+ frames in [\d.]+ s = ([\d.]+) fps")
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+
+        def ctl(*a):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *a], capture_output=True)
+
+        def tap(k, n=1):
+            for _ in range(n):
+                ctl("down", k); time.sleep(0.15); ctl("up", k); time.sleep(0.4)
+
+        def fps_since(cut, wait=24):
+            time.sleep(wait)
+            return [float(x) for x in cls.FPS.findall(fixlog(cls.NAME)[cut:])][1:]   # (the first may span the change)
+
+        def script(name):
+            time.sleep(4)
+            cut = len(fixlog(name)); cls.before = fps_since(cut)
+            tap("F9"); tap("Down", downs_to("MaxFps")); tap("Left", 6); tap("F9")   # SCREEN, 144, 120, 100, 80, 60, 30
+            cut = len(fixlog(name)); cls.at30 = fps_since(cut)
+            tap("F9"); tap("Right", 6); tap("F9")   # back to SCREEN (one more would be unlimited; the menu keeps its chosen line)
+            cut = len(fixlog(name)); cls.after = fps_since(cut)
+
+        drive(cls.NAME, shipped_ini(), 3, script=script)
+        cls.log = fixlog(cls.NAME)
+
+    def test_the_limit_follows_the_menu(self):
+        print(f"\nframe rate: screen {self.before}, at 30 {self.at30}, screen again {self.after}")
+        self.assertIn("vkr: menu: MaxFps set to 30 FPS", self.log)
+        self.assertIn("display: frame limit 30 fps", self.log)
+        self.assertTrue(self.before and self.at30 and self.after, "no statistics lines")
+        self.assertTrue(all(27 <= f <= 31 for f in self.at30), f"at 30: {self.at30}")
+        self.assertGreater(min(self.before), 45)
+        self.assertGreater(min(self.after), 45, "the limit did not go back to the screen's rate")
+        self.assertNotIn("display: frame limit 0 fps", self.log, "the test went to unlimited")
+        self.assertNotRegex(self.log, r"vkr: menu: (?!MaxFps)\w+ set to", "a line other than the frame limit changed")
 
 
 class ValidationBars(Validation):
