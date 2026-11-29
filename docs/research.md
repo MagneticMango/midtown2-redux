@@ -3894,6 +3894,34 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       ships are followed.
     - Not yet: the owner's eye on it live; the Nvidia machine (no shader changed).
 
+105. **Versions, and the kit built by GitHub** (2026-11-29; the owner: make the repository
+    public at 0.9, with the steps between from the history, and let GitHub build the
+    release zip).
+    - The steps: the changelog's Unreleased section was split by the commit that added each
+      entry; each step ends at a commit where a whole test level ran or the owner had a
+      kit, where there was one: v0.2 `5154456` (the modern mode beside the original look),
+      v0.3 `b379e11` (the whole test level with all reads guarded), v0.4 `a36d0a2` (the
+      masks ship), v0.5 `5b625a5` (the whole test level on the kit's build), v0.6 `b382df0`
+      (the owner's report with kit `c5cd4b7`), v0.7 `a994ec4` (three 20-minute lane-check
+      drives), v0.8 `a2ea24f` (the enhanced options' last before the fixes of 99 to 104);
+      v0.1 is `f2c64ea`. A script compared the changelog's entries before and after the
+      split: the same 104, unchanged (two were then divided, [96]/[102] and [91]/[103], so
+      0.9 lists what came then).
+    - The version is the file `VERSION`; `scripts/version.sh` gives it, with the commit for
+      a build that is not the tagged version. Seen: the smoke level's log reads "mm2fix
+      0.9-61f556e loaded"; at the tag `version.sh` gives `0.9`.
+    - `.github/workflows/kit.yml` runs in the flake's `ci` shell (MinGW, glslang, 7z, uv:
+      all found in cache.nixos.org for the locked nixpkgs, so nothing is compiled).
+      Rehearsed here, not on GitHub: a shallow clone (`--depth 1`, no `work/`), the
+      workflow's commands in `nix develop .#ci`: the static level passed with 12 tests
+      skipped (those that read the game's files), the kit built as
+      `mm2fix-0.9-<commit>.zip`, and with `MM2FIX_VERSION=0.9` as `mm2fix-0.9.zip`
+      whose readme's first line names 0.9; the release notes' cut of the changelog
+      checked. **Not yet run on GitHub**: the first push to `main` is its first test.
+    - Reported (CircleCI's support article and a GitHub Community thread citing GitHub
+      support): GitHub sends no push event for more than three tags in one push, so the
+      release tag is pushed on its own.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

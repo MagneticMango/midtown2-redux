@@ -3,6 +3,7 @@
 What it guards: the build, that every code patch still matches the bytes of the supported
 exe, that the module table, settings file, map and scripts hang together, and that no
 game file can slip into the repository."""
+import os
 import random
 import configparser
 import json
@@ -440,6 +441,52 @@ class HostUnits(unittest.TestCase):
 MASKS = "packaging/mm2fix-masks.bin"   # the one game-derived file that ships (the owner, 2026-11-23): glass masks, no colour
 
 
+def read_version():
+    return (ROOT / "VERSION").read_text().strip()
+
+
+class Version(unittest.TestCase):
+    """One version number, in the file VERSION; the documents that name it agree with it, and
+    the release workflow publishes only a tag that equals it."""
+
+    def test_is_a_number(self):
+        self.assertRegex(read_version(), r"^\d+\.\d+(\.\d+)?$")
+
+    def test_changelog_starts_with_it(self):
+        heads = re.findall(r"(?m)^## (\S+) \((\d{4}-\d\d-\d\d)\)", (ROOT / "CHANGELOG.md").read_text())
+        self.assertTrue(heads, "no version headings in CHANGELOG.md")
+        self.assertEqual(heads[0][0], read_version(), "the newest CHANGELOG.md section is not VERSION")
+        self.assertNotIn("## Unreleased", (ROOT / "CHANGELOG.md").read_text().split(f"## {read_version()} (")[0],
+                         "an Unreleased section above the version: VERSION was not raised, or the section not named")
+        nums = [tuple(int(p) for p in v.split(".")) for v, _ in heads]
+        self.assertEqual(nums, sorted(nums, reverse=True), "CHANGELOG.md's versions are not newest first")
+        dates = [d for _, d in heads]
+        self.assertEqual(dates, sorted(dates, reverse=True), "CHANGELOG.md's dates are not newest first")
+
+    def test_readme_status_names_it(self):
+        self.assertRegex((ROOT / "README.md").read_text(), r"\*\*Status: " + re.escape(read_version()) + r"\b[^*]*\*\*")
+
+    def test_version_script(self):
+        script = str(ROOT / "scripts/version.sh")
+        out = subprocess.run([script], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertRegex(out, r"^" + re.escape(read_version()) + r"(-[0-9a-f]{7,}(-dirty)?)?$")
+        env = dict(os.environ, MM2FIX_VERSION="9.8")
+        self.assertEqual(subprocess.run([script], capture_output=True, text=True, env=env, check=True).stdout.strip(), "9.8")
+
+    def test_release_workflow(self):
+        """.github/workflows/kit.yml: builds in the flake's ci shell, publishes only for a tag equal
+        to VERSION, with the changelog's section as notes. (Read here; it runs on GitHub only.)"""
+        wf = (ROOT / ".github/workflows/kit.yml").read_text()
+        self.assertIn("tags: ['v*']", wf)
+        self.assertIn('"$GITHUB_REF_NAME" != "v$V"', wf)
+        self.assertIn("nix develop .#ci -c scripts/test.sh static", wf)
+        self.assertIn("nix develop .#ci -c scripts/package.sh", wf)
+        self.assertIn("contents: write", wf)
+        self.assertIn("CHANGELOG.md > notes.md", wf)
+        self.assertIn("ci = pkgs.mkShell", (ROOT / "flake.nix").read_text())
+        self.assertIn(".github/workflows/kit.yml", git_files())
+
+
 class Kit(unittest.TestCase):
     """scripts/package.sh: what a player downloads. Built here from the repository alone,
     looked into, and the Linux installer run against a folder with the supported exe."""
@@ -511,6 +558,16 @@ class Kit(unittest.TestCase):
         failed = lines.index(":failed")
         self.assertLess(max(i for i, l in enumerate(lines) if l.startswith("echo Installed")), failed)
         self.assertRegex(" ".join(lines[failed:]), r"exit /b 1")
+
+    def test_names_its_version(self):
+        """README.txt's first line and the DLL's log line carry scripts/version.sh's version."""
+        rel = subprocess.run([str(ROOT / "scripts/version.sh")], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertTrue(rel.startswith(read_version()), rel)
+        first = (self.kit / "README.txt").read_text().splitlines()[0]
+        self.assertEqual(first, f"mm2fix {rel} for Midtown Madness 2 (build 3393)")
+        dll = (self.kit / "mm2fix.dll").read_bytes()
+        self.assertIn(b"mm2fix %s loaded", dll)
+        self.assertIn(b"\0" + rel.encode() + b"\0", dll)
 
     def test_line_ends(self):
         for f in ("install.bat", "mm2fix.ini", "mm2fix-original.ini", "README.txt", "LICENSE.txt"):

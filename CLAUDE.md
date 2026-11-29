@@ -65,7 +65,9 @@ Read both before starting work.
 | `src/mapgen/` | The surface-detail map generator the DLL carries: plain C, reads the texture archive, also built for the host by the static tests |
 | `src/launcher/`, `src/proxy/` | `mm2launch.exe` (loads `mm2fix.dll` into the game) and the `dinput.dll` stand-in |
 | `build/` | Output of `scripts/build.sh`. Ignored |
-| `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored) |
+| `VERSION`, `scripts/version.sh` | The version number; the script gives it, with the commit for builds that are not the tagged version |
+| `.github/workflows/kit.yml` | GitHub's build of the kit (static level without game files, kit, release for a tag `v<VERSION>`) in the flake's `ci` shell |
+| `packaging/`, `dist/` | Installer scripts, default `mm2fix.ini` and readme for the kit; `scripts/package.sh` writes the kit to `dist/` (ignored); GitHub builds it for each tag (`.github/workflows/kit.yml`) |
 | `scripts/` | Unpack, build, run, control, soak and analysis helpers; `test.sh` runs the test suite |
 | `tests/` | The test suite: `test_static.py`, `test_smoke.py`, `test_race.py`, `test_soak.py`, helpers in `common.py` |
 | `tools/` | `dave.py` (archive reader), `tex.py` (texture reader), `detailmaps.py` (surface-detail maps), `mapreview.py` and `maptrain.py` (correcting and learning the glass masks), `bai.py` (road map reader), `buildmap.py` and the Ghidra scripts used by `scripts/analyze.sh` and `scripts/decomp.sh` |
@@ -114,7 +116,7 @@ Things that will trip you:
 - The owner's configuration for tests is `work/mm2fix.ini` with `[display] Enabled=1` and
   `[hud] Enabled=1`. In the code every module that changes the picture is off by default;
   the kit's `packaging/mm2fix.ini` switches display, hud, vkr and scene on, with the
-  modern look and each of its parts on and reflections at 50 % (the owner, 2026-11-24;
+  modern look and each of its parts on and reflections at 70 % (the owner, 2026-11-24;
   a day earlier: all parts off). `scripts/original-ini.sh` makes the kit's
   `mm2fix-original.ini` from it (the look and its parts off). The smoke level and most
   race classes run the shipped file; `race -k ShippedDefaults` and
@@ -626,6 +628,13 @@ stay under `work/`.
 - For parallel work packages use the herdr skill as described in the user's global
   instructions.
 - Commit after each finished step, with its tests. Push only when the owner says so.
+- Versions: the number is in `VERSION` (`scripts/version.sh` adds the commit to builds that
+  are not the tagged version; the DLL logs it, the kit's readme names it). A release: raise
+  `VERSION`, give the changelog's newest section that number and the date, commit, tag
+  `v<number>` (annotated) and, when the owner says so, push the tag on its own (GitHub starts no
+  run for more than three tags at once); `.github/workflows/kit.yml` then checks the tag
+  against `VERSION`, runs the static level without game files, builds the kit and publishes it
+  as the release. 0.2 to 0.8 were given afterwards to steps of the history (tags on old commits).
 - Commits in this repository use the owner's GitHub no-reply address, set in the local git
   config (`git config user.email` must end in `@users.noreply.github.com`). Check it before
   the first commit in a fresh clone or worktree; never commit with any other address.

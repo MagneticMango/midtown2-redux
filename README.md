@@ -7,12 +7,17 @@ high frame rates and modern controllers.
 The game is no longer sold. This repository contains **no game files**. It contains tools and
 a patch that you apply to a copy of the game you obtained yourself.
 
-**Status: first playable milestone (0.1).** Under Wine 11 on Linux the game runs races and
+**Status: 0.9, playable.** Under Wine 11 on Linux the game runs races and
 free roam at maximum detail, with a solid picture, sound effects, full window size, a scaled
-HUD and plug-and-play Xbox-style pads. Four unattended half-hour drives ended without a
-crash. It has also run on a second Linux machine with an Nvidia card and, through Proton,
-on the Steam Deck. Music does not play yet, and **nothing has been tested on Windows**. [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems;
-[docs/research.md](docs/research.md) has the evidence.
+HUD and plug-and-play Xbox-style pads. It is drawn by a Vulkan renderer of our own, which
+keeps the original look or gives it a modern one: sun shadows, ambient occlusion,
+reflections on wet roads, cars and water, street lamps and headlights that light the night,
+mirroring windows and ground detail, with further effects (temporal smoothing, bloom, sky,
+volumetric light and more) to switch on in its F9 menu. Four unattended half-hour drives
+ended without a crash. It has also run on a second Linux machine with an Nvidia card and,
+through Proton, on the Steam Deck. Music does not play yet, and **nothing has been tested
+on Windows**. [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems
+version by version; [docs/research.md](docs/research.md) has the evidence.
 
 ## Goals
 
@@ -32,8 +37,10 @@ In order of priority:
 - **A patch kit**: our own files plus installers that check your copy of the game by hash
   and add the fix next to it. It contains no file of the game. One file in it is worked
   out from the game's pictures: `mm2fix-masks.bin`, hand-marked glass masks for 430 wall
-  textures (texture names and, per pixel, glass or not; no colour). Build it with
-  `scripts/package.sh` (output in `dist/`).
+  textures (texture names and, per pixel, glass or not; no colour). From 0.9 on each
+  version's kit is meant to be built by GitHub from this repository and attached to its
+  release (`.github/workflows/kit.yml`; rehearsed in a fresh clone, not yet run on GitHub:
+  research 105); `scripts/package.sh` builds the same kit locally (output in `dist/`).
 - **A ready-to-copy overlay zip** for personal use is planned. It will never be published.
 
 ## Getting the game files
@@ -112,6 +119,10 @@ parts replaced piece by piece. That is a long road; stable play through Wine com
 ## Roadmap
 
 Done in 0.1: diagnosis tooling, the fixes above, display and HUD scaling, pads, the patch kit.
+Done in 0.2 to 0.9 (CHANGELOG.md has each step): our own renderer and its modern look,
+night lights, window glass and ground detail, the F9 menu, the review of research 63 and
+its guards, the fixes from the sessions on the Nvidia machine, the enhanced options, and
+release kits built by GitHub.
 
 Next (after the review of 2026-11-23, research 63, which put stability and tests before
 further graphics work):

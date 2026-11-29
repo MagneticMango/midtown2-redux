@@ -1,0 +1,72 @@
+# Builds the patch kit from the repository alone, in the flake's `ci` shell (the build
+# tools, no Wine), and runs the static tests that need no game files (those that read the
+# game skip on a checkout without work/game).
+#   push to main, pull request, by hand: the kit as a download of the run
+#   push of a tag v<VERSION>:           the same, published as that version's release, with
+#                                       its CHANGELOG.md section as the notes
+# The tag must equal the file VERSION ("v" + its number), or nothing is published.
+# GitHub starts no run for tags pushed more than three at a time: push a release tag alone.
+name: kit
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # gh release create (tags only)
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Version
+        run: |
+          V=$(tr -d ' \r\n' < VERSION)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "v$V" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match VERSION ($V): nothing is published"
+              exit 1
+            fi
+            echo "MM2FIX_VERSION=$V" >> "$GITHUB_ENV"
+            echo "KIT=$V" >> "$GITHUB_ENV"
+          else
+            echo "KIT=$(scripts/version.sh)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Static tests (those that need no game files)
+        run: nix develop .#ci -c scripts/test.sh static
+
+      - name: Kit
+        run: |
+          nix develop .#ci -c scripts/package.sh
+          test -f "dist/mm2fix-$KIT.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/mm2fix-${{ env.KIT }}.zip
+          archive: false   # the kit's own zip as the download, not a zip of it
+          if-no-files-found: error
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # this version's section of CHANGELOG.md, without its heading
+          awk -v v="$KIT" 'index($0, "## " v " (") == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "::error::CHANGELOG.md has no section for $KIT"; exit 1; }
+          {
+            echo
+            echo "---"
+            echo "Needs the \"RIP version\" of Midtown Madness 2 (midtown2.exe build 3393); the installers check it by hash. The kit holds no file of the game; \`mm2fix-masks.bin\` is worked out from the game's pictures (see README.txt). Numbers in brackets are findings in [docs/research.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/research.md)."
+          } >> notes.md
+          title=$(grep -m1 "^## $KIT (" CHANGELOG.md | sed 's/^## //')
+          gh release create "$GITHUB_REF_NAME" "dist/mm2fix-$KIT.zip" --verify-tag --title "mm2fix $title" --notes-file notes.md

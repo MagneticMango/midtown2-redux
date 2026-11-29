@@ -5,6 +5,10 @@
 #include <stdarg.h>
 #include <string.h>
 
+#ifndef MM2FIX_VERSION
+#define MM2FIX_VERSION "unknown" /* (scripts/build.sh sets it from VERSION: scripts/version.sh) */
+#endif
+
 static const mm2_module *const modules[] = { &mod_crashlog, &mod_gamelog, &mod_cpuspeed, &mod_traffic, &mod_zbuffer, &mod_display, &mod_telemetry, &mod_hangwatch, &mod_heap, &mod_focus, &mod_pad, &mod_hud, &mod_audio, &mod_music, &mod_perf, &mod_scene, &mod_lod, &mod_vkr,
     /* after vkr, so that it still sees the draws vkr withholds (hooks installed last are called first) */
     &mod_d3dtrace, &mod_where, &mod_hitch, &mod_warp, &mod_racesetup, &mod_freeze };
@@ -230,7 +234,7 @@ static void start(void)
     slash = strrchr(g_dir, '\\');
     if (slash) slash[1] = 0;
     log_open();
-    log_printf("mm2fix loaded (built %s %s)", __DATE__, __TIME__);
+    log_printf("mm2fix %s loaded (built %s %s)", MM2FIX_VERSION, __DATE__, __TIME__);
     if (!is_supported_game()) {
         /* Unknown exe: every address we know would be wrong. Touch nothing. */
         log_printf("not midtown2.exe build 3393: no patches applied");

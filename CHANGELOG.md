@@ -7,7 +7,49 @@ through Proton, on the Steam Deck (the owner's reports, findings 40, 61, 62). **
 has been run on Windows yet.** Entries below that name the keys F2 to F7 describe how a
 feature was first switched; since finding 60 everything is in the F9 menu.
 
-## Unreleased
+Version numbers: 0.1 was named on the day it was made. 0.2 to 0.8 were given afterwards,
+at 0.9, to steps of the history: each ends at the commit its tag (`v0.2` ... `v0.8`) marks,
+and its entries are the ones that commit had added. At the time no kit carried those
+numbers; kits were named by their commit (for example kit `7af8485`, inside 0.7). From 0.9
+on the version lives in the file `VERSION`, and a workflow on GitHub builds the kit of
+each tagged version (finding 105).
+
+## 0.9 (2026-11-29): ready to go public
+
+### Added
+
+- **Release kits built by GitHub**: pushing a tag `v<version>` builds the kit from the
+  repository alone (in a Nix shell with only the build tools), runs the static tests that
+  need no game files, and publishes `mm2fix-<version>.zip` as the release with this
+  file's section as its notes. A push to `main` builds the kit too, as a download of the
+  run. `.github/workflows/kit.yml`.
+- **The version is shown**: `mm2fix.log` starts with "mm2fix 0.9 loaded", and the kit's
+  `README.txt` names it in its first line. A build that is not the tagged version adds its
+  commit (`0.9-1a2b3c4`, `-dirty` with uncommitted changes).
+
+### Changed
+
+- **Lifting bridges and ships**: in the modern look London's and San Francisco's lifting
+  bridges and the ships on the Thames take the distance fog like everything around them (the
+  game draws them with its fog left off, so they stood out from the fogged city), and the
+  bridges stay drawn while the game is paused (the game stops drawing them; with F7 they
+  vanished). `[scene] Bridges`. [104]
+- **Volumetric light reaches farther**: far lamps glow in the fog too, fading out beyond
+  where the game's fog closes, instead of only the nearest few (`[vkr] VolumetricReach`,
+  400 % of the fog's distance). [102]
+- **Brake lights and lamps run over switch at once**: the lights' fade of 0.8 no longer
+  applies to a brake light going on or off, or to a street lamp knocked over. [103]
+
+### Fixes
+
+- **A street lamp you run over goes dark**; its light stayed where it had stood. [101]
+- **The lights on the Golden Gate bridge's cables shine all round** instead of down like
+  street lamps (told by the game's name for their model). [100]
+- **Textures drawn white after several races in one session.** Textures the game let go
+  of kept their place on the graphics card; after a few loads of the city all 4096 places
+  were taken and every new texture came out white. They are given back now. [99]
+
+## 0.8 (2026-11-27): enhanced options
 
 ### Added
 
@@ -33,13 +75,6 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   in the morning and evening; the game's clouds and its dawn, dusk, night, fog and rain
   skies stay, and the city's far end fades into the sky behind it. Reflections show the
   same sky (`[vkr] Sky`, `SkyStrength`). [88, 92]
-- **Fixed: a street lamp you run over goes dark**; its light stayed where it had stood.
-  [101]
-- **Fixed: the lights on the Golden Gate bridge's cables shine all round** instead of
-  down like street lamps (told by the game's name for their model). [100]
-- **Fixed: textures drawn white after several races in one session.** Textures the game
-  let go of kept their place on the graphics card; after a few loads of the city all
-  4096 places were taken and every new texture came out white. They are given back now. [99]
 - **F7 freezes the game** without its pause menu: cars, people and the camera stand still
   while the picture keeps being drawn, so effects can be compared on the same moment;
   F7 again lets it run (`[freeze]`, module freeze). [98]
@@ -50,9 +85,7 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   street lamps light up tents of fog under them, traffic lights, tail lights and
   headlights glow in the fog round them; by day in fog the fog that buildings shade from
   the sun is darker. Nothing changes in clear weather (`[vkr] Volumetric`,
-  `VolumetricStrength`). [96] Far lamps glow in the fog too, fading out beyond where the
-  game's fog closes, instead of only the nearest few (`VolumetricReach`, 400 % of the fog's
-  distance). [102]
+  `VolumetricStrength`). [96]
 - **Distance fog, reshaped** (an enhanced option, off as installed): the game's fog keeps
   hiding where it stops drawing, but the view stays clear and colourful for longer and the
   fog closes in only towards its end; with the physical sky on it fades into the sky
@@ -87,13 +120,7 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **Lights no longer pop on**: headlight beams, tail lights, signals and street lamps
   fade in over half a second when a car comes into view, and out over 0.4 s when it
   goes, instead of switching on and off at full strength (`[vkr] LightFade`, on; 0 as
-  before). [91] Brake lights switch on and off at once, and a street lamp run over goes
-  dark at once: neither fades. [103]
-- **Lifting bridges and ships**: in the modern look London's and San Francisco's lifting
-  bridges and the ships on the Thames take the distance fog like everything around them (the
-  game draws them with its fog left off, so they stood out from the fogged city), and the
-  bridges stay drawn while the game is paused (the game stops drawing them; with F7 they
-  vanished). `[scene] Bridges`. [104]
+  before). [91]
 - **The city costs the processor less**: its thousands of small pieces are drawn in a
   few hundred calls, one per texture and state. At the costliest view known (the Golden
   Gate bridge looking at the city) a frame needs about 1.4 ms (15 %) less of the
@@ -101,26 +128,66 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 - **mm2fix.log says what the graphics card offers** beyond what is used today (ray
   tracing, drawing many draws from one buffer), as the game sees it. [83]
 
+### Fixes
+
+- **Streets no longer lie in shade in broad daylight** with the modern look: after a
+  street had been seen from afar, a coarser version of it (and the game's quads of every
+  block in sight, drawn together) went on casting onto the street up close. Now one version
+  of each block of the city casts, and the quads are drawn with their block while sun
+  shadows are on (`[scene] BlockQuads=0` for the old way). [94]
+
+### Fixes to our own code
+
+- **The modern look's last pass named a picture it never drew** (since the motion
+  vectors, finding 84): with no enhanced option on, the Vulkan validation layer objected
+  in every frame; nothing showed on screen. The motion vectors' test view moved into the
+  enhanced options' own final pass. [87]
+
+## 0.7 (2026-11-26): lights behind the camera, less processor time, music no longer crashes
+
+### Changed
+
 - **Headlight beams fade at their sides** instead of showing two hard straight edges
   from beside the car's roof (the owner chose this of three shapes). `[vkr] SoftBeams`. [80]
-
 - **A police car behind you flashes its headlights** as a drawn one does: their beam
   was steady while the game did not draw the car. Its two headlamps are turned by the
   game's own rule. `[vkr] SirenBehind`. [79]
-
 - **Traffic behind you lights the road**: headlight beams and tail lights of traffic
   cars the game does not draw (behind or beside the camera) are made from where the game
   has the cars, when their light reaches the picture. Cars hidden behind buildings in
   front of you get none, and these lights never take the place of a drawn car's. A
   small effect at no measurable cost. `[vkr] TrafficBehind`. [78]
+- **A draw's values are sent to the graphics card only when they change** (`[vkr]
+  PushRepeats`): about 8,000 calls fewer per frame in a race that sees the whole city,
+  0.7 ms less for our renderer. [77]
+- **Less processor time per frame in busy scenes**: our statistics read the system's
+  clock three times per draw, which under Wine costs a crossing into the system each
+  (114 ns here); the 2D layer is read with vector instructions; the kept shadow
+  casters are looked up without touching their records. Blitz "Amazing Grace" at
+  2560x1440 without a frame cap: 68 to 87 fps on the AMD machine. The log now says
+  what a clock read costs on the machine. [76]
 
-- **What a fresh install looks like** (the owner's decision, 2026-11-23): the borderless
-  window at the desktop's resolution, the enlarged HUD and our own renderer are on; the
-  modern look and each of its parts are off. The player switches on what they like in
-  the F9 menu, one part at a time. `mm2fix-modern.ini` still has everything on. Before,
-  all of these were off and the player had to copy a file.
+### Fixes
+
+- **Music ticked no longer crashes a race at load.** Under Wine a band of the music could
+  not be loaded (the game's file stream has no `Clone`, which Wine's DirectMusic needs),
+  and the game played it anyway. Module `music` skips every piece of music that did not
+  load, and also gets through the menu and a race load when DirectMusic cannot be set up
+  at all. Under Wine the launcher still starts without music (`[wine] NoMusic=1`):
+  Wine 11.0 plays none of the game's music, which is all DirectMusic styles. [81]
+
+### Tooling
+
+- `[traffic] CheckLanes=1` (diagnostic, off): follows every change of the traffic lanes'
+  chains of cars and logs the first damage with what led to it, to find the cause of
+  the broken chain that `LaneGuard` puts right. [56]
+
+## 0.6 (2026-11-25): the Nvidia sessions: police lights, high resolutions, detail distance
+
+### Changed
+
 - **As installed, the modern look is on with every part, and reflections are at 70 %**
-  (were 30 %; the owner's decision, 2026-11-24, replacing the one above from the day
+  (were 30 %; the owner's decision, 2026-11-24, replacing the 0.5 default of the day
   before). `mm2fix-original.ini` in the kit has the look and its parts off;
   `mm2fix-modern.ini` is gone.
 - **The rear mirror no longer changes the fog** (reported by the owner; reproduced: with
@@ -144,15 +211,6 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the alpha test on, and our lamps lit every such piece from both sides, as they do a
   leaf. Beams of cars ahead lit the Beetle's right half from behind. Car pieces are
   now lit from their outside only. [69]
-- **A draw's values are sent to the graphics card only when they change** (`[vkr]
-  PushRepeats`): about 8,000 calls fewer per frame in a race that sees the whole city,
-  0.7 ms less for our renderer. [77]
-- **Less processor time per frame in busy scenes**: our statistics read the system's
-  clock three times per draw, which under Wine costs a crossing into the system each
-  (114 ns here); the 2D layer is read with vector instructions; the kept shadow
-  casters are looked up without touching their records. Blitz "Amazing Grace" at
-  2560x1440 without a frame cap: 68 to 87 fps on the AMD machine. The log now says
-  what a clock read costs on the machine. [76]
 - **A texture the graphics card refuses no longer drags the frame rate down** (the
   owner, Nvidia machine, Blitz "Amazing Grace": streets, traffic lights and trees
   white, frame rate very low). Such a texture is drawn white; it used to be tried
@@ -197,6 +255,16 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   the pointer is off: it was made for a report that turned out to be the remote
   desktop's doing, and on a real screen it stood beside the system's pointer
   (`[pad] DrawPointer=1` brings it back). [66]
+
+## 0.5 (2026-11-23): the F9 menu, ground detail, and the review
+
+### Changed
+
+- **What a fresh install looks like** (the owner's decision, 2026-11-23): the borderless
+  window at the desktop's resolution, the enlarged HUD and our own renderer are on; the
+  modern look and each of its parts are off. The player switches on what they like in
+  the F9 menu, one part at a time. `mm2fix-modern.ini` still has everything on. Before,
+  all of these were off and the player had to copy a file.
 - **The F9 menu shows the frame rate**, has a switch for all ground detail and one for
   wind and plant detail, and Enter switches a switch over (it used to raise values too).
 - **Keys of ours (F8, F9, F10 and the menu's) count only while the game is the window
@@ -232,18 +300,6 @@ feature was first switched; since finding 60 everything is in the F9 menu.
 
 ### Fixes
 
-- **Streets no longer lie in shade in broad daylight** with the modern look: after a
-  street had been seen from afar, a coarser version of it (and the game's quads of every
-  block in sight, drawn together) went on casting onto the street up close. Now one version
-  of each block of the city casts, and the quads are drawn with their block while sun
-  shadows are on (`[scene] BlockQuads=0` for the old way). [94]
-- **Music ticked no longer crashes a race at load.** Under Wine a band of the music could
-  not be loaded (the game's file stream has no `Clone`, which Wine's DirectMusic needs),
-  and the game played it anyway. Module `music` skips every piece of music that did not
-  load, and also gets through the menu and a race load when DirectMusic cannot be set up
-  at all. Under Wine the launcher still starts without music (`[wine] NoMusic=1`):
-  Wine 11.0 plays none of the game's music, which is all DirectMusic styles. [81]
-
 - **After the review (63): guards and ground maps.** Not seen as faults in play; found by
   reading the code, each now with a test.
   - Pavement joints are cut as deep in large pictures as in small ones (256-pixel
@@ -274,6 +330,87 @@ feature was first switched; since finding 60 everything is in the F9 menu.
     run on Windows); the licence is in the kit; the readme lists every file and says
     which one is worked out from the game (`mm2fix-masks.bin`). The masks file is now
     in the repository, so a clone builds the same kit.
+
+### Experimental
+
+- Our renderer now works with `[display] Width`/`Height` below the screen's size: it
+  draws at that size and stretches the picture (before, it did not come on at all). [62]
+- Shaders no longer take screen differences inside branches (black lines reported on an
+  Nvidia card; fix not yet confirmed there); ambient occlusion no longer goes to black. [61]
+- **Graphics menu**: F9 opens a menu with every setting of our renderer, its last line
+  saves them as the default; F8 switches all effects off for the moment; F10 switches
+  the renderer. The F2 to F7 keys are gone. [60]
+- **Pavement joints, wheel tracks, wind in palms and trees, ringed trunks** in the
+  modern mode (`[vkr] Joints`, `TyreWear`, `Puddles`, `Wind`, `PlantDetail`). [60]
+- **Roads, pavements and grass have fine grain near the camera** in the modern mode,
+  made up by the renderer over the game's blurry ground pictures (`[vkr] GroundDetail`). [59]
+
+## 0.4 (2026-11-23): night lights and window glass
+
+### Experimental
+
+- **A crash while driving in traffic is caught**: when a lane's list of cars is broken,
+  the game's traffic update read through a null pointer and the game ended. The lane is
+  now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
+  the long-standing crash is not known. [56]
+- **See-through glass on buildings** is plain glass in the modern mode, softly mirroring
+  its surroundings, in place of the game's blue streaked sheet (the parking garage and
+  the white tower's lobby in San Francisco). Windows lean slightly differently from one
+  to the next and catch the sun. [54, 57]
+- **Windows mirror their surroundings** in the renderer's modern mode, from a map per
+  texture that marks the glass. The maps are made from your own game files at the first
+  start (under a second) and kept in `mm2fix-cache`. For 430 textures the kit says where
+  the glass is (`mm2fix-masks.bin`, gone through by hand); the rest is found by rule.
+  `[vkr] Detail=0` turns it off, `MakeMaps=0` the making. [53, 55]
+- **Rain rings** on puddles and on water in the renderer's modern mode (`[vkr]
+  RainRings=0` turns them off). [52]
+- **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]
+  Lights=0` or F2 turns them off, `LightStrength` sets how much): the game's lamp glows
+  become lights on the road, pavements, walls and cars near them, and every car near by
+  throws a beam, the player's own also seen from the bumper. Signals and tail lights
+  colour what is near them, lanterns shine all round, and a lamp's body no longer cuts
+  through its own glow. [50]
+
+### Fixes to our own code
+
+- **Bright pink start-up screen with our renderer on**: its see-through colour filled the
+  game's picture also while there was no frame of ours to show under it. [51]
+
+## 0.3 (2026-11-22): sun shadows, ambient occlusion, reflections
+
+### Experimental
+
+- **Sun shadows** in the renderer's modern mode (with `[scene] Enabled=1`; `[vkr]
+  Shadows=0` or F5 turns them off): cars, trees, lamp posts, people and buildings cast
+  shadows where the game's sun stands, long ones in the morning and evening, moonlight
+  shadows at night, faint ones under clouds and in fog, none in rain. Walls facing away
+  from the sun are in shade. They reach 120 m from the camera; beyond that, and in
+  rain, the game's own flat shadows stay. [47]
+- **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
+  turns it off): soft darkening where things meet, under cars, at the foot of walls,
+  along kerbs, inside tree crowns. [48]
+- **Reflections** in the renderer's modern mode (`[vkr] Reflections=0` or F3 turns them
+  off): in rain the wet road mirrors lamps, traffic lights, headlights, trees and cars,
+  in puddles sharply, on the damp asphalt between them as faint drawn-out streaks; car
+  paint and glass get a sheen in any weather, in place of the game's painted-on
+  highlight (`[vkr] GameShine=1` keeps that). Cars mirror their surroundings from a
+  probe drawn around the camera, the same whichever way they point; traffic only
+  faintly. The sea and rivers have a moving surface of their own that mirrors sky,
+  bridge and skyline. [49]
+- **Shadows of buildings out of sight** stay: the renderer remembers the city's pieces
+  it has been given and lets them go on casting when the game stops drawing them
+  (`[vkr] KeepCasters=0` turns that off). [49]
+
+### Fixes to our own code
+
+- **The game ending with "FindHeap" while the new renderer was on** (three times in play
+  tests): our code followed pointers of the game's into memory that could not be read.
+  Every such read now goes through a guarded copy that fails instead of faulting, and a
+  drive test exercises it in every frame. [49]
+
+## 0.2 (2026-11-21): a renderer of our own
+
+### Fixes
 
 - **Traffic cars lost at the edge of the simulated area.** The game only keeps traffic
   alive on the roads around the player. A car that reaches the end of a one-way road
@@ -311,78 +448,9 @@ feature was first switched; since finding 60 everything is in the F9 menu.
   linear light, a floating-point picture with room above white, lighting per pixel, a
   tone curve at the end. Made to look like the original for now (measured: within a few
   percent); it is what shadows, reflections and real lighting will be built on. [46]
-- **Sun shadows** in the renderer's modern mode (with `[scene] Enabled=1`; `[vkr]
-  Shadows=0` or F5 turns them off): cars, trees, lamp posts, people and buildings cast
-  shadows where the game's sun stands, long ones in the morning and evening, moonlight
-  shadows at night, faint ones under clouds and in fog, none in rain. Walls facing away
-  from the sun are in shade. They reach 120 m from the camera; beyond that, and in
-  rain, the game's own flat shadows stay. [47]
-- **Ambient occlusion** in the renderer's modern mode (`[vkr] AmbientOcclusion=0` or F4
-  turns it off): soft darkening where things meet, under cars, at the foot of walls,
-  along kerbs, inside tree crowns. [48]
-- **A crash while driving in traffic is caught**: when a lane's list of cars is broken,
-  the game's traffic update read through a null pointer and the game ended. The lane is
-  now put right and the game goes on (`[traffic] LaneGuard`). Seen once; whether it is
-  the long-standing crash is not known. [56]
-- Our renderer now works with `[display] Width`/`Height` below the screen's size: it
-  draws at that size and stretches the picture (before, it did not come on at all). [62]
-- Shaders no longer take screen differences inside branches (black lines reported on an
-  Nvidia card; fix not yet confirmed there); ambient occlusion no longer goes to black. [61]
-- **Graphics menu**: F9 opens a menu with every setting of our renderer, its last line
-  saves them as the default; F8 switches all effects off for the moment; F10 switches
-  the renderer. The F2 to F7 keys are gone. [60]
-- **Pavement joints, wheel tracks, wind in palms and trees, ringed trunks** in the
-  modern mode (`[vkr] Joints`, `TyreWear`, `Puddles`, `Wind`, `PlantDetail`). [60]
-- **Roads, pavements and grass have fine grain near the camera** in the modern mode,
-  made up by the renderer over the game's blurry ground pictures (`[vkr] GroundDetail`). [59]
-- **See-through glass on buildings** is plain glass in the modern mode, softly mirroring
-  its surroundings, in place of the game's blue streaked sheet (the parking garage and
-  the white tower's lobby in San Francisco). Windows lean slightly differently from one
-  to the next and catch the sun. [54, 57]
-- **Windows mirror their surroundings** in the renderer's modern mode, from a map per
-  texture that marks the glass. The maps are made from your own game files at the first
-  start (under a second) and kept in `mm2fix-cache`. For 430 textures the kit says where
-  the glass is (`mm2fix-masks.bin`, gone through by hand); the rest is found by rule.
-  `[vkr] Detail=0` turns it off, `MakeMaps=0` the making. [53, 55]
-- **Rain rings** on puddles and on water in the renderer's modern mode (`[vkr]
-  RainRings=0` turns them off). [52]
-- **Street lamps and headlights light the night** in the renderer's modern mode (`[vkr]
-  Lights=0` or F2 turns them off, `LightStrength` sets how much): the game's lamp glows
-  become lights on the road, pavements, walls and cars near them, and every car near by
-  throws a beam, the player's own also seen from the bumper. Signals and tail lights
-  colour what is near them, lanterns shine all round, and a lamp's body no longer cuts
-  through its own glow. [50]
-- **Reflections** in the renderer's modern mode (`[vkr] Reflections=0` or F3 turns them
-  off): in rain the wet road mirrors lamps, traffic lights, headlights, trees and cars,
-  in puddles sharply, on the damp asphalt between them as faint drawn-out streaks; car
-  paint and glass get a sheen in any weather, in place of the game's painted-on
-  highlight (`[vkr] GameShine=1` keeps that). Cars mirror their surroundings from a
-  probe drawn around the camera, the same whichever way they point; traffic only
-  faintly. The sea and rivers have a moving surface of their own that mirrors sky,
-  bridge and skyline. [49]
-- **Shadows of buildings out of sight** stay: the renderer remembers the city's pieces
-  it has been given and lets them go on casting when the game stops drawing them
-  (`[vkr] KeepCasters=0` turns that off). [49]
-
-### Fixes to our own code
-
-- **The modern look's last pass named a picture it never drew** (since the motion
-  vectors, finding 84): with no enhanced option on, the Vulkan validation layer objected
-  in every frame; nothing showed on screen. The motion vectors' test view moved into the
-  enhanced options' own final pass. [87]
-- **The game ending with "FindHeap" while the new renderer was on** (three times in play
-  tests): our code followed pointers of the game's into memory that could not be read.
-  Every such read now goes through a guarded copy that fails instead of faulting, and a
-  drive test exercises it in every frame. [49]
-
-- **Bright pink start-up screen with our renderer on**: its see-through colour filled the
-  game's picture also while there was no frame of ours to show under it. [51]
 
 ### Tooling
 
-- `[traffic] CheckLanes=1` (diagnostic, off): follows every change of the traffic lanes'
-  chains of cars and logs the first damage with what led to it, to find the cause of
-  the broken chain that `LaneGuard` puts right. [56]
 - **Test suite in levels** (`scripts/test.sh`): static checks in seconds after every
   change (build, every code patch against the supported exe, module table, settings
   file, map, no game files in the repository), a headless start to the menu (1.5
@@ -454,7 +522,7 @@ Input: Midtown Madness 2 "RIP version", exe build 3393. The game's files are not
 - **The crash while driving that started this project was not reproduced**: four
   30-minute unattended runs, no crash. No entry above is proven to be its cure. [11]
 - The game sometimes stalls at start without a window (2 of 14 starts on one day); start
-  it again. Cause found and fixed after 0.1, see Unreleased. [20, 27, 44]
+  it again. Cause found and fixed after 0.1, see 0.2. [20, 27, 44]
 - HUD: the "Check: 0/11" text is not scaled; dashboard view, full-screen map and
   widescreen are unchecked. The loading picture is stretched on widescreen.
 - Pad: both triggers together cancel out with the stock bindings (bind Throttle and
