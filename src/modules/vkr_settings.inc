@@ -2,6 +2,17 @@
  * menu's table (vkr_menu.h; its second column, from MENU_COLUMN on, holds the enhanced
  * options, research 86) and the settings read from [vkr] in mm2fix.ini at the start. */
 
+/* The picture's lines (research 106): the race's size (module display's [display] Width and
+ * Height: -1 the game's own setting, 0 the screen's), edge smoothing and texture filtering
+ * (both made when our renderer starts, so they apply at the next start and are saved at once). */
+static int g_race_size[2];
+static const int g_race_sizes[] = { -1, -1, 1280, 720, 1920, 1080, 2560, 1440, 3840, 2160, 0, 0 };
+static const char *const g_race_size_names[] = { "GAME SETTING", "1280X720 (720P)", "1920X1080 (1080P)", "2560X1440 (1440P)", "3840X2160 (4K)", "SCREEN" };
+static const int g_msaa_codes[] = { 1, 2, 4, 8 };
+static const char *const g_msaa_names[] = { "OFF", "2X", "4X", "8X" };
+static const int g_aniso_codes[] = { 1, 2, 4, 8, 16 };
+static const char *const g_aniso_names[] = { "TRILINEAR", "2X ANISOTROPIC", "4X ANISOTROPIC", "8X ANISOTROPIC", "16X ANISOTROPIC" };
+
 static menu_item g_menu[] = {
     { "MODERN LOOK", MENU_SWITCH, &g_modern, "Modern", 0, 0 },
     { "EXPOSURE", MENU_PERCENT, &g_exposure, "Exposure", 5, 300 },
@@ -32,6 +43,10 @@ static menu_item g_menu[] = {
     { "WIND AND PLANT DETAIL", MENU_SWITCH, &g_plants_on, "Plants", 0, 0 },
     { "WIND IN PALMS AND TREES", MENU_PERCENT, &g_wind, "Wind", 10, 300 },
     { "TRUNK AND LEAF DETAIL", MENU_PERCENT, &g_plant_detail, "PlantDetail", 10, 200 },
+    { "PICTURE", MENU_HEADING, NULL, NULL, 0, 0 },
+    { "RACE RESOLUTION", MENU_SIZE, g_race_size, "Width", 0, 0, "display", "Height", g_race_sizes, g_race_size_names, 6, "NEXT RACE. OTHER SIZES: WIDTH/HEIGHT UNDER DISPLAY IN MM2FIX.INI OR MM2FIX-GRAPHICS.INI", 0 },
+    { "EDGE SMOOTHING (MSAA)", MENU_CHOICE, &g_options.msaa, "Msaa", 0, 0, NULL, NULL, g_msaa_codes, g_msaa_names, 4, "APPLIES AT THE NEXT START OF THE GAME (SAVED)", 1 },
+    { "TEXTURE FILTERING", MENU_CHOICE, &g_options.anisotropy, "Anisotropy", 0, 0, NULL, NULL, g_aniso_codes, g_aniso_names, 5, "APPLIES AT THE NEXT START OF THE GAME (SAVED)", 1 },
     { "SETTINGS", MENU_HEADING, NULL, NULL, 0, 0 },
     { "SAVE AS DEFAULT", MENU_SAVE, NULL, NULL, 0, 0 },
     /* the enhanced options (research 86 on): each off as shipped; the base look is the column before */
@@ -62,6 +77,9 @@ static menu_item g_menu[] = {
     { "MATERIAL SHINE", MENU_PERCENT, &g_material_shine, "MaterialShine", 10, 300 },
 };
 
+/* The race's size, as the menu has it, to module display (which takes it at the next race). */
+static void apply_race_size(void) { display_set_race_size(g_race_size[0], g_race_size[1]); }
+
 /* The files mm2fix.<name> in the game folder switch the enhanced options (scripts/ctl.sh). */
 static void enhanced_files(void)
 {
@@ -82,7 +100,8 @@ static void read_settings(void)
     g_swallow_only = cfg_int("vkr", "Swallow", 0);
     g_verify_frames = cfg_int("vkr", "Verify", 0);
     g_report_at = cfg_int("vkr", "Report", 0);
-    g_options.msaa = cfg_int("vkr", "Msaa", 4);
+    g_options.msaa = cfg_int("vkr", "Msaa", 2); /* (4 until research 106) */
+    g_race_size[0] = cfg_int("display", "Width", 0); g_race_size[1] = cfg_int("display", "Height", 0);
     g_options.anisotropy = cfg_int("vkr", "Anisotropy", 16);
     g_options.copy_to_window = cfg_int("vkr", "CopyToWindow", 0); /* the route a set resolution takes, at the window's size too (research 64) */
     g_want_active = cfg_int("vkr", "Active", 1);

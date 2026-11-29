@@ -778,15 +778,30 @@ int vkr_render(const vkr_frame *f, int width, int height)
         }
     }
     vkCmdEndRenderPass(cmd);
-    if (g_low_on) { /* the smaller picture, stretched over the window's image */
+    if (g_low_on) { /* the picture of its own size, copied into the window's image: all of it, or with bars where f->present says */
         VkImageMemoryBarrier b = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = 0, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
             .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .image = g_images[image], .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
         VkImageBlit blit = { .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 } };
+        int32_t sw = (int32_t)g_swap_extent.width, sh = (int32_t)g_swap_extent.height;
+        int32_t x0 = f->present[0], y0 = f->present[1], x1 = f->present[2], y1 = f->present[3];
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 > sw) x1 = sw;
+        if (y1 > sh) y1 = sh;
+        if (x1 <= x0 || y1 <= y0) { x0 = 0; y0 = 0; x1 = sw; y1 = sh; } /* (none given: the whole window) */
         blit.srcOffsets[1] = (VkOffset3D){ (int32_t)g_extent.width, (int32_t)g_extent.height, 1 };
-        blit.dstOffsets[1] = (VkOffset3D){ (int32_t)g_swap_extent.width, (int32_t)g_swap_extent.height, 1 };
+        blit.dstOffsets[0] = (VkOffset3D){ x0, y0, 0 };
+        blit.dstOffsets[1] = (VkOffset3D){ x1, y1, 1 };
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+        if (x0 > 0 || y0 > 0 || x1 < sw || y1 < sh) { /* the bars: black */
+            VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+            VkImageMemoryBarrier w = b;
+            vkCmdClearColorImage(cmd, g_images[image], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &b.subresourceRange);
+            w.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; w.oldLayout = w.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &w);
+        }
         vkCmdBlitImage(cmd, g_low, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_images[image], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
         b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask = 0;
         b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;

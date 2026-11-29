@@ -278,6 +278,14 @@ Things that will trip you:
 - Module `freeze` (research 98): F7 or `scripts/ctl.sh <run> freeze` sets the game's own pause
   flag (`GAME_ROOT_PAUSED`) without its menu: the same frame with effects on and off; `race -k
   Freeze`.
+- The F9 menu's Picture lines (research 106): race resolution (`[display] Width/Height`, saved
+  there in `mm2fix-graphics.ini`; `-1` the game's own setting, 0 the screen's; applies at the
+  next race), edge smoothing (`[vkr] Msaa`, 2 as shipped since 2026-11-29; the bench
+  baselines `base-1280`/`base-2560` were taken at 4) and texture filtering (`Anisotropy`):
+  both made at the renderer's start, saved the moment they change. While a change waits the
+  panel shows an orange notice (`menu_set_notice`; log line "vkr: menu: notice:"). Module
+  display decides what is a race (`display_in_race`), not the picture's width; a race size of
+  another shape gets bars (`vkr_frame.present`).
 - Keys of our renderer (research 60): F10 renderer on or off, F9 the settings menu
   (arrows or Page Up/Down choose, right/left or Home/End change, Enter saves; the mouse
   works too: left button more, right button less; last line saves to `mm2fix-graphics.ini` in
@@ -521,7 +529,11 @@ scripts/test.sh race -k TrafficRemoval   # one class or test
   the renderer refuses is drawn white and retried once a second; research 74),
   `CarHalves` (a car's two halves lit alike: the evening start with the Beetle),
   `DisplayAndHud`, `SetResolution` and `CopyToWindow` (window, HUD, the picture ours and
-  not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`), `MenuKeys` (the F9 menu's
+  not the key colour; with `[display] Width/Height` set; with `[vkr] CopyToWindow=1`),
+  `GameSettingResolution` and `AboveWindowResolution` (`Width=-1`: the game's 640x480 drawn by
+  us; 1920x1440 in the 1280x960 window), `ResolutionMenu` (the F9 menu's resolution changed
+  between two races: bars, a click through them, the orange notice; research 106),
+  `ValidationBars` (the layer at 1280x720 with bars), `MenuKeys` (the F9 menu's
   keys stay the menu's; saving), `NoVulkan` (`MM2_NO_VULKAN=1`: the game finds no
   driver), `PadDrive` (a virtual pad, system-wide while it runs), `Validation` and
   `ValidationOriginalLook` (the Vulkan validation layer on the modern look and on the

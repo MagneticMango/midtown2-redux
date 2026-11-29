@@ -15,6 +15,7 @@
 #include "../core/mm2fix.h"
 #include "../core/game.h"
 #include "placement.h"
+#include <stdio.h>
 #include <string.h>
 
 static void (__cdecl *real_SetRes)(int, int, int, int, char);
@@ -22,7 +23,10 @@ static BOOL (WINAPI *real_MoveWindow)(HWND, int, int, int, int, BOOL);
 static int (WINAPI *real_MapWindowPoints)(HWND, HWND, POINT *, UINT);
 static LONG (WINAPI *real_ChangeDisplaySettingsA)(DEVMODEA *, DWORD);
 
-static int g_native_w, g_native_h; /* what races render at */
+static int g_native_w, g_native_h; /* what races render at (the last race's, once one began) */
+static volatile LONG g_set_w, g_set_h; /* [display] Width/Height or the F9 menu's line: 0 the screen's, -1 the game's own setting (research 106) */
+static volatile LONG g_in_race = -1; /* display_in_race(): -1 until the module is installed */
+static int g_asked_w = 640, g_asked_h = 480; /* what the game's own options asked for at the last race */
 static int g_keep_aspect;
 
 static HWND game_window(void) { return *(HWND *)GAME_HWND_ADDR; }
@@ -77,11 +81,18 @@ static void __cdecl my_SetRes(int w, int h, int cdepth, int zdepth, char parse_a
         char is_menu = *((char *)frame[0] + 8);
         vkr_forget_frame(); /* what module vkr last drew belongs to what is being left */
         if (!is_menu) {
+            int size[2];
+            g_asked_w = w; g_asked_h = h;
+            display_race_size((int)g_set_w, (int)g_set_h, w, h, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), size);
+            g_native_w = size[0];
+            g_native_h = size[1];
             log_printf("display: race asked for %dx%d, rendering at %dx%d", w, h, g_native_w, g_native_h);
             w = g_native_w;
             h = g_native_h;
+            InterlockedExchange(&g_in_race, 1);
         } else {
             log_printf("display: menu at %dx%d", w, h);
+            InterlockedExchange(&g_in_race, 0);
         }
     } else {
         log_printf("display: SetRes(%d, %d, %d, %d, %d) from %p left as is", w, h, cdepth, zdepth, parse_args, ret);
@@ -149,6 +160,40 @@ static volatile LONG g_waited_us; /* time spent waiting since the perf module la
 
 LONG display_take_limiter_us(void) { return InterlockedExchange(&g_waited_us, 0); }
 
+int display_in_race(void) { return (int)g_in_race; }
+
+int display_race_pending(void)
+{
+    int size[2];
+    if (g_in_race != 1) return 0;
+    display_race_size((int)g_set_w, (int)g_set_h, g_asked_w, g_asked_h, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), size);
+    return size[0] != g_native_w || size[1] != g_native_h;
+}
+
+int display_picture_rect(int out[4])
+{
+    if (!g_display_on || g_dest.right <= g_dest.left || g_dest.bottom <= g_dest.top) return 0;
+    out[0] = g_dest.left; out[1] = g_dest.top; out[2] = g_dest.right; out[3] = g_dest.bottom;
+    return 1;
+}
+
+static const char *size_words(int w, int h, char *buf, size_t size)
+{
+    if (w < 0 || h < 0) return "the game's own setting";
+    if (w == 0 || h == 0) return "the screen's size";
+    snprintf(buf, size, "%dx%d", w, h);
+    return buf;
+}
+
+void display_set_race_size(int w, int h)
+{
+    char buf[32];
+    if (w == (int)g_set_w && h == (int)g_set_h) return;
+    InterlockedExchange(&g_set_w, w);
+    InterlockedExchange(&g_set_h, h);
+    log_printf("display: races at %s from the next race on", size_words(w, h, buf, sizeof(buf)));
+}
+
 static void limit_frame(void)
 {
     LARGE_INTEGER now, entered;
@@ -214,13 +259,15 @@ static void init(void)
         log_printf("display: unexpected code at %p, module not installed", (void *)GAME_SETRES_FN);
         return;
     }
-    g_native_w = cfg_int("display", "Width", 0);
-    g_native_h = cfg_int("display", "Height", 0);
-    if (g_native_w <= 0 || g_native_h <= 0) {
-        g_native_w = GetSystemMetrics(SM_CXSCREEN);
-        g_native_h = GetSystemMetrics(SM_CYSCREEN);
+    g_set_w = cfg_int("display", "Width", 0);
+    g_set_h = cfg_int("display", "Height", 0);
+    {   /* (until the first race: the size it would get if the game asked for 640x480) */
+        int size[2];
+        display_race_size((int)g_set_w, (int)g_set_h, 640, 480, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), size);
+        g_native_w = size[0]; g_native_h = size[1];
     }
     g_display_on = 1;
+    g_in_race = 0;
     g_keep_aspect = cfg_int("display", "KeepAspect", 1);
     {
         BYTE *site = (BYTE *)GAME_LOADSCREEN_SCALE_CALL;
@@ -248,9 +295,12 @@ static void init(void)
     *(void **)&real_MoveWindow = patch_import("USER32.dll", "MoveWindow", my_MoveWindow);
     *(void **)&real_MapWindowPoints = patch_import("USER32.dll", "MapWindowPoints", my_MapWindowPoints);
     *(void **)&real_ChangeDisplaySettingsA = patch_import("USER32.dll", "ChangeDisplaySettingsA", my_ChangeDisplaySettingsA);
-    log_printf("display: races at %dx%d, hooks: SetRes=%p MoveWindow=%p MapWindowPoints=%p ChangeDisplaySettings=%p",
-               g_native_w, g_native_h, (void *)real_SetRes, (void *)real_MoveWindow,
+    {
+        char buf[32];
+        log_printf("display: races at %s, hooks: SetRes=%p MoveWindow=%p MapWindowPoints=%p ChangeDisplaySettings=%p",
+               size_words((int)g_set_w, (int)g_set_h, buf, sizeof(buf)), (void *)real_SetRes, (void *)real_MoveWindow,
                (void *)real_MapWindowPoints, (void *)real_ChangeDisplaySettingsA);
+    }
 }
 
 const mm2_module mod_display = { "display", 0, init, NULL };

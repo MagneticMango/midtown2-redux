@@ -5,14 +5,37 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
+
+#include "../../src/modules/vkr_menu.h"
 
 /* what the menu asks of the system */
 static unsigned t_now, t_keys;
 static int t_saves;
 static unsigned menu_now(void) { return t_now; }
 static unsigned menu_keys(void) { return t_keys; }
-static int menu_write(const char *key, const char *text, const char *path) { (void)key; (void)text; (void)path; t_saves++; return 1; }
-static int menu_read(const char *key, const char *path) { (void)key; (void)path; return -1; }
+/* the saved defaults: a small store of section, key, value */
+static struct { char section[16], key[32]; int v; } t_store[64];
+static int t_nstore;
+static int menu_write(const char *section, const char *key, const char *text, const char *path)
+{
+    int i;
+    (void)path; t_saves++;
+    for (i = 0; i < t_nstore && (strcmp(t_store[i].section, section) || strcmp(t_store[i].key, key)); i++) {}
+    if (i == t_nstore && t_nstore < 64) t_nstore++;
+    snprintf(t_store[i].section, sizeof(t_store[i].section), "%s", section);
+    snprintf(t_store[i].key, sizeof(t_store[i].key), "%s", key);
+    t_store[i].v = atoi(text);
+    return 1;
+}
+static int menu_read(const char *section, const char *key, const char *path)
+{
+    int i;
+    (void)path;
+    for (i = 0; i < t_nstore; i++) if (!strcmp(t_store[i].section, section) && !strcmp(t_store[i].key, key)) return t_store[i].v;
+    return MENU_ABSENT;
+}
+static int stored(const char *section, const char *key) { return menu_read(section, key, ""); }
 static void log_printf(const char *fmt, ...) { (void)fmt; }
 static const char *game_dir(void) { return ""; }
 #define MAX_PATH 260
@@ -145,6 +168,124 @@ int main(void)
         CHECK(sw2 == 0, "down from the first column's last line and left: the second column's switch is still %d", sw2);
         PRESS2(MENU_K_F9);
 #undef PRESS2
+    }
+    {   /* a line of named choices (edge smoothing): steps through them, never runs when held,
+         * Enter changes nothing; it is saved the moment it changes (it applies at the next
+         * start, research 106), and its note is the bottom line while it is chosen */
+        static int msaa = 4;
+        static const int codes[] = { 1, 2, 4, 8 };
+        static const char *const names[] = { "OFF", "2X", "4X", "8X" };
+        static menu_item ch[] = {
+            { "EDGE SMOOTHING (MSAA)", MENU_CHOICE, &msaa, "Msaa", 0, 0, NULL, NULL, codes, names, 4, "APPLIES AT THE NEXT START", 1 },
+        };
+        char text[32];
+#define PRESS1(k) do { t_keys = MENU_K_FOCUS | (k); t_now += 50; menu_tick(ch, 1); t_keys = MENU_K_FOCUS; t_now += 50; menu_tick(ch, 1); } while (0)
+        if (!menu_open()) PRESS1(MENU_K_F9);
+        CHECK(menu_open(), "the menu did not open");
+        menu_value(&ch[0], text, sizeof(text));
+        CHECK(!strcmp(text, "4X"), "4 samples shown as %s", text);
+        PRESS1(MENU_K_RIGHT);
+        CHECK(msaa == 8, "right: the next choice, got %d", msaa);
+        CHECK(stored("vkr", "Msaa") == 8, "a line that applies at the next start is saved at once: %d", stored("vkr", "Msaa"));
+        PRESS1(MENU_K_RIGHT);
+        CHECK(msaa == 8, "right on the last choice stays: %d", msaa);
+        PRESS1(MENU_K_RETURN);
+        CHECK(msaa == 8, "Enter changed a choice: %d", msaa);
+        for (i = 0; i < 4; i++) PRESS1(MENU_K_LEFT);
+        CHECK(msaa == 1, "left four times: the first choice, got %d", msaa);
+        menu_value(&ch[0], text, sizeof(text));
+        CHECK(!strcmp(text, "OFF"), "1 sample shown as %s", text);
+        for (i = 0; i < 80; i++) { t_keys = MENU_K_FOCUS | MENU_K_RIGHT; t_now += 50; menu_tick(ch, 1); }
+        PRESS1(0);
+        CHECK(msaa == 2, "held right for four seconds: one step only (a choice does not run), got %d", msaa);
+        CHECK(menu_note(ch, 1) && !strcmp(menu_note(ch, 1), "APPLIES AT THE NEXT START"), "the chosen line's note");
+        msaa = 3;   /* a value mm2fix.ini set that is not among the choices */
+        menu_value(&ch[0], text, sizeof(text));
+        CHECK(!strcmp(text, "3"), "a value not among the choices shown as itself: %s", text);
+        PRESS1(MENU_K_RIGHT);
+        CHECK(msaa == 1, "right from a value not among the choices: the first, got %d", msaa);
+        msaa = 3; PRESS1(MENU_K_LEFT);
+        CHECK(msaa == 8, "left from a value not among the choices: the last, got %d", msaa);
+        /* the mouse: left raises, right lowers, one step per click */
+        menu_mouse(ch, 1, 700, 300, 60, 29 + 4, 0, 0);
+        menu_mouse(ch, 1, 700, 300, 60, 29 + 4, 0, 1); menu_mouse(ch, 1, 700, 300, 60, 29 + 4, 0, 0);
+        CHECK(msaa == 4, "a right click: one choice down, got %d", msaa);
+        for (i = 0; i < 40; i++) { t_now += 100; menu_mouse(ch, 1, 700, 300, 60, 29 + 4, 1, 0); }
+        menu_mouse(ch, 1, 700, 300, 60, 29 + 4, 0, 0); menu_mouse(ch, 1, 700, 300, -1, -1, 0, 0);
+        CHECK(msaa == 8, "the left button held: one step only, got %d", msaa);
+        /* read back at the next start */
+        msaa = 1; t_nstore = 0;
+        menu_write("vkr", "Msaa", "2", "");
+        menu_load(ch, 1);
+        CHECK(msaa == 2, "the saved choice read back: %d", msaa);
+        PRESS1(MENU_K_F9);
+#undef PRESS1
+    }
+    {   /* the notice (the owner, 2026-11-29: a changed setting that applies only after a restart or
+         * at the next race must say so in the menu): drawn in the panel, in its own colour, and the
+         * panel grows by its lines so that nothing else is covered */
+        static uint8_t a[700 * 400 * 4], b[700 * 400 * 4];
+        int x, y, orange = 0;
+        if (!menu_open()) press(MENU_K_F9);
+        menu_set_notice(NULL);
+        menu_draw(a, 700, 400, items, N, NULL, NULL);
+        menu_set_notice("RESTART THE GAME FOR THE NEW EDGE SMOOTHING\nTHE NEW RACE RESOLUTION COMES WITH THE NEXT RACE");
+        menu_draw(b, 700, 400, items, N, NULL, NULL);
+        CHECK(memcmp(a, b, sizeof(a)) != 0, "the notice is not drawn");
+        for (y = 0; y < 400; y++) for (x = 0; x < 700; x++) {
+            const uint8_t *p = b + ((size_t)y * 700 + x) * 4;
+            if (p[0] == 255 && p[1] == 150 && p[2] == 40) orange++;
+        }
+        CHECK(orange > 200, "the notice is not in its own colour (%d pixels)", orange);
+        for (y = 0; y < 60; y++) for (x = 0; x < 700; x++)   /* the lines above it are where they were */
+            if (memcmp(a + ((size_t)y * 700 + x) * 4, b + ((size_t)y * 700 + x) * 4, 4)) { CHECK(0, "the notice moved what is drawn at %d,%d", x, y); y = 60; break; }
+        menu_set_notice(NULL);
+        memset(b, 0, sizeof(b));
+        menu_draw(b, 700, 400, items, N, NULL, NULL);
+        CHECK(memcmp(a, b, sizeof(a)) == 0, "the notice stays after it was taken away");
+        if (menu_open()) press(MENU_K_F9);
+    }
+    {   /* the race's size: saved as [display] Width and Height (the keys of mm2fix.ini), -1 for
+         * the game's own setting, 0 for the screen's; a size set in mm2fix.ini that is no choice
+         * is shown as itself and survives saving */
+        static int size[2] = { 0, 0 };
+        static const int sizes[] = { -1, -1, 1280, 720, 1920, 1080, 2560, 1440, 3840, 2160, 0, 0 };
+        static const char *const names[] = { "GAME SETTING", "1280X720", "1920X1080", "2560X1440", "3840X2160", "SCREEN" };
+        static menu_item sz[] = {
+            { "RACE RESOLUTION", MENU_SIZE, size, "Width", 0, 0, "display", "Height", sizes, names, 6, "APPLIES AT THE NEXT RACE", 0 },
+            { "SAVE AS DEFAULT", MENU_SAVE, NULL, NULL, 0, 0 },
+        };
+        char text[32];
+#define PRESS3(k) do { t_keys = MENU_K_FOCUS | (k); t_now += 50; menu_tick(sz, 2); t_keys = MENU_K_FOCUS; t_now += 50; menu_tick(sz, 2); } while (0)
+        t_nstore = 0;
+        if (!menu_open()) PRESS3(MENU_K_F9);
+        CHECK(menu_open(), "the menu did not open");
+        PRESS3(MENU_K_UP);   /* (the first line: the line chosen before may be this table's second) */
+        menu_value(&sz[0], text, sizeof(text));
+        CHECK(!strcmp(text, "SCREEN"), "0x0 shown as %s", text);
+        PRESS3(MENU_K_LEFT);
+        CHECK(size[0] == 3840 && size[1] == 2160, "left from the screen's: 3840x2160, got %dx%d", size[0], size[1]);
+        CHECK(stored("display", "Width") == MENU_ABSENT, "a line that applies in this game is saved only by the save line");
+        for (i = 0; i < 6; i++) PRESS3(MENU_K_LEFT);
+        CHECK(size[0] == -1 && size[1] == -1, "left to the end: the game's own setting, got %dx%d", size[0], size[1]);
+        menu_value(&sz[0], text, sizeof(text));
+        CHECK(!strcmp(text, "GAME SETTING"), "-1 shown as %s", text);
+        PRESS3(MENU_K_DOWN); PRESS3(MENU_K_RETURN);
+        CHECK(stored("display", "Width") == -1 && stored("display", "Height") == -1, "saved as [display] Width -1, Height -1: %d %d", stored("display", "Width"), stored("display", "Height"));
+        size[0] = 7; size[1] = 7;
+        menu_load(sz, 2);
+        CHECK(size[0] == -1 && size[1] == -1, "-1 read back (not taken for a missing key): %dx%d", size[0], size[1]);
+        size[0] = 1600; size[1] = 1200;   /* set in mm2fix.ini */
+        menu_value(&sz[0], text, sizeof(text));
+        CHECK(!strcmp(text, "1600X1200"), "a size that is no choice shown as %s", text);
+        PRESS3(MENU_K_RETURN);
+        size[0] = size[1] = 0;
+        menu_load(sz, 2);
+        CHECK(size[0] == 1600 && size[1] == 1200, "a size that is no choice survives saving: %dx%d", size[0], size[1]);
+        PRESS3(MENU_K_UP); PRESS3(MENU_K_RIGHT);
+        CHECK(size[0] == -1 && size[1] == -1, "right from a size that is no choice: the first, got %dx%d", size[0], size[1]);
+        PRESS3(MENU_K_F9);
+#undef PRESS3
     }
     if (!fails) printf("ok\n");
     return fails != 0;

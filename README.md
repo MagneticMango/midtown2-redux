@@ -63,9 +63,87 @@ Other editions are not supported; why is explained in
 Unpack the kit and run `install.sh <game folder>` (Linux) or `install.bat` (Windows,
 untested), then start the game through `mm2launch.exe`. Settings are in `mm2fix.ini`; the
 kit's `README.txt` explains them. As installed the game runs in a borderless window at the
-desktop's resolution with an enlarged HUD, drawn by our own renderer in its modern look (every part on; the F9 menu switches parts off);
-the modern look and each of its parts are switched on in the F9 menu, which also shows the
-frame rate.
+desktop's resolution with an enlarged HUD, drawn by our own renderer in its modern look
+with every part on. The effects beyond it (the "Enhanced options") are off until you
+switch them on in the F9 menu.
+
+## The F9 menu: every graphics setting, while you drive
+
+**Press F9 during a race.** A panel opens over the picture with every setting of our
+renderer and the frame rate at the top right. This is where you make the game look and run
+the way you want: it is worth opening on the first drive.
+
+- **Arrow keys** (or Page Up/Down, Home/End) choose a line and change it; **Enter**
+  switches a switch over. **The mouse** works too: left button more, right button less.
+  While the menu is open its keys do not drive the car.
+- **First column, the modern look**: sun shadows, ambient occlusion, night lights and
+  headlight beams, reflections, rain, window glass, ground and plant detail, each with its
+  strength. Under **Picture**: the race resolution, edge smoothing (MSAA) and texture
+  filtering.
+- **Second column, "Enhanced options"**: effects beyond the modern look, all off as
+  installed: temporal smoothing (TAA), motion blur, bloom, automatic exposure, a physical
+  sky, reshaped distance fog, volumetric light in fog and rain, a lens flare, physical
+  materials.
+- **Save as default** (the last line of the first column) keeps your settings for the next
+  start, in `mm2fix-graphics.ini` beside the game, which wins over `mm2fix.ini`. Delete that
+  file to go back to `mm2fix.ini`. Edge smoothing and texture filtering are saved the
+  moment you change them, because they apply only at the next start of the game. The race
+  resolution applies from the next race on. While a change waits, the panel says so in
+  orange: restart the game, or quit to the race menu and start a race.
+- **F8** switches all effects off for the moment (to compare), **F10** switches between our
+  renderer and the game's own, **F7** freezes the game without its menu.
+
+## Recommendations and FAQ
+
+**What should I switch on?** Open the F9 menu and switch on everything your machine can
+handle: the modern look is on as installed, the Enhanced options are not. Turn them on one
+by one and watch the frame rate at the top right of the panel.
+
+**The frame rate is too low. What do I lower first?** In this order:
+
+1. **The race resolution** (Picture, Race resolution). It costs more than anything else,
+   because every effect is worked out for every pixel. 1920x1080 (1080p) is the
+   recommendation on a larger screen: it has about half the pixels of 1440p and a quarter
+   of 4K. Any other size can be set as `Width` and `Height` under `[display]` in
+   `mm2fix.ini`, or in `mm2fix-graphics.ini` once you saved in the menu (that file wins).
+   "Game setting" takes the resolution from the game's own options;
+   a size of another shape than your screen gets black bars instead of being stretched.
+2. **Volumetric light** (Enhanced options): it works per pixel through the fog for every
+   lamp, and only does anything in the game's fog and rain.
+3. **Edge smoothing (MSAA)**: lower it, or switch it off and switch on **temporal smoothing
+   (TAA)** instead (below). It is 2x as installed.
+
+Then the modern look's parts (sun shadows cost most), or the modern look as a whole.
+
+**MSAA or TAA: what is the difference?** Both smooth the jagged edges of the picture, in
+different ways.
+
+- **MSAA (multisample anti-aliasing)** takes 2, 4 or 8 samples per pixel along the edges of
+  the city's and the cars' shapes, in the same frame. The picture stays sharp and nothing
+  lags behind when things move. But it only smooths the edges of shapes: the cut-out edges
+  inside textures (leaves, fences, railings), the grass and the shimmer of fine detail and
+  highlights stay as they are. Its cost grows with the number of samples and the resolution
+  (it takes memory and bandwidth on the graphics card). It is made when the renderer
+  starts, so a change applies at the next start of the game.
+- **TAA (temporal smoothing)** blends each frame with the ones before it, following how
+  every pixel moved. It smooths everything: edges of shapes, cut-out leaves and fences,
+  grass, and the shimmer of fine detail, which also makes the picture steadier. It is
+  cheap (about 2 % more load on the graphics card at 1280x960, measured here). The price
+  is a slightly softer picture (TAA sharpening, on by default, takes some of that back)
+  and, on fast movement, faint trails can show where the history does not fit. It applies
+  at once.
+- You can use both. For speed: MSAA off and TAA on gives a smooth picture for little
+  cost.
+
+**Does it work on my machine?** It has been played under Wine on Linux with AMD and Nvidia
+cards, and earlier kits ran through Proton on the Steam Deck. Nothing has been tried on
+Windows yet.
+
+**Why is there no music?** Wine and Proton do not play the game's kind of music
+(DirectMusic styles), so the kit starts the game without it there. Sound effects work.
+
+**The picture is one flat colour.** F10 brings the game's own picture back. Then set
+`CopyToWindow=1` under `[vkr]` in `mm2fix.ini`; the kit's `README.txt` has more.
 
 ## Developing (Linux, Nix)
 

@@ -3922,6 +3922,49 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
       support): GitHub sends no push event for more than three tags in one push, so the
       release tag is pushed on its own.
 
+106. **Race resolution, edge smoothing and texture filtering in the F9 menu** (2026-11-29;
+    the owner: MSAA 2 as installed; resolution "game setting, 720p, 1080p, 1440p/2k, 4k,
+    screen" in the menu, with AA and filtering; a notice in the menu when a change needs a
+    restart; a hint that other sizes go in the ini).
+    - What can change while the game runs: edge smoothing (the sample count of every pass,
+      pipeline and target) and texture filtering (the samplers, and the device feature) are
+      made in `vkr_start`; changing them live would mean rebuilding most of the renderer.
+      So both apply at the next start and the menu saves them the moment they change
+      (`menu_item.save_now`). The race's size is taken by module display at the game's
+      switch to a race (`my_SetRes`), so it applies from the next race on.
+    - A trap found before building (reproduced by reading the logs: all 377 race starts in
+      `work/run` asked for 640x480): the game's own setting is 640x480 in our profiles, and
+      module vkr took any picture 640 wide or less, or larger than the window, for a menu;
+      our renderer, and with it the F9 menu, would have stayed off. Module display now says
+      when a race is on (`display_in_race`, from the switch's menu flag); the width rule
+      stays only for module display off.
+    - Shape: our renderer stretched a picture of another size over the whole window. Now
+      the copy goes where module display puts the game's own picture (`display_fit`,
+      `[display] KeepAspect`; the seam's `vkr_frame.present`), the rest of the window's
+      image cleared to black, and the menu's mouse is mapped round the bars
+      (`display_window_to_picture`; before, the whole window was taken for the picture).
+    - The menu: kinds `MENU_CHOICE` (named values) and `MENU_SIZE` (saved as `[display]
+      Width`, `Height` in `mm2fix-graphics.ini`, `-1` the game's own setting, new;
+      `display_race_size` in `placement.h`); choices step once per press, never run when
+      held; a line's note on the bottom line; an orange notice (`menu_set_notice`) while
+      a change waits ("restart the game ...", "new race resolution: quit to the race menu
+      and start a race (save to keep it)"). Host tests `test_menu.c`, `test_placement.c`;
+      the static level checks that every menu text has letters the font has and fits.
+    - Runs (each class once, AMD, 1280x960 window): `GameSettingResolution` (the game's
+      640x480, drawn by us), `AboveWindowResolution` (1920x1440 made smaller into the
+      window), `ResolutionMenu` (the screen's size, then 1280x720 chosen in the menu, Quit
+      to Race Menu, the second race at 1280x720: bars above and below mean 0.0000, the
+      picture 0.315; a click on the edge smoothing line through the bars raised it and saved
+      it; the notice in orange in both menu pictures), `ValidationBars` (the layer clean at
+      1280x720 with the bars cleared), `SetResolution` and `MenuKeys` again: all passed.
+    - Cost on the processor (statistics lines, free roam): reading the game's 2D layer
+      0.07 ms per frame at 640x480, 0.56 ms at 1920x1440 (0.23 ms at 1280x960 in an earlier
+      run). The graphics card's load per size was not measured here; MSAA 2 against 4 not
+      measured either. The benchmark baselines `base-1280`, `base-2560` (finding 83) were
+      taken at 4 samples.
+    - Not yet: the Nvidia machine (the copy into the window changed: rule 5), a real screen
+      of another shape than the test window, the owner's eye on the menu.
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

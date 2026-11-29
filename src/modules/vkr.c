@@ -42,6 +42,7 @@
 
 static int g_swallow_only, g_verify_frames;
 static vkr_options g_options;
+static int g_started_msaa, g_started_aniso; /* what the renderer was started with: the menu's notice compares (research 106) */
 static int g_report_at, g_frame_no; /* [vkr] Report=N: at frame N log every distinct state combination with its draw count */
 static struct { DWORD v[14]; int n; } g_report[64];
 static int g_nreport;
@@ -242,6 +243,7 @@ static int present_frame(IDirectDrawSurface7 *rend)
     f_frame.relief = g_relief;
     f_frame.ground_detail = g_ground_detail;
     f_frame.render_w = g_pic_w; f_frame.render_h = g_pic_h;
+    if (!display_picture_rect(f_frame.present)) memset(f_frame.present, 0, sizeof(f_frame.present)); /* (the bars where module display puts them) */
     if (!g_ground_on) f_frame.ground_detail = 0.0f;
     f_frame.joints = g_ground_on ? g_joints : 0.0f; f_frame.tyre_wear = g_ground_on ? g_tyre_wear : 0.0f; f_frame.puddles = g_ground_on ? g_puddles : 0.0f; f_frame.grass_depth = g_ground_on ? g_grass_depth : 0.0f;
     scene_want_survey(g_modern && g_shadows && !g_plain);
@@ -317,8 +319,14 @@ static HRESULT WINAPI my_BeginScene(IDirect3DDevice7 *d)
         RECT rc = { 0, 0, 0, 0 };
         display_window_to_picture(&pt, &pw, &ph);
         if (hwnd) GetClientRect(hwnd, &rc);
-        /* (the picture is the window's size, or the size set in [display] Width/Height: then ours is worked out at that size and stretched) */
-        if (!hwnd || rc.right <= 0 || pw <= 640 || ph <= 0 || pw > rc.right || ph > rc.bottom) want = 0;
+        /* A race: module display says so when it is on (research 106: a race can be 640x480,
+         * the game's own setting, or larger than the window). Without it the picture is the
+         * window's size, the game's own full-screen mode. Ours is worked out at the picture's
+         * size and copied into the window. */
+        int race = display_in_race();
+        if (!hwnd || rc.right <= 0 || pw <= 0 || ph <= 0) want = 0;
+        else if (race >= 0) { if (!race) want = 0; }
+        else if (pw <= 640 || pw > rc.right || ph > rc.bottom) want = 0;
     }
     if (want && !g_swallow_only) {
         /* The renderer must exist before the first draw is captured: textures go to it as they are met. */
@@ -667,15 +675,30 @@ static void menu_over(void)
         }
     {   /* the mouse: where it is in the game's window, in the 2D layer's pixels */
         HWND hwnd = *(HWND *)GAME_HWND_ADDR;
-        POINT pt; RECT rc;
-        int mx = -1, my = -1;
-        if (hwnd && GetForegroundWindow() == hwnd && GetCursorPos(&pt) && ScreenToClient(hwnd, &pt) && GetClientRect(hwnd, &rc) && rc.right > 0 && rc.bottom > 0 &&
-            pt.x >= 0 && pt.y >= 0 && pt.x < rc.right && pt.y < rc.bottom) { mx = (int)((long long)pt.x * g_ov_w / rc.right); my = (int)((long long)pt.y * g_ov_h / rc.bottom); }
+        POINT pt;
+        int mx = -1, my = -1, pw = 0, ph = 0;
+        /* (through module display's placement: with bars beside or above the picture the window is not the picture, research 106) */
+        if (hwnd && GetForegroundWindow() == hwnd && GetCursorPos(&pt) && ScreenToClient(hwnd, &pt)) {
+            display_window_to_picture(&pt, &pw, &ph);
+            if (pw > 0 && ph > 0 && pt.x >= 0 && pt.y >= 0 && pt.x < pw && pt.y < ph) { mx = (int)((long long)pt.x * g_ov_w / pw); my = (int)((long long)pt.y * g_ov_h / ph); }
+        }
         menu_mouse(g_menu, N_MENU, g_ov_w, g_ov_h, mx, my, (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0, (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0);
     }
     {
         char status[32];
         snprintf(status, sizeof(status), "%d FRAMES PER SECOND", g_fps);
+        {   /* the notice: what was changed and applies only later (the owner, 2026-11-29) */
+            int restart = g_options.msaa != g_started_msaa || g_options.anisotropy != g_started_aniso, race = display_race_pending();
+            static int was = -1;
+            char notice[200];
+            snprintf(notice, sizeof(notice), "%s%s%s", restart ? "RESTART THE GAME FOR THE NEW EDGE SMOOTHING OR FILTERING (SAVED)" : "",
+                     restart && race ? "\n" : "", race ? "NEW RACE RESOLUTION: QUIT TO THE RACE MENU AND START A RACE (SAVE TO KEEP IT)" : "");
+            menu_set_notice(restart || race ? notice : NULL);
+            if ((restart | race << 1) != was) {
+                if (restart || race) log_printf("vkr: menu: notice: %s%s", restart ? "restart the game for edge smoothing or filtering; " : "", race ? "the race resolution changes at the next race" : "");
+                was = restart | race << 1;
+            }
+        }
         menu_draw(g_ov, g_ov_w, g_ov_h, g_menu, N_MENU, g_plain ? "F8: EFFECTS ARE OFF FOR THE MOMENT" : NULL, g_fps > 0 ? status : NULL);
     }
     f_frame.overlay = g_ov; f_frame.overlay_w = g_ov_w; f_frame.overlay_h = g_ov_h;
@@ -701,6 +724,7 @@ static void tick(void)
         if ((f8 && !f8_was) || DeleteFileA(plain)) { g_plain = !g_plain; log_printf("vkr: effects %s", g_plain ? "off for the moment (F8)" : "back on"); }
         f8_was = f8;
         menu_tick(g_menu, N_MENU);
+        apply_race_size();
         {
             char kinds[MAX_PATH];
             snprintf(kinds, sizeof(kinds), "%smm2fix.kinds", game_dir());
@@ -786,6 +810,7 @@ static void init(void)
 {
     read_settings(); /* (vkr_settings.inc) */
     menu_load(g_menu, N_MENU); /* what the player saved in the menu wins over mm2fix.ini */
+    apply_race_size();
     log_printf("vkr: starts in the %s; parts switched on: shadows %d, ambient occlusion %d, reflections %d, night lights %d, window glass %d, ground detail %d",
                g_modern ? "modern look" : "original look", g_shadows, g_ao, g_refl, g_lights, g_detail, g_ground_on);
     vkr_keys_init(); /* the menu's keys stay the menu's while it is open (vkr_keys.c) */

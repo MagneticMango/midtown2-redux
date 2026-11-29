@@ -15,6 +15,18 @@ static inline void display_fit(int pw, int ph, int cw, int ch, int keep_aspect, 
     out[0] = (cw - dw) / 2; out[1] = (ch - dh) / 2; out[2] = out[0] + dw; out[3] = out[1] + dh;
 }
 
+/* display: the size a race is drawn at. set (from [display] Width/Height, or the F9 menu's
+ * line): 0 = the screen's, -1 = the one the game's own options asked for (asked), else as
+ * set, also larger than the screen (drawn at that size and made smaller in the window). A
+ * size the renderer cannot take (below 320x240, above 8192) is the screen's. out: w, h. */
+static inline void display_race_size(int set_w, int set_h, int asked_w, int asked_h, int screen_w, int screen_h, int out[2])
+{
+    int w = set_w, h = set_h;
+    if (set_w < 0 || set_h < 0) { w = asked_w; h = asked_h; }
+    if (w < 320 || h < 240 || w > 8192 || h > 8192) { w = screen_w; h = screen_h; }
+    out[0] = w; out[1] = h;
+}
+
 /* display: a position in the window, along one axis, as the game's picture counts it
  * (the mouse over the bars beside the picture counts as its edge). */
 static inline int display_to_picture(int at, int dest_start, int dest_len, int pic_len)

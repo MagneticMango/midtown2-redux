@@ -37,13 +37,24 @@ static unsigned menu_keys(void)
         if (GetAsyncKeyState(map[i].vk) & 0x8001) keys |= map[i].bit; /* (the low bit: pressed and let go between two looks) */
     return game_has_focus() ? keys | MENU_K_FOCUS : 0;
 }
-static int menu_write(const char *key, const char *text, const char *path) { return WritePrivateProfileStringA("vkr", key, text, path) != 0; }
-static int menu_read(const char *key, const char *path) { return (int)GetPrivateProfileIntA("vkr", key, -1, path); }
+static int menu_write(const char *section, const char *key, const char *text, const char *path) { return WritePrivateProfileStringA(section, key, text, path) != 0; }
+static int menu_read(const char *section, const char *key, const char *path) { return (int)GetPrivateProfileIntA(section, key, MENU_ABSENT, path); }
 #endif
 
 static int g_open, g_line = -1;
 static int g_mx = -1, g_my = -1; /* the pointer, in the picture's pixels; -1 = none */
 static unsigned g_saved_at; /* when the settings were last saved: the line says so for a moment */
+static char g_notice[2][100]; /* menu_set_notice: its lines */
+
+void menu_set_notice(const char *text)
+{
+    const char *nl = text ? strchr(text, '\n') : NULL;
+    g_notice[0][0] = g_notice[1][0] = 0;
+    if (!text) return;
+    snprintf(g_notice[0], sizeof(g_notice[0]), "%.*s", nl ? (int)(nl - text) : (int)strlen(text), text);
+    if (nl) snprintf(g_notice[1], sizeof(g_notice[1]), "%s", nl + 1);
+}
+static int notice_lines(void) { return (g_notice[0][0] != 0) + (g_notice[1][0] != 0); }
 
 int menu_open(void) { return g_open; }
 
@@ -77,22 +88,60 @@ static void extent(const menu_item *items, int n, int *cols, int *rows)
     for (i = 0; i < n; i++) { place(items, i, &c, &r); if (c + 1 > *cols) *cols = c + 1; if (r + 1 > *rows) *rows = r + 1; }
 }
 
-static int shown(const menu_item *it) /* a switch as 0 or 1; a value in percent, or in centimetres for one in metres */
+static int is_choice(const menu_item *it) { return it->kind == MENU_CHOICE || it->kind == MENU_SIZE; }
+
+static int shown(const menu_item *it) /* a switch as 0 or 1, a choice as its value (a size: its width); a value in percent, or in centimetres for one in metres */
 {
-    return it->kind == MENU_SWITCH ? *(int *)it->value : (int)(*(float *)it->value * 100.0f + 0.5f);
+    return it->kind == MENU_SWITCH || is_choice(it) ? *(int *)it->value : (int)(*(float *)it->value * 100.0f + 0.5f);
 }
+
+/* which of a choice line's choices it has (-1: none) */
+static int choice_index(const menu_item *it)
+{
+    const int *v = (const int *)it->value;
+    int i;
+    for (i = 0; i < it->count; i++)
+        if (it->kind == MENU_SIZE ? it->codes[2 * i] == v[0] && it->codes[2 * i + 1] == v[1] : it->codes[i] == v[0]) return i;
+    return -1;
+}
+
+void menu_value(const menu_item *it, char *text, int size)
+{
+    int k;
+    if (it->kind == MENU_SAVE) snprintf(text, (size_t)size, "%s", g_saved_at && menu_now() - g_saved_at < 2500 ? "SAVED" : "ENTER OR CLICK");
+    else if (it->kind == MENU_SWITCH) snprintf(text, (size_t)size, "%s", *(int *)it->value ? "ON" : "OFF");
+    else if (is_choice(it) && (k = choice_index(it)) >= 0) snprintf(text, (size_t)size, "%s", it->names[k]);
+    else if (it->kind == MENU_SIZE) snprintf(text, (size_t)size, "%dX%d", ((int *)it->value)[0], ((int *)it->value)[1]);
+    else if (it->kind == MENU_CHOICE) snprintf(text, (size_t)size, "%d", *(int *)it->value);
+    else snprintf(text, (size_t)size, "%d %s", (int)(*(float *)it->value * 100.0f + 0.5f), it->kind == MENU_CM ? "CM" : "%");
+}
+
+const char *menu_note(const menu_item *items, int n) { return g_line >= 0 && g_line < n ? items[g_line].note : NULL; }
 
 static void defaults_path(char *path, size_t size) { snprintf(path, size, "%smm2fix-graphics.ini", game_dir()); }
 
+static int save_one(const menu_item *it, const char *path)
+{
+    char text[32];
+    const char *section = it->section ? it->section : "vkr";
+    int ok;
+    snprintf(text, sizeof(text), "%d", shown(it));
+    ok = menu_write(section, it->key, text, path);
+    if (it->kind == MENU_SIZE && it->key2) {
+        snprintf(text, sizeof(text), "%d", ((int *)it->value)[1]);
+        ok = menu_write(section, it->key2, text, path) && ok;
+    }
+    return ok;
+}
+
 static void save_all(const menu_item *items, int n)
 {
-    char path[MAX_PATH], text[32];
+    char path[MAX_PATH];
     int i, ok = 1;
     defaults_path(path, sizeof(path));
     for (i = 0; i < n; i++) {
         if (!items[i].key || !items[i].value) continue;
-        snprintf(text, sizeof(text), "%d", shown(&items[i]));
-        if (!menu_write(items[i].key, text, path)) ok = 0;
+        if (!save_one(&items[i], path)) ok = 0;
     }
     if (ok) g_saved_at = menu_now() | 1;
     log_printf("vkr: menu: settings %s as the default (%s)", ok ? "saved" : "NOT saved", path);
@@ -104,28 +153,50 @@ void menu_load(menu_item *items, int n)
     int i, found = 0;
     defaults_path(path, sizeof(path));
     for (i = 0; i < n; i++) {
+        const char *section = items[i].section ? items[i].section : "vkr";
         int v;
         if (!items[i].key || !items[i].value) continue;
-        v = menu_read(items[i].key, path);
-        if (v < 0) continue;
-        found++;
-        if (items[i].kind == MENU_SWITCH) *(int *)items[i].value = v != 0;
+        v = menu_read(section, items[i].key, path);
+        if (v == MENU_ABSENT) continue;
+        if (items[i].kind == MENU_SIZE) { /* both or neither */
+            int h = items[i].key2 ? menu_read(section, items[i].key2, path) : MENU_ABSENT;
+            if (h == MENU_ABSENT) continue;
+            ((int *)items[i].value)[0] = v; ((int *)items[i].value)[1] = h;
+        } else if (items[i].kind == MENU_CHOICE) *(int *)items[i].value = v;
+        else if (v < 0) continue;
+        else if (items[i].kind == MENU_SWITCH) *(int *)items[i].value = v != 0;
         else *(float *)items[i].value = (float)(v > items[i].max ? items[i].max : v) / 100.0f;
+        found++;
     }
     if (found) log_printf("vkr: menu: %d saved settings read from %s", found, path);
 }
 
 static void change(menu_item *it, int up)
 {
+    char text[32];
     if (it->kind == MENU_SAVE) return;
     if (it->kind == MENU_SWITCH) *(int *)it->value = up ? 1 : 0;
-    else {
+    else if (is_choice(it)) {
+        int k = choice_index(it), *v = (int *)it->value;
+        if (it->count <= 0) return;
+        if (k < 0) k = up ? 0 : it->count - 1; /* a value not among the choices: to the first or the last */
+        else if (up && k + 1 < it->count) k++;
+        else if (!up && k > 0) k--;
+        if (it->kind == MENU_SIZE) { v[0] = it->codes[2 * k]; v[1] = it->codes[2 * k + 1]; }
+        else v[0] = it->codes[k];
+    } else {
         int v = (int)(*(float *)it->value * 100.0f + 0.5f) + (up ? it->step : -it->step);
         if (v < 0) v = 0;
         if (v > it->max) v = it->max;
         *(float *)it->value = (float)v / 100.0f;
     }
-    log_printf("vkr: menu: %s set to %d", it->key ? it->key : it->label, shown(it));
+    menu_value(it, text, sizeof(text));
+    log_printf("vkr: menu: %s set to %s", it->key ? it->key : it->label, text);
+    if (it->save_now && it->key) {
+        char path[MAX_PATH];
+        defaults_path(path, sizeof(path));
+        log_printf("vkr: menu: %s %s (it applies at the next start)", it->key, save_one(it, path) ? "saved at once" : "NOT saved");
+    }
 }
 
 void menu_tick(menu_item *items, int n)
@@ -153,6 +224,7 @@ void menu_tick(menu_item *items, int n)
         else if (more || less) change(&items[g_line], more);
         return;
     }
+    if (run && is_choice(&items[g_line])) return; /* choices step once per press */
     if (run) { more = (keys & (MENU_K_RIGHT | MENU_K_HOME)) != 0; less = !more; }
     if (more) change(&items[g_line], 1);
     else if (less) change(&items[g_line], 0);
@@ -167,7 +239,7 @@ static layout lay_out(int h, const menu_item *items, int n)
     extent(items, n, &l.cols, &rows);
     l.s = h >= 900 ? 2 : 1;
     l.line = 10 * l.s; l.col_wide = 46 * 6 * l.s + 16 * l.s; l.wide = l.col_wide * l.cols; l.x0 = 12 * l.s; l.y0 = 10 * l.s;
-    l.tall = (rows + 4) * l.line + 10 * l.s;
+    l.tall = (rows + 4 + (notice_lines() ? notice_lines() + 1 : 0)) * l.line + 10 * l.s;
     if (l.tall > h - l.y0) l.tall = h - l.y0;
     l.first = l.y0 + 6 * l.s + l.line + 4 * l.s;
     return l;
@@ -179,13 +251,13 @@ void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left,
     static unsigned held_since, last_step;
     layout l = lay_out(h, items, n);
     unsigned now = menu_now();
-    int click_l = left && !left_was, click_r = right && !right_was, i;
+    int click_l = left && !left_was, click_r = right && !right_was, i, held = 0;
     (void)w;
     left_was = left; right_was = right;
     g_mx = mx; g_my = my;
     if (!g_open || mx < 0) return;
     if (click_l || click_r) held_since = last_step = now;
-    else if ((left || right) && now - held_since > 500 && now - last_step > 70) { last_step = now; click_l = left; click_r = right && !left; } /* held: the value runs */
+    else if ((left || right) && now - held_since > 500 && now - last_step > 70) { last_step = now; click_l = left; click_r = right && !left; held = 1; } /* held: the value runs */
     if (mx < l.x0 || mx >= l.x0 + l.wide || my < l.first - l.s) return;
     {
         int col = (mx - l.x0) / l.col_wide, row = (my - (l.first - l.s)) / l.line, c, r;
@@ -197,6 +269,7 @@ void menu_mouse(menu_item *items, int n, int w, int h, int mx, int my, int left,
     if (!click_l && !click_r) return;
     if (items[i].kind == MENU_SAVE) { if (held_since == last_step) save_all(items, n); return; }
     if (items[i].kind == MENU_SWITCH && click_l) { change(&items[i], !*(int *)items[i].value); return; } /* the left button switches over */
+    if (held && is_choice(&items[i])) return; /* choices step once per click */
     change(&items[i], click_l);
 }
 
@@ -269,12 +342,13 @@ void menu_draw(uint8_t *rgba, int w, int h, const menu_item *items, int n, const
         if (it->kind == MENU_COLUMN) { text(&c, cx + 8 * s, y + s, it->label, 255, 210, 90); continue; }
         if (it->kind == MENU_HEADING) { text(&c, cx + 8 * s, y + s, it->label, 120, 170, 230); continue; }
         if (i == g_line) fill(&c, cx + 4 * s, y - s, cx + cw - 4 * s, y + 8 * s, 40, 92, 165, 255);
-        if (it->kind == MENU_SAVE) snprintf(value, sizeof(value), "%s", g_saved_at && menu_now() - g_saved_at < 2500 ? "SAVED" : "ENTER OR CLICK");
-        else if (it->kind == MENU_SWITCH) snprintf(value, sizeof(value), "%s", *(int *)it->value ? "ON" : "OFF");
-        else snprintf(value, sizeof(value), "%d %s", (int)(*(float *)it->value * 100.0f + 0.5f), it->kind == MENU_CM ? "CM" : "%");
+        menu_value(it, value, sizeof(value));
         text(&c, cx + 16 * s, y, it->label, 235, 235, 235);
         text(&c, cx + cw - 8 * s - (int)strlen(value) * 6 * s, y, value, 255, 255, 255);
     }
+    if (!note) note = menu_note(items, n); /* the chosen line's note */
+    for (i = 0; i < 2; i++) /* the notice: above the bottom line */
+        if (g_notice[i][0]) text(&c, x0 + 8 * s, y0 + tall - (notice_lines() - i + 1) * line - 2 * s, g_notice[i], 255, 150, 40);
     text(&c, x0 + 8 * s, y0 + tall - line - 2 * s, note ? note : "ARROWS OR MOUSE (LEFT + / RIGHT -)   F9: CLOSE", 150, 160, 175);
     if (g_mx >= 0 && g_my >= 0) { /* our own pointer: an arrow head with a dark edge */
         for (i = 0; i < 9 * s; i++) {

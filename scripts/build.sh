@@ -7,7 +7,7 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CC=i686-w64-mingw32-gcc
-CFLAGS="-O2 -g -Wall -Wextra -Wno-format-truncation -Wno-cast-function-type -static -static-libgcc -fno-omit-frame-pointer"
+CFLAGS="-O2 -g -Wall -Wextra -Wno-format-truncation -Wno-cast-function-type -Wno-missing-field-initializers -static -static-libgcc -fno-omit-frame-pointer"
 mkdir -p "$ROOT/build"
 # The version the DLL names in its first log line (scripts/version.sh: VERSION, plus the
 # commit when this is not the tagged version)

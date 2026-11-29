@@ -34,6 +34,26 @@ int main(void)
     CHECK(display_to_picture(0, 240, 1440, 640) == 0, "over the left bar");
     CHECK(display_to_picture(1919, 240, 1440, 640) == 639, "over the right bar");
     CHECK(display_to_picture(240, 240, 1440, 640) == 0 && display_to_picture(1679, 240, 1440, 640) == 639, "the picture's first and last column");
+    {   /* the race's size from [display] Width/Height (or the F9 menu's line): 0 the screen's,
+         * -1 the one the game's own options ask for, otherwise as set, also above the screen's */
+        int o[2];
+        display_race_size(0, 0, 640, 480, 2560, 1440, o);
+        CHECK(o[0] == 2560 && o[1] == 1440, "0x0: the screen's, got %dx%d", o[0], o[1]);
+        display_race_size(-1, -1, 640, 480, 2560, 1440, o);
+        CHECK(o[0] == 640 && o[1] == 480, "-1: what the game asks for, got %dx%d", o[0], o[1]);
+        display_race_size(-1, -1, 1600, 1200, 2560, 1440, o);
+        CHECK(o[0] == 1600 && o[1] == 1200, "-1: what the game asks for (1600x1200), got %dx%d", o[0], o[1]);
+        display_race_size(1280, 720, 640, 480, 2560, 1440, o);
+        CHECK(o[0] == 1280 && o[1] == 720, "set below the screen, got %dx%d", o[0], o[1]);
+        display_race_size(3840, 2160, 640, 480, 2560, 1440, o);
+        CHECK(o[0] == 3840 && o[1] == 2160, "set above the screen, got %dx%d", o[0], o[1]);
+        display_race_size(100, 80, 640, 480, 2560, 1440, o);
+        CHECK(o[0] == 2560 && o[1] == 1440, "too small to be a race: the screen's, got %dx%d", o[0], o[1]);
+        display_race_size(9000, 5000, 640, 480, 2560, 1440, o);
+        CHECK(o[0] == 2560 && o[1] == 1440, "larger than the renderer takes (8192): the screen's, got %dx%d", o[0], o[1]);
+        display_race_size(-1, -1, 0, 0, 2560, 1440, o);
+        CHECK(o[0] == 2560 && o[1] == 1440, "-1 with nothing asked: the screen's, got %dx%d", o[0], o[1]);
+    }
 
     /* ---- hud ---- */
     CHECK(hud_scale(480, 60) == 1.0 && hud_scale(720, 60) == 1.0, "never smaller than the game draws it");

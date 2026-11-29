@@ -34,6 +34,7 @@ static int ensure_window(HWND parent, const RECT *client)
         if (!g_child) { log_printf("vkr: could not create the output window (error %lu)", GetLastError()); return 0; }
         if (maps_wanted()) { make_maps(); g_maps_live = 1; }
         if (!vkr_start(inst, g_child, &g_options, log_adapter)) { DestroyWindow(g_child); g_child = NULL; return 0; }
+        g_started_msaa = g_options.msaa; g_started_aniso = g_options.anisotropy;
         log_printf("vkr: output window %p over game window %p, %ldx%ld", (void *)g_child, (void *)parent, client->right, client->bottom);
     } else {
         RECT have;

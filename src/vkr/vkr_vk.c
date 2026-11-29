@@ -62,7 +62,7 @@
     X(EndCommandBuffer) X(ResetCommandBuffer) X(QueueSubmit) X(CreateFence) X(DestroyFence) X(DestroySemaphore) X(WaitForFences) X(ResetFences) \
     X(CreateSemaphore) X(CmdBeginRenderPass) X(CmdEndRenderPass) X(CmdBindPipeline) X(CmdSetViewport) X(CmdSetScissor) X(CmdSetDepthBias) X(CmdClearAttachments) \
     X(CmdBindVertexBuffers) X(CmdBindIndexBuffer) X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdDrawIndexed) \
-    X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw) X(CmdBlitImage) X(CmdCopyImageToBuffer)
+    X(CmdCopyBufferToImage) X(CmdPipelineBarrier) X(CmdDraw) X(CmdBlitImage) X(CmdClearColorImage) X(CmdCopyImageToBuffer)
 #define X(name) static PFN_vk##name vk##name;
 VK_FUNCS(X)
 #undef X

@@ -39,13 +39,64 @@ What you see after installing
   under [display] in mm2fix.ini; F10 switches between our renderer and the game's
   while playing.
 
+The F9 menu: every graphics setting, while you drive
+  PRESS F9 DURING A RACE. A panel opens over the picture with every setting of our
+  renderer, and the frame rate at its top right. Open it on your first drive.
+  Arrow keys (or Page Up/Down, Home/End) choose a line and change it, Enter switches a
+  switch over; the mouse works too (left button more, right button less). While the
+  menu is open its keys do not drive the car.
+  First column: the modern look and its parts, and under PICTURE the race resolution
+  (game setting, 720p, 1080p, 1440p, 4K, screen), edge smoothing (MSAA: off, 2x, 4x, 8x)
+  and texture filtering. Second column, "Enhanced options": effects beyond the modern
+  look, all off as installed (temporal smoothing, motion blur, bloom, automatic
+  exposure, sky, fog, volumetric light, lens flare, materials).
+  The last line of the first column, SAVE AS DEFAULT, keeps your settings for the next
+  start (in mm2fix-graphics.ini, which wins over mm2fix.ini; delete it to go back).
+  Edge smoothing and texture filtering are saved the moment you change them: they apply
+  only at the next start of the game. The race resolution applies from the next race on.
+  While a change waits, the panel says so in orange: restart the game, or quit to the
+  race menu and start a race.
+  F8 switches all effects off for the moment, F10 switches between our renderer and the
+  game's own, F7 freezes the game without its menu.
+
+Recommendations and FAQ
+  What should I switch on? Open the F9 menu and switch on everything your machine can
+  handle: the modern look is on as installed, the Enhanced options are not. Turn them on
+  one by one and watch the frame rate at the top right of the panel.
+
+  The frame rate is too low. What do I lower first? In this order:
+    1. The race resolution (PICTURE, RACE RESOLUTION). It costs more than anything else:
+       every effect is worked out for every pixel. Recommended: 1920x1080 (1080p) on a
+       larger screen, about half the pixels of 1440p and a quarter of 4K. A size of
+       another shape than your screen gets black bars instead of being stretched. Any
+       other size: Width and Height under [display] in mm2fix.ini, or in
+       mm2fix-graphics.ini once you saved in the menu (that file wins).
+    2. Volumetric light (Enhanced options): worked out through the fog for every lamp;
+       it only shows in the game's fog and rain.
+    3. Edge smoothing (MSAA): lower it, or switch it off and switch temporal smoothing
+       (TAA) on instead. It is 2x as installed.
+  Then the modern look's parts (sun shadows cost most), or the modern look as a whole.
+
+  MSAA or TAA? Both smooth jagged edges, in different ways.
+    MSAA takes 2, 4 or 8 samples per pixel along the edges of shapes, within one frame:
+    sharp, and nothing lags behind when things move. It does not smooth the cut-out
+    edges inside textures (leaves, fences, railings), grass, or the shimmer of fine
+    detail and highlights. Its cost grows with the samples and the resolution. Applies
+    at the next start of the game.
+    TAA blends each frame with the ones before it, following how every pixel moved: it
+    smooths everything, cut-out leaves, grass and shimmer too, and steadies the picture.
+    It is cheap (about 2 % more load on the graphics card at 1280x960). The price: a
+    slightly softer picture (TAA SHARPENING takes some of that back) and, on fast
+    movement, faint trails where the frames before do not fit. Applies at once.
+    Both can be on. For speed: MSAA off and TAA on.
+
 Detail from further away
   The game shows buildings, props and cars in full detail only up to 70 m. Module lod
   makes that three times as far ([lod] Scale=300 in mm2fix.ini; 100 = the game's own,
   Enabled=0 switches it off). Tried on one machine only.
 
 Modern look (experimental)
-  On as installed, with every part. In a race press F9: a menu with every graphics
+  On as installed, with every part (see "The F9 menu" above). In a race press F9: a menu with every graphics
   setting and the frame rate. If the frame rate is too low, switch off parts one at a
   time (sun shadows cost most; then ambient occlusion, reflections, night lights,
   window glass, ground detail, plants) or MODERN LOOK as a whole. Arrow keys or the mouse choose and change, Enter

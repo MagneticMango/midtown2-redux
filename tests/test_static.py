@@ -208,11 +208,44 @@ class ShippedSettings(unittest.TestCase):
 
     def test_every_menu_line_is_a_documented_setting(self):
         """The menu's keys (vkr_settings.inc) are the keys of [vkr] in the shipped file: each has a default and a comment there."""
-        keys = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM), &\w+, "(\w+)"', (ROOT / "src/modules/vkr_settings.inc").read_text())
+        text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+        keys = re.findall(r'\{ "[^"]+", MENU_(?:SWITCH|PERCENT|CM|CHOICE), &[\w.]+, "(\w+)"', text)
         self.assertGreaterEqual(len(keys), 20)
         ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
         self.assertEqual([k for k in keys if k not in ini["vkr"]], [])
+        # the race's size (research 106): saved as [display] Width and Height, the keys of mm2fix.ini
+        sizes = re.findall(r'\{ "[^"]+", MENU_SIZE, \w+, "(\w+)", 0, 0, "(\w+)", "(\w+)"', text)
+        self.assertEqual(sizes, [("Width", "display", "Height")])
+        self.assertIn("Width", ini["display"]); self.assertIn("Height", ini["display"])
         self.assertEqual([p for p in self.PARTS if p not in keys], [], "a part of the look without a line in the menu")
+
+    def test_menu_texts_can_be_drawn(self):
+        """Every text of the F9 menu (labels, choice names, notes, the notice in vkr.c) uses only
+        the letters the menu's font has (vkr_menu.c g_chars) and fits the panel's two columns
+        (46 + 46 letters wide, less the margins: 90)."""
+        chars = set(re.search(r'g_chars\[\] = "([^"]*)"', (ROOT / "src/modules/vkr_menu.c").read_text()).group(1))
+        settings = (ROOT / "src/modules/vkr_settings.inc").read_text()
+        texts = re.findall(r'\{ "([^"]+)", MENU_', settings)
+        texts += [t for names in re.findall(r'static const char \*const \w+\[\] = \{([^}]*)\}', settings) for t in re.findall(r'"([^"]*)"', names)]
+        texts += re.findall(r'"([A-Z][A-Z0-9 :.%+/()<>,-]{8,})", \d\s*\}', settings)   # the lines' notes
+        vkr = (ROOT / "src/modules/vkr.c").read_text()
+        texts += [t for t in re.findall(r'"([A-Z][A-Z0-9 :.%+/()<>,-]{20,})"', vkr)]
+        self.assertTrue(any("MM2FIX.INI" in t for t in texts), "the resolution line's note was not found")
+        self.assertTrue(any("RESTART THE GAME" in t for t in texts), "the notice was not found")
+        for t in texts:
+            with self.subTest(text=t):
+                self.assertEqual(set(t) - chars, set(), "letters the menu's font has not")
+                self.assertLessEqual(len(t), 90)
+
+    def test_picture_defaults(self):
+        """Edge smoothing 2 samples as shipped and in the code (the owner, 2026-11-29; 4 before),
+        texture filtering 16; the race at the screen's size."""
+        ini = self.read((ROOT / "packaging/mm2fix.ini").read_text())
+        self.assertEqual((ini["vkr"]["Msaa"], ini["vkr"]["Anisotropy"]), ("2", "16"))
+        self.assertEqual((ini["display"]["Width"], ini["display"]["Height"]), ("0", "0"))
+        text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+        self.assertIn('cfg_int("vkr", "Msaa", 2)', text)
+        self.assertIn('cfg_int("vkr", "Anisotropy", 16)', text)
 
     def test_enhanced_options_ship_off(self):
         """The F9 menu's Enhanced options column (the lines after its MENU_COLUMN in vkr_settings.inc): each
@@ -429,7 +462,7 @@ class HostUnits(unittest.TestCase):
                 m = re.search(r"sources:([^\n]*)", t.read_text())
                 self.assertTrue(m, "no sources: line")
                 exe = out / t.stem
-                r = subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DHOST_TEST",
+                r = subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-Wno-missing-field-initializers", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DHOST_TEST",
                                     "-o", str(exe), str(t)] + [str(ROOT / x) for x in m[1].split()] + ["-lm"], capture_output=True, text=True)
                 self.assertEqual((r.returncode, r.stderr.strip()), (0, ""), r.stderr[-3000:])
                 r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
@@ -684,7 +717,7 @@ class MapGenerator(unittest.TestCase):
         cls.dir = ROOT / "build/host"
         cls.dir.mkdir(parents=True, exist_ok=True)
         cls.tool = cls.dir / "mapgen"
-        r = subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DMAPGEN_HOST",
+        r = subprocess.run(["gcc", "-O1", "-g", "-Wall", "-Wextra", "-Wno-missing-field-initializers", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-DMAPGEN_HOST",
                             "-o", str(cls.tool), str(ROOT / "src/mapgen/mapgen.c"), "-lm"], capture_output=True, text=True)
         cls.build = r
 

@@ -172,7 +172,8 @@ static int make_swapchain(uint32_t w, uint32_t h)
         vkUpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     }
     if (g_low_on) LOG("vkr: swapchain %ux%u, %u images; the picture is worked out at %ux%u and %s", g_swap_extent.width, g_swap_extent.height, g_nimages, g_extent.width, g_extent.height,
-                      g_extent.width == g_swap_extent.width && g_extent.height == g_swap_extent.height ? "copied into the window's image (CopyToWindow=1)" : "stretched");
+                      g_extent.width == g_swap_extent.width && g_extent.height == g_swap_extent.height ? "copied into the window's image (CopyToWindow=1)" :
+                      g_extent.width > g_swap_extent.width || g_extent.height > g_swap_extent.height ? "made smaller into the window" : "stretched");
     else LOG("vkr: swapchain %ux%u, %u images", g_extent.width, g_extent.height, g_nimages);
     LOG("vkr: window surface: asked %ux%u, the surface says %ux%u (least %ux%u, most %ux%u), %u to %u images, transform %u, alpha modes %x, uses %x",
         w, h, caps.currentExtent.width, caps.currentExtent.height, caps.minImageExtent.width, caps.minImageExtent.height, caps.maxImageExtent.width, caps.maxImageExtent.height,

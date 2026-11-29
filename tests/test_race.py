@@ -482,6 +482,129 @@ class SetResolution(DisplayAndHud):
         self.assertIn("the picture is worked out at 800x600 and stretched", self.log)
 
 
+class GameSettingResolution(DisplayAndHud):
+    """[display] Width=-1 (the F9 menu's "game setting", research 106): the race at the size the
+    game's own options ask for, 640x480 in the test profile. Until research 106 our renderer took
+    a picture 640 wide for a menu and stayed off, the F9 menu with it; module display now says
+    when a race is on."""
+    NAME = "test-res-game"
+    EXTRA = "Width=-1\nHeight=-1\n"
+    SIZE = "640x480"
+
+    def test_our_renderer_draws_the_race(self):
+        self.assertIn("display: race asked for 640x480, rendering at 640x480", self.log)
+        self.assertIn("the picture is worked out at 640x480 and stretched", self.log)
+
+
+class AboveWindowResolution(DisplayAndHud):
+    """A race resolution larger than the window (research 106: the menu's 4K on a smaller
+    screen): drawn at that size and made smaller into the window."""
+    NAME = "test-res-above"
+    EXTRA = "Width=1920\nHeight=1440\n"
+    SIZE = "1920x1440"
+
+    def test_the_picture_is_made_smaller(self):
+        self.assertIn("the picture is worked out at 1920x1440 and made smaller into the window", self.log)
+
+
+class ResolutionMenu(unittest.TestCase):
+    """The F9 menu's race resolution (research 106), changed in one game: the first race at the
+    screen's size (1280x960), the menu's line lowered to 1280x720 with the mouse, Quit to Race
+    Menu, the second race at 1280x720 with black bars above and below (the picture keeps its
+    shape); there a click on the edge smoothing line through the bars lands on it (the
+    mouse is mapped round the bars) and is saved at once."""
+
+    NAME = "test-res-menu"
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        game = run_dir(cls.NAME) / "game"
+        (game / "mm2fix-graphics.ini").unlink(missing_ok=True)
+
+        def ctl(*a, scale=None):
+            subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *a], capture_output=True, env=dict(os.environ, **({"MM2_SCALE": scale} if scale else {})))
+
+        def tap(k):
+            ctl("down", k); time.sleep(0.15); ctl("up", k); time.sleep(0.5)
+
+        def loops():
+            return fixlog(cls.NAME).count("Just before GameLoop")
+
+        def wait_loops(n, timeout=120):
+            t = time.time()
+            while loops() < n and time.time() - t < timeout:
+                time.sleep(1)
+            if loops() < n:
+                raise AssertionError(f"the game did not reach its loop {n} times (only {loops()})")
+
+        def script(name):
+            time.sleep(6)
+            # the panel at 960 lines: scale 2, lines 20 pixels from y 60, x from 24; the race
+            # resolution is the column's row 30 (vkr_settings.inc)
+            tap("F9"); time.sleep(1)
+            ctl("click", "124", str(60 + 30 * 20 + 7)); time.sleep(1)   # chooses the line (left on SCREEN, the last choice: no change)
+            for _ in range(4):   # left: one choice down each, from SCREEN to 1280X720
+                tap("Left")
+            ctl("shot", "menu1")
+            tap("F9")
+            n = loops()
+            ctl("key", "Escape"); time.sleep(2)
+            ctl("click", "640", "422")                 # the pause menu (window coordinates): Quit to Race Menu
+            wait_loops(n + 1); time.sleep(4)
+            ctl("click", "525", "447", scale="2")      # Select Vehicle
+            time.sleep(6)
+            ctl("click", "525", "447", scale="2")      # Go Drive
+            wait_loops(n + 2); time.sleep(8)
+            ctl("shot", "race2")
+            # the panel at 720 lines: scale 1, lines 10 pixels from y 30, x from 12; in the window
+            # 120 pixels lower (the bar above); edge smoothing is row 31
+            cls.cut = len(fixlog(name))
+            tap("F9"); time.sleep(1)
+            ctl("click", "72", str(120 + 30 + 31 * 10 + 4)); time.sleep(1)
+            ctl("shot", "menu2")
+            tap("F9"); time.sleep(2)
+
+        drive(cls.NAME, shipped_ini(), 5, script=script)
+        cls.log = fixlog(cls.NAME)
+        cls.dir = run_dir(cls.NAME)
+
+    def test_the_line_lowers_the_size_for_the_next_race(self):
+        self.assertIn("display: races at 1280x720 from the next race on", self.log)
+        races = re.findall(r"display: race asked for \d+x\d+, rendering at (\d+x\d+)", self.log)
+        self.assertEqual(races[:2], ["1280x960", "1280x720"], races)
+        self.assertIn("the picture is worked out at 1280x720 and stretched", self.log)
+
+    def test_bars_above_and_below(self):
+        shot = self.dir / "race2.png"
+        self.assertTrue(shot.exists(), "no screenshot of the second race")
+        top, bottom, middle = crop_mean(shot, "1280x110+0+5"), crop_mean(shot, "1280x110+0+845"), crop_mean(shot, "1280x600+0+180")
+        print(f"\nsecond race: bar above {top:.4f}, below {bottom:.4f}, picture {middle:.4f}")
+        self.assertLess(top, 0.02, "the band above the 1280x720 picture is not black")
+        self.assertLess(bottom, 0.02, "the band below the 1280x720 picture is not black")
+        self.assertGreater(middle, 0.08, "the picture between the bars is dark")
+
+    def test_the_menu_says_what_applies_later(self):
+        """The owner, 2026-11-29: a changed setting that applies only after a restart or at the
+        next race must say so in the menu. In orange, above the bottom line."""
+        before, after = self.log[:self.cut], self.log[self.cut:]
+        self.assertIn("vkr: menu: notice: the race resolution changes at the next race", before)
+        self.assertIn("vkr: menu: notice: restart the game for edge smoothing or filtering", after)
+        for shot in ("menu1", "menu2"):
+            png = self.dir / f"{shot}.png"
+            share = float(subprocess.run(["magick", str(png), "-fuzz", "10%", "-fill", "black", "+opaque", "#FF9628", "-colorspace", "gray",
+                                          "-format", "%[fx:mean]", "info:"], capture_output=True, text=True).stdout or 0)
+            print(f"\n{shot}: orange share {share:.5f}")
+            self.assertGreater(share, 0.0003, f"{shot}: no notice in orange in the menu")
+
+    def test_a_click_through_the_bars_lands_on_its_line(self):
+        after = self.log[self.cut:]
+        self.assertIn("vkr: menu: Msaa set to 4X", after, "the click on the edge smoothing line did not raise it")
+        self.assertIn("vkr: menu: Msaa saved at once", after)
+        self.assertRegex((self.dir / "game/mm2fix-graphics.ini").read_text(), r"(?m)^Msaa=4$")
+        self.assertNotIn("EXCEPTION #", self.log)
+
+
 class CopyToWindow(DisplayAndHud):
     """[vkr] CopyToWindow=1: at the window's full size the finished picture is copied into the
     window's image, as it is with a set resolution, instead of being drawn into it. For the
@@ -822,7 +945,8 @@ def downs_to_save():
     test pressed Down 30 times for "the last line", which since the second column (research 86)
     went past the save line."""
     text = (ROOT / "src/modules/vkr_settings.inc").read_text()
-    kinds = re.findall(r'\{ "[^"]*", MENU_(\w+),', text[text.index("g_menu[]"):text.index("};")])
+    start = text.index("g_menu[]")
+    kinds = re.findall(r'\{ "[^"]*", MENU_(\w+),', text[start:text.index("};", start)])
     lines = [k for k in kinds if k not in ("HEADING", "COLUMN")]
     return lines.index("SAVE")
 
@@ -963,6 +1087,19 @@ def enhanced_all_on(ini):
     """The ini with every enhanced option switched on (its switches; values as shipped)."""
     on = "".join(f"{key}=1\n" for kind, key in enhanced_keys() if kind == "SWITCH")
     return ini.replace("[vkr]\n", "[vkr]\n" + on, 1)
+
+
+class ValidationBars(Validation):
+    """The validation layer with a race resolution of another shape than the window (research
+    106): the window's image cleared to black for the bars, then the picture copied in."""
+    NAME = "test-validation-bars"
+
+    @staticmethod
+    def ini():
+        return Validation.ini().replace("[display]\n", "[display]\nWidth=1280\nHeight=720\n", 1)
+
+    def test_the_copy_with_bars_ran(self):
+        self.assertIn("the picture is worked out at 1280x720 and stretched", self.log)
 
 
 class ValidationEnhanced(Validation):

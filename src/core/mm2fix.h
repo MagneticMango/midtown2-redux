@@ -61,6 +61,18 @@ DWORD telemetry_render_thread(void);
 /* Microseconds the display module's frame limiter has waited since the last call (0 when
  * the module is off). For the perf module. */
 LONG display_take_limiter_us(void);
+/* The race's size (research 106): w, h as [display] Width/Height mean them (0 = the screen's,
+ * -1 = the game's own setting), from the next race on. From module vkr's F9 menu. */
+void display_set_race_size(int w, int h);
+/* 1 between the game's switch to a race and its switch to a menu, 0 otherwise; -1 while
+ * module display is off (then nobody here knows). */
+int display_in_race(void);
+/* 1 while the next race would get another size than the race being driven (the F9 menu's
+ * line was changed in it): the menu says so. */
+int display_race_pending(void);
+/* Where the game's picture sits in the window's client area (left, top, right, bottom; the
+ * rest are bars): 0 while module display is off or before the first frame. */
+int display_picture_rect(int out[4]);
 /* From the scene module: what the game is drawing right now, as a VKR_KIND_ value of
  * src/vkr/vkr.h (0 = not known) and the address of the game object (0 = none). */
 int scene_weather(void);

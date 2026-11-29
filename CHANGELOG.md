@@ -27,8 +27,30 @@ each tagged version (finding 105).
   `README.txt` names it in its first line. A build that is not the tagged version adds its
   commit (`0.9-1a2b3c4`, `-dirty` with uncommitted changes).
 
+- **Race resolution, edge smoothing and texture filtering in the F9 menu** (a new
+  "Picture" heading). Race resolution: game setting (the game's own options), 1280x720,
+  1920x1080, 2560x1440, 3840x2160 or the screen's; it applies from the next race on and is
+  saved as `[display] Width` and `Height` in `mm2fix-graphics.ini` (`Width=-1`: the game's
+  own setting, new). Edge smoothing (MSAA off, 2x, 4x, 8x) and texture filtering
+  (trilinear, 2x to 16x anisotropic) are made when the renderer starts: a change is saved
+  at once and applies at the next start of the game. While a changed setting waits, the
+  menu says so in orange: "restart the game" for edge smoothing and filtering, "quit to the
+  race menu and start a race" for the resolution (the owner's request). The resolution
+  line's note says where other sizes go: Width and Height under `[display]` in `mm2fix.ini`,
+  or in `mm2fix-graphics.ini` once saved. [106]
+- **The readmes explain the F9 menu**, with recommendations: what to lower first when the
+  frame rate is low, and how edge smoothing (MSAA) and temporal smoothing (TAA) differ.
+
 ### Changed
 
+- **Edge smoothing at 2 samples as installed** (was 4; `[vkr] Msaa=2`, the owner's
+  decision, 2026-11-29). The benchmark baselines `base-1280` and `base-2560` (finding 83)
+  were taken at 4 and no longer compare with a new kit's numbers as they are.
+- **A race resolution of another shape than the screen keeps its shape** with our renderer:
+  black bars, as with the game's own picture (`[display] KeepAspect`), instead of being
+  stretched over the window. A race larger than the window (4K on a smaller screen) and
+  one 640 wide (the game's own setting) are now drawn by our renderer too; before, it
+  stayed off for both, and the F9 menu with it. [106]
 - **Lifting bridges and ships**: in the modern look London's and San Francisco's lifting
   bridges and the ships on the Thames take the distance fog like everything around them (the
   game draws them with its fog left off, so they stood out from the fogged city), and the
