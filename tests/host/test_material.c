@@ -173,6 +173,18 @@ int main(void)
         for (c = 0; c < 3; c++) CHECK(out[c] == sun[c], "a black surface: the light's colour, nothing divided by nothing");
     }
 
+    { /* research 108: a surface turned down (a tunnel's ceiling) mirrors none of the surroundings;
+       * a wall all of them; between, smoothly */
+        float y;
+        CHECK(mat_env_share(-1.0f) == 0.0f && mat_env_share(-0.7f) == 0.0f, "a ceiling mirrors nothing: %g", (double)mat_env_share(-1.0f));
+        CHECK(mat_env_share(0.0f) == 1.0f && mat_env_share(1.0f) == 1.0f && mat_env_share(-0.1f) == 1.0f, "walls and the ground keep it all");
+        for (y = -1.0f; y < 1.0f; y += 0.01f)
+            CHECK(mat_env_share(y + 0.01f) >= mat_env_share(y), "rises with the surface turned up, at %g", (double)y);
+        CHECK(mat_env_share(-0.35f) > 0.2f && mat_env_share(-0.35f) < 0.8f, "a slope half down: a part");
+        CHECK(mat_keep_turned(1.0f, MAT_F0, 0.7f, 0.0f, 0.5f, -1.0f, 1.0f, 1, -1.0f) == 1.0f, "a ceiling keeps its diffuse light");
+        CHECK(mat_keep_turned(1.0f, MAT_F0, 0.7f, 0.0f, 0.5f, -1.0f, 1.0f, 1, 0.0f) == mat_keep(1.0f, MAT_F0, 0.7f, 0.0f, 0.5f, -1.0f, 1.0f, 1), "a wall as before");
+    }
+
     if (fails) return 1;
     printf("ok\n");
     return 0;

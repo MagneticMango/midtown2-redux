@@ -113,6 +113,27 @@ static inline float mat_keep(float s, float f0, float r, float metal, float nv, 
     return (1.0f - fminf(s * take, 1.0f)) * (1.0f - fminf(s * take_sun, 1.0f));
 }
 
+/* How much of the surroundings a surface mirrors by how it is turned: ny, the up part of its
+ * direction (facing the camera). A surface turned down (a tunnel's or an underpass's ceiling,
+ * a bridge's underside) mirrors none (research 108): what it would see is the floor below it,
+ * which the probe, taken at the camera, shows from elsewhere; the seams between the probe's
+ * six views slid over the ceilings as triangles while one drove. Walls and the ground keep it all. */
+#define MAT_ENV_DOWN -0.6f
+#define MAT_ENV_SIDE -0.15f
+static inline float mat_env_share(float ny)
+{
+    float t = mat_clampf((ny - MAT_ENV_DOWN) / (MAT_ENV_SIDE - MAT_ENV_DOWN), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+/* mat_keep for a surface turned by ny: what is not mirrored is not taken from its diffuse light. */
+static inline float mat_keep_turned(float s, float f0, float r, float metal, float nv, float nl, float sun, int env, float ny)
+{
+    float take = env ? (metal + (1.0f - metal) * mat_env_albedo(f0, r, nv)) * mat_env_share(ny) : 0.0f;
+    float take_sun = nl > 0.0f ? mat_env_albedo(f0, r, nl) * sun : 0.0f;
+    return (1.0f - fminf(s * take, 1.0f)) * (1.0f - fminf(s * take_sun, 1.0f));
+}
+
 /* Colour from the game, light from the model (research 92; the owner, 2026-11-27: with the
  * effects on the colours were washed out). On rough dielectrics (walls, asphalt, grass: the
  * game's pictures, their light baked in) the specular's light brightens the surface in its

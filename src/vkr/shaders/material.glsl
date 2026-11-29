@@ -113,8 +113,11 @@ void mat_shade(inout vec3 c, inout vec3 lamps, int flags, vec3 albedo, vec2 uv, 
         vec3 r = reflect(view, n);
         vec3 d = normalize(mix(n, r, (1.0 - rough) * (sqrt(1.0 - rough) + rough))); // (a rough lobe leans towards the normal; r and n are never opposite: n faces the viewer)
         vec3 fa = mat_env_albedo(f0, rough, nv);
-        spec += mat_env(d, rough) * fa;
-        take = metal + (1.0 - metal) * dot(fa, vec3(0.2126, 0.7152, 0.0722));
+        // a surface turned down (a tunnel's ceiling) mirrors nothing: the probe at the camera does
+        // not show the floor below it, and its views' seams slid over the ceilings (research 108; material.h, mat_env_share)
+        float turned = smoothstep(-0.6, -0.15, n.y); // MAT_ENV_DOWN, MAT_ENV_SIDE
+        spec += mat_env(d, rough) * fa * turned;
+        take = (metal + (1.0 - metal) * dot(fa, vec3(0.2126, 0.7152, 0.0722))) * turned; // (what is not mirrored is not taken from the diffuse light)
     }
     vec3 glint = vec3(0.0);
     if (fr.local.x > 0.0 && fr.local.y > 0.0 && (flags & 2048) != 0) { // the lamps' highlights on the ground (lights at places: street lamps, headlights)

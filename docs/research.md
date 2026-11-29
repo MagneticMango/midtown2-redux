@@ -4016,6 +4016,32 @@ Reference only (not supported inputs): preinstalled zip `dd058d83…7a843`, ISO 
     - Not yet: the Nvidia machine (a shader change, rule 5); London's Thames and the
       fountains (the same code, not looked at); night and rain on the water.
 
+108. **Sliding triangles on tunnel ceilings** (2026-11-29; the owner: "a reflection on the
+    tunnel ceilings ... most prominent in the golden gate bridge turnaround tunnel ... it
+    changes while driving through it"; also the city, possibly London's subway, not tried).
+    - Reproduced in the owner's session, parked in the turnaround tunnel (camera -1766.6 33.3
+      -2394.8, heading 168; every option on as the owner plays): the ceiling (700x200 at
+      290,80) grey 21.3 with everything on. Switched off one at a time in the same frame:
+      physical materials 15.9, reflections 15.9 (the materials mirror the probe only while
+      reflections are on), surface detail 21.8, ambient occlusion 21.5, sun shadows 31.1
+      (lighter: unrelated). So the materials' mirror of the surroundings
+      (`material.glsl`, `mat_shade`): on a ceiling the surface faces down, the mirrored
+      direction leans to the normal for rough concrete, and the probe, taken at the camera,
+      is read along its lower faces; their seams are the diagonal triangles, and they move
+      with the camera. Hypothesis, not checked by a dump: the probe's lower views show the
+      road near the camera, not the tunnel's floor where the ceiling would look.
+    - Fix: a surface turned down mirrors none of the surroundings and loses none of its
+      diffuse light to them; between a wall (the up part of its direction above -0.15) and
+      a ceiling (below -0.6), smoothly (`mat_env_share` in `material.h`, host test in
+      `test_material.c`, the static level checks the shader's copy).
+    - Test `race -k TunnelCeiling` (the owner's place by warp `-1765.3 31.3 -2400.6 348`,
+      no traffic, frozen; materials switched on in the same frame): without the fix the
+      ceiling 14.1 grey off, 19.3 on (failed: 5.1 lighter); with it 14.1 and 14.5 (passed).
+      `Materials`, `Colours` and `Validation` pass with it. Pictures
+      `work/report/tunnel-before-*.png`, `tunnel-after-on.png`.
+    - Not yet: London's subway (the same code; not looked at); the Nvidia machine (a
+      shader change, rule 5).
+
 ### Reported, not yet reproduced
 
 | Problem | Source | Stated fix |

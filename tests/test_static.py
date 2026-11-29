@@ -448,6 +448,15 @@ class Shaders(unittest.TestCase):
             self.assertIn(k, glsl)
         self.assertIn('#include "material.glsl"', (ROOT / "src/vkr/shaders/modern.frag").read_text())
 
+    def test_a_ceiling_mirrors_nothing_as_tested(self):
+        """material.glsl lets a surface turned down mirror none of the surroundings as material.h's
+        mat_env_share does (research 108: the probe's seams slid over the tunnels' ceilings)."""
+        head, glsl = (ROOT / "src/vkr/material.h").read_text(), (ROOT / "src/vkr/shaders/material.glsl").read_text()
+        lo, hi = (re.search(rf"#define {n} (-?[\d.]+)f", head)[1] for n in ("MAT_ENV_DOWN", "MAT_ENV_SIDE"))
+        self.assertIn(f"smoothstep({lo}, {hi}, n.y); // MAT_ENV_DOWN, MAT_ENV_SIDE", glsl)
+        self.assertIn("spec += mat_env(d, rough) * fa * turned;", glsl)
+        self.assertIn("* turned; // (what is not mirrored", glsl)
+
     def test_screen_differences_only_at_the_top_of_main(self):
         """dFdx, dFdy and fwidth of a value worked out inside a branch are undefined (research 61):
         they are taken once, before the first `if` of main."""

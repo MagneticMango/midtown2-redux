@@ -77,6 +77,11 @@ each tagged version (finding 105).
 
 ### Fixes
 
+- **No more sliding triangles on tunnel ceilings** with physical materials on (the
+  Golden Gate turnaround tunnel most of all, also the city's underpasses). A surface facing
+  down mirrored the reflection probe, which is taken at the camera; the seams between its
+  views slid over the ceiling as you drove. Ceilings and undersides now mirror nothing;
+  walls and the ground are as before. [108]
 - **A street lamp you run over goes dark**; its light stayed where it had stood. [101]
 - **The lights on the Golden Gate bridge's cables shine all round** instead of down like
   street lamps (told by the game's name for their model). [100]

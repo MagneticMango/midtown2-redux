@@ -2364,6 +2364,49 @@ class KnockedLamp(unittest.TestCase):
         self.assertNotIn("EXCEPTION #", self.log)
 
 
+class TunnelCeiling(unittest.TestCase):
+    """A tunnel's ceiling takes no mirror of the surroundings (the owner, 2026-11-29: "weird
+    triangles" on the ceilings, changing while driving; research 108). In the Golden Gate
+    turnaround tunnel, frozen, with the physical materials switched on in the same frame: the
+    ceiling stays as it was (before: 5.4 grey levels lighter, with the seams of the probe's
+    views across it as diagonal triangles), while the materials are at work (their log line)."""
+
+    NAME = "test-tunnel"
+    WARP = ("-1765.3", "31.3", "-2400.6", "348")   # the owner's place: the camera at -1766.6 33.3 -2394.8, heading 168
+    CEILING = "700x200+290+80"
+
+    @classmethod
+    def setUpClass(cls):
+        need_free_machine()
+        ctl = lambda *a: subprocess.run([str(ROOT / "scripts/ctl.sh"), cls.NAME, *a], capture_output=True)
+        game = run_dir(cls.NAME) / "game"
+
+        def script(run):
+            time.sleep(6)
+            ctl("warp", *cls.WARP); time.sleep(8)
+            ctl("freeze"); time.sleep(2)
+            cls.status = (game / "mm2fix.status").read_text().split()
+            ctl("shot", "off"); ctl("materials"); time.sleep(2); ctl("shot", "on")
+            wait_stats(cls.NAME, 2)
+            ctl("materials"); ctl("freeze")
+
+        drive(cls.NAME, fast_stats(shipped_ini()) + "\n[warp]\nEnabled=1\n", 1, script=script, enter_env={"MM2_TRAFFIC": "0"})
+        cls.dir, cls.log = run_dir(cls.NAME), fixlog(cls.NAME)
+
+    def grey(self, shot):
+        out = subprocess.run(["magick", str(self.dir / f"{shot}.png"), "-crop", self.CEILING, "+repage", "-colorspace", "gray",
+                              "-format", "%[fx:mean*255]", "info:"], capture_output=True, text=True).stdout
+        return float(out)
+
+    def test_the_ceiling_mirrors_nothing(self):
+        x, y, z = (float(v) for v in self.status[2:5])
+        self.assertLess(abs(x + 1766.6) + abs(z + 2394.8), 4.0, f"not at the owner's place in the tunnel: {x} {y} {z}")
+        self.assertIn("vkr: materials on in the last frame", self.log, "the materials never came on")
+        off, on = self.grey("off"), self.grey("on")
+        print(f"\nthe tunnel's ceiling: materials off {off:.1f}, on {on:.1f}")
+        self.assertLess(abs(on - off), 1.5, "the ceiling mirrors the surroundings with the materials on")
+
+
 class Materials(unittest.TestCase):
     """The physical materials ([vkr] Materials, an enhanced option, research 89). At the Golden
     Gate mark by day, paused, switched on in the same scene: the asphalt left of the pause panel
