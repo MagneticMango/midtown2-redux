@@ -20,6 +20,29 @@ on Windows**. The kit is on the [Releases](../../releases/latest) page; installi
 two zips and no tools ([below](#installing-the-fix-into-your-game)). [CHANGELOG.md](CHANGELOG.md) lists the fixes, features and known problems
 version by version; [docs/research.md](docs/research.md) has the evidence.
 
+## Pictures
+
+Left the game's own renderer, right ours with the modern look and every Enhanced option on
+(motion blur aside): the same frozen moment, drawn at 2560x1440, under Wine on Linux.
+
+**Day, San Francisco.** Shadows of the palms and the cars, the car's paint mirroring its
+surroundings, the far city clearer.
+
+![San Francisco by day: the game's renderer and ours](docs/images/day-boulevard-pair.jpg)
+
+**Night and rain, San Francisco.** The wet road mirrors the headlights, the signals and the
+shop fronts; the lights glow in the rainy air.
+
+![San Francisco at night in the rain: the game's renderer and ours](docs/images/night-rain-junction-pair.jpg)
+
+**Evening, London.** The sun over the Thames and its glitter on the water, the
+balustrade's long shadows, the windows catching the light.
+
+![London at evening on the Thames: the game's renderer and ours](docs/images/london-evening-thames-pair.jpg)
+
+More pairs, each picture at full size, are in [docs/images](docs/images): rain at dusk,
+the Golden Gate Bridge at night in the rain, the Thames at night in the rain.
+
 ## Goals
 
 In order of priority:
@@ -363,6 +386,7 @@ relief, and other materials than glass, are still open.
 | `tools/` | Readers for the game's archives, textures and road map, map and mask tools, the exe map builder |
 | `map/` | Our map of the exe: addresses and names, with how each is known |
 | `docs/research.md` | Findings, evidence, file hashes, open questions |
+| `docs/images/` | Comparison pictures, the game's renderer and ours (chosen by the owner; not in the kit) |
 | `CHANGELOG.md` | Fixes, features and known problems per version |
 | `VERSION`, `.github/workflows/kit.yml` | The version number; GitHub's build of the kit and the release |
 | `flake.nix` | Development shell with all tools |
