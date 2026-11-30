@@ -17,8 +17,11 @@ Read both before starting work.
   One file is derived from the game and ships all the same, by the owner's decision
   (2026-11-23): `packaging/mm2fix-masks.bin`, the hand-corrected glass masks (texture
   names and, per pixel, "glass or not"; no colour of the game's). It is committed. Every
-  document that says what the kit holds names it; nothing else game-derived is added
-  without the owner deciding it the same way.
+  document that says what the kit holds names it. The second decision of that kind (the
+  owner, 2026-11-30): comparison screenshots (the game's own renderer beside ours) chosen by
+  the owner for the README and their blog are committed as JPEG under `docs/images/`, each
+  under 1 MB; they are not part of the kit. Nothing else game-derived is added without the
+  owner deciding it the same way.
 - **We do our own work and depend on no other project.** The exe is mapped here, the hooks
   and fixes are written here. mm2hook (`work/ref/mm2hook`) has no licence: it may be read to
   cross-check an address or what a function does, never copied, fetched at install time or

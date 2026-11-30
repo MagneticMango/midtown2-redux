@@ -498,6 +498,11 @@ class HostUnits(unittest.TestCase):
 
 
 MASKS = "packaging/mm2fix-masks.bin"   # the one game-derived file that ships (the owner, 2026-11-23): glass masks, no colour
+SHOTS = "docs/images/"   # comparison screenshots chosen by the owner for the README (the owner, 2026-11-30): JPEG, not in the kit
+
+
+def is_shot(f):
+    return f.startswith(SHOTS) and f.lower().endswith(".jpg")
 
 
 def read_version():
@@ -654,8 +659,11 @@ class Repository(unittest.TestCase):
             with self.subTest(file=f):
                 data = p.read_bytes()
                 self.assertLess(len(data), 2_000_000, "large file: a game file?")
-                if f != MASKS:   # the one exception, by name
-                    self.assertNotIn(b"\0", data[:4096], "binary file in the repository")
+                if f != MASKS:   # the masks by name; the owner's screenshots by place and kind
+                    if is_shot(f):
+                        self.assertLess(len(data), 1_000_000, "a comparison screenshot over 1 MB")
+                    else:
+                        self.assertNotIn(b"\0", data[:4096], "binary file in the repository")
 
     def test_scripts_parse(self):
         for f in sorted(ROOT.glob("scripts/*.sh")) + [ROOT / "packaging/install.sh"]:
