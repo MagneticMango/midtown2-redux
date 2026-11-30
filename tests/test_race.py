@@ -1641,8 +1641,21 @@ def masked_mean(png, mask_from, box, dark, threshold="40%"):
     return both / share if share > 0 else float("nan")
 
 
-def shipped_ini():
+def kit_ini():
+    """The kit's mm2fix.ini as it ships (every Enhanced option on since 0.9.1), without the pad's
+    automatic set-up, which would take the keys from the driver."""
     return (ROOT / "packaging/mm2fix.ini").read_text().replace("AutoSetup=1", "AutoSetup=0")
+
+
+def shipped_ini():
+    """The base the classes switch single effects on from: the kit's settings with the Enhanced
+    options off (the modern look as of 0.9; the kit switched them all on in 0.9.1, the owner,
+    2026-11-30). A class that switched an option on from the kit itself would switch it off."""
+    text = kit_ini()
+    for kind, key in enhanced_keys():
+        if kind == "SWITCH":
+            text = re.sub(rf"(?m)^{key}=1$", f"{key}=0", text)
+    return text
 
 
 class Bloom(unittest.TestCase):

@@ -249,10 +249,16 @@ class ShippedSettings(unittest.TestCase):
         self.assertIn('cfg_int("vkr", "Msaa", 2)', text)
         self.assertIn('cfg_int("vkr", "Anisotropy", 16)', text)
 
-    def test_enhanced_options_ship_off(self):
+    def enhanced_switches(self):
+        text = (ROOT / "src/modules/vkr_settings.inc").read_text()
+        after = text[text.index(", MENU_COLUMN,"):]
+        return [key for kind, key in re.findall(r'\{ "[^"]+", MENU_(SWITCH|PERCENT|CM), &\w+, "(\w+)"', after[:after.index("};")]) if kind == "SWITCH"]
+
+    def test_enhanced_options_ship_on(self):
         """The F9 menu's Enhanced options column (the lines after its MENU_COLUMN in vkr_settings.inc): each
-        switch is off in the shipped file, and each line is a documented setting there (the
-        owner, 2026-11-27: today's modern look is the base, everything new is extra)."""
+        switch is on in the shipped file (the owner, 2026-11-30, for 0.9.1; until then off), and
+        each line is a documented setting there. In the code they stay off: a setting missing
+        from an older mm2fix.ini keeps the effect off."""
         text = (ROOT / "src/modules/vkr_settings.inc").read_text()
         after = text[text.index(", MENU_COLUMN,"):]
         lines = re.findall(r'\{ "[^"]+", MENU_(SWITCH|PERCENT|CM), &\w+, "(\w+)"', after[:after.index("};")])
@@ -261,18 +267,20 @@ class ShippedSettings(unittest.TestCase):
         for kind, key in lines:
             self.assertIn(key, ini["vkr"], key)
             if kind == "SWITCH":
-                self.assertEqual(ini["vkr"][key], "0", f"{key}: an enhanced option ships off")
+                self.assertEqual(ini["vkr"][key], "1", f"{key}: an enhanced option ships on")
+                self.assertRegex(text, r'cfg_int\("vkr", "' + key + r'", 0\)', f"{key}: off in the code")
 
     def test_original_preset(self):
         r = subprocess.run(["sh", str(ROOT / "scripts/original-ini.sh"), str(ROOT / "packaging/mm2fix.ini")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         ini = self.read(r.stdout)
         self.assertEqual(ini["vkr"]["Enabled"], "1")
-        for key in ("Modern",) + self.PARTS:
+        enhanced = tuple(self.enhanced_switches())
+        for key in ("Modern",) + self.PARTS + enhanced:
             self.assertEqual(ini["vkr"][key], "0", key)
         base = self.read((ROOT / "packaging/mm2fix.ini").read_text())
         differ = {k for k in base["vkr"] if base["vkr"][k] != ini["vkr"][k]}
-        self.assertEqual(differ, {"Modern"} | set(self.PARTS), "the preset differs from the shipped file in more than the switches")
+        self.assertEqual(differ, {"Modern"} | set(self.PARTS) | set(enhanced), "the preset differs from the shipped file in more than the switches")
 
 
 class Shaders(unittest.TestCase):

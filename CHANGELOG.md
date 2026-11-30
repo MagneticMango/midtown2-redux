@@ -15,6 +15,23 @@ numbers; kits were named by their commit (for example kit `7af8485`, inside 0.7)
 on the version lives in the file `VERSION`, and a workflow on GitHub builds the kit of
 each tagged version (finding 105).
 
+## 0.9.1 (2026-11-30): every effect on
+
+### Changed
+
+- **Every Enhanced option is on as installed**: temporal smoothing, motion blur, bloom,
+  automatic exposure, the physical sky, the reshaped fog, volumetric light, the lens flare
+  and physical materials (the owner's decision). Each can still be switched off in the F9
+  menu's second column, or with 0 in `mm2fix.ini`. If the frame rate is too low, the readme
+  says what to lower first (the race resolution, then volumetric light, then MSAA).
+- **Updating from 0.9 keeps the effects off**: the installer leaves your `mm2fix.ini` alone.
+  Delete it (and `mm2fix-graphics.ini`, if you saved in the F9 menu) before installing to
+  get the new defaults.
+- **`mm2fix-original.ini` switches the Enhanced options off too**, so it really is the game's
+  own look.
+- The readme says 0.9 was also played on a machine with an Nvidia card. The repository's
+  README shows the game's renderer beside ours in three scenes.
+
 ## 0.9 (2026-11-29): ready to go public
 
 ### Added

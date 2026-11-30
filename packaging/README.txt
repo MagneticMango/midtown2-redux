@@ -34,7 +34,7 @@ a session is in mm2fix.log.
 What you see after installing
   The game in a borderless window at your desktop's resolution, menus scaled up, the
   speed and damage display enlarged, and the race drawn by a renderer of our own
-  (Vulkan) in its modern look, every part switched on. Without Vulkan the game's own renderer draws
+  (Vulkan) in its modern look, every part and every Enhanced option switched on. Without Vulkan the game's own renderer draws
   instead. To go back to the game's own 640x480 mode, set Enabled=0
   under [display] in mm2fix.ini; F10 switches between our renderer and the game's
   while playing.
@@ -49,7 +49,7 @@ The F9 menu: every graphics setting, while you drive
   (game setting, 720p, 1080p, 1440p, 4K, screen), the frame rate limit (30 to 144 fps,
   the screen's refresh rate or unlimited; at once), edge smoothing (MSAA: off, 2x, 4x,
   8x) and texture filtering. Second column, "Enhanced options": effects beyond the modern
-  look, all off as installed (temporal smoothing, motion blur, bloom, automatic
+  look, all on as installed since 0.9.1 (temporal smoothing, motion blur, bloom, automatic
   exposure, sky, fog, volumetric light, lens flare, materials).
   The last line of the first column, SAVE AS DEFAULT, keeps your settings for the next
   start (in mm2fix-graphics.ini, which wins over mm2fix.ini; delete it to go back).
@@ -61,9 +61,9 @@ The F9 menu: every graphics setting, while you drive
   game's own, F7 freezes the game without its menu.
 
 Recommendations and FAQ
-  What should I switch on? Open the F9 menu and switch on everything your machine can
-  handle: the modern look is on as installed, the Enhanced options are not. Turn them on
-  one by one and watch the frame rate at the top right of the panel.
+  What is switched on? Everything: the modern look with every part and every Enhanced
+  option. The F9 menu shows the frame rate at its top right; if it is lower than you
+  like, lower things in the order below.
 
   The frame rate is too low. What do I lower first? In this order:
     1. The race resolution (PICTURE, RACE RESOLUTION). It costs more than anything else:
@@ -74,9 +74,10 @@ Recommendations and FAQ
        mm2fix-graphics.ini once you saved in the menu (that file wins).
     2. Volumetric light (Enhanced options): worked out through the fog for every lamp;
        it only shows in the game's fog and rain.
-    3. Edge smoothing (MSAA): lower it, or switch it off and switch temporal smoothing
-       (TAA) on instead. It is 2x as installed.
-  Then the modern look's parts (sun shadows cost most), or the modern look as a whole.
+    3. Edge smoothing (MSAA): switch it off and let temporal smoothing (TAA), on as
+       installed, smooth the edges alone. It is 2x as installed.
+  Then the other Enhanced options one by one, then the modern look's parts (sun shadows
+  cost most), or the modern look as a whole. mm2fix-original.ini has all of it off.
 
   MSAA or TAA? Both smooth jagged edges, in different ways.
     MSAA takes 2, 4 or 8 samples per pixel along the edges of shapes, within one frame:
@@ -125,7 +126,7 @@ Modern look (experimental)
   The lifting bridges and the ships take the fog like the rest of the city, and the bridges
   stay drawn while the game is paused ([scene] Bridges).
   The F9 menu's second column, "Enhanced options", has effects beyond the modern look,
-  each off as installed: temporal smoothing (TAA: smoother edges, steadier fine detail;
+  each on as installed (since 0.9.1; 0 in mm2fix.ini switches one off): temporal smoothing (TAA: smoother edges, steadier fine detail;
   [vkr] Taa, TaaSharpen); motion blur (what moves on the picture is smeared over the
   time a camera's shutter is open, your own car stays sharp; [vkr] MotionBlur,
   MotionBlurStrength); bloom (lamps, the sun and highlights spread into their
@@ -154,8 +155,8 @@ Modern look (experimental)
   picture back): set CopyToWindow=1 under [vkr] in mm2fix.ini, or a resolution under
   [display] Width and Height. Seen once on an Nvidia card at 2560x1440 with a settings
   file from an older kit; gone with this kit's own mm2fix.ini. Cause not known.
-  mm2fix-original.ini is the same settings file with the modern look and every part
-  switched off (the game looks as it always did, and it costs least): to use it, copy
+  mm2fix-original.ini is the same settings file with the modern look, every part and
+  every Enhanced option switched off (the game looks as it always did, and it costs least): to use it, copy
   it into the game folder under the name mm2fix.ini.
   Played under Wine on Linux with an AMD card and with an Nvidia card (0.9 on both).
   Earlier kits also ran through Proton on the Steam Deck (there with the game's own

@@ -7,13 +7,13 @@ high frame rates and modern controllers.
 The game is no longer sold. This repository contains **no game files**. It contains tools and
 a patch that you apply to a copy of the game you obtained yourself.
 
-**Status: 0.9, playable.** Under Wine 11 on Linux the game runs races and
+**Status: 0.9.1, playable.** Under Wine 11 on Linux the game runs races and
 free roam at maximum detail, with a solid picture, sound effects, full window size, a scaled
 HUD and plug-and-play Xbox-style pads. It is drawn by a Vulkan renderer of our own, which
 keeps the original look or gives it a modern one: sun shadows, ambient occlusion,
 reflections on wet roads, cars and water, street lamps and headlights that light the night,
-mirroring windows and ground detail, with further effects (temporal smoothing, bloom, sky,
-volumetric light and more) to switch on in its F9 menu. Four unattended half-hour drives
+mirroring windows and ground detail, and further effects (temporal smoothing, motion blur,
+bloom, sky, volumetric light and more), all on as installed and each to switch in its F9 menu. Four unattended half-hour drives
 ended without a crash. It has also run on a second Linux machine with an Nvidia card and,
 through Proton, on the Steam Deck. Music does not play yet, and **nothing has been tested
 on Windows**. The kit is on the [Releases](../../releases/latest) page; installing it takes
@@ -22,8 +22,9 @@ version by version; [docs/research.md](docs/research.md) has the evidence.
 
 ## Pictures
 
-Left the game's own renderer, right ours with the modern look and every Enhanced option on
-(motion blur aside): the same frozen moment, drawn at 2560x1440, under Wine on Linux.
+Left the game's own renderer, right ours as installed (the modern look and every Enhanced
+option on; motion blur does nothing on a still): the same frozen moment, drawn at 2560x1440,
+under Wine on Linux.
 
 **Day, San Francisco.** Shadows of the palms and the cars, the car's paint mirroring its
 surroundings, the far city clearer.
@@ -73,7 +74,7 @@ Installed, it gives the game:
   renderer at any time.
 - **The F9 menu** with every graphics setting while you drive: each part of the look,
   race resolution, frame rate limit, edge smoothing (MSAA) and texture filtering, and the
-  "Enhanced options", off as installed: temporal smoothing (TAA), motion blur, bloom,
+  "Enhanced options", on as installed since 0.9.1: temporal smoothing (TAA), motion blur, bloom,
   automatic exposure, a physical sky, reshaped fog, volumetric light, a lens flare and
   physical materials.
 - **Detail from further away**: buildings, props and cars in full detail to three times
@@ -147,12 +148,13 @@ repository's [Releases](../../releases/latest) page.
    `mm2fix.ini` in the game folder; the kit's `README.txt` explains them.
 
 As installed the game runs in a borderless window at the desktop's resolution with an
-enlarged HUD, drawn by our own renderer in its modern look with every part on. The effects
-beyond it (the "Enhanced options") are off until you switch them on in the F9 menu.
+enlarged HUD, drawn by our own renderer in its modern look with every part on, and every
+effect beyond it (the "Enhanced options") on too. Each can be switched off in the F9 menu.
 
 **Updating**: unpack the new kit and run its installer on the same folder. Your
-`mm2fix.ini` is kept; delete it first to get the new version's defaults (what you saved in
-the F9 menu is in `mm2fix-graphics.ini` and stays either way). **Removing**: delete
+`mm2fix.ini` is kept; delete it first to get the new version's defaults (from 0.9 to 0.9.1
+that is what switches the Enhanced options on). What you saved in the F9 menu is in
+`mm2fix-graphics.ini`, which wins over `mm2fix.ini`: delete it too for a clean start. **Removing**: delete
 `mm2fix.dll`, `mm2launch.exe`, `mm2fix.ini`, `mm2fix-graphics.ini`, `mm2fix-masks.bin`,
 `mm2fix.log`, `mm2fix.status` and the folder `mm2fix-cache` from the game folder.
 
@@ -170,8 +172,8 @@ the way you want: it is worth opening on the first drive.
   strength. Under **Picture**: the race resolution, the frame rate limit (30, 60, 80, 100,
   120 or 144 fps, the screen's refresh rate, or unlimited; it applies at once), edge
   smoothing (MSAA) and texture filtering.
-- **Second column, "Enhanced options"**: effects beyond the modern look, all off as
-  installed: temporal smoothing (TAA), motion blur, bloom, automatic exposure, a physical
+- **Second column, "Enhanced options"**: effects beyond the modern look, all on as
+  installed (since 0.9.1): temporal smoothing (TAA), motion blur, bloom, automatic exposure, a physical
   sky, reshaped distance fog, volumetric light in fog and rain, a lens flare, physical
   materials.
 - **Save as default** (the last line of the first column) keeps your settings for the next
@@ -185,9 +187,9 @@ the way you want: it is worth opening on the first drive.
 
 ## Recommendations and FAQ
 
-**What should I switch on?** Open the F9 menu and switch on everything your machine can
-handle: the modern look is on as installed, the Enhanced options are not. Turn them on one
-by one and watch the frame rate at the top right of the panel.
+**What is switched on?** Everything: the modern look with every part and every Enhanced
+option. The F9 menu shows the frame rate at its top right; if it is lower than you like,
+lower things in the order below.
 
 **The frame rate is too low. What do I lower first?** In this order:
 
@@ -200,10 +202,11 @@ by one and watch the frame rate at the top right of the panel.
    a size of another shape than your screen gets black bars instead of being stretched.
 2. **Volumetric light** (Enhanced options): it works per pixel through the fog for every
    lamp, and only does anything in the game's fog and rain.
-3. **Edge smoothing (MSAA)**: lower it, or switch it off and switch on **temporal smoothing
-   (TAA)** instead (below). It is 2x as installed.
+3. **Edge smoothing (MSAA)**: switch it off and let **temporal smoothing (TAA)**, on as
+   installed, smooth the edges alone (below). It is 2x as installed.
 
-Then the modern look's parts (sun shadows cost most), or the modern look as a whole.
+Then the other Enhanced options one by one, then the modern look's parts (sun shadows cost
+most), or the modern look as a whole. `mm2fix-original.ini` in the kit has all of it off.
 
 **MSAA or TAA: what is the difference?** Both smooth the jagged edges of the picture, in
 different ways.
@@ -308,8 +311,8 @@ release kits built by GitHub. The owner played 0.9 on both machines, AMD and Nvi
 
 Next (the review of 2026-11-23, research 63, put stability and tests before further
 graphics work; the modern look as of 0.9 is the base, every new effect goes into the F9
-menu's "Enhanced options", off by default, and optimizations that leave the picture alone
-are always on):
+menu's "Enhanced options" (all on in the kit since 0.9.1, a new one off until the owner
+decides), and optimizations that leave the picture alone are always on):
 
 1. **What is left open**: the modern look on the Steam Deck and its cost there; the
    cause behind the broken lane chain (research 56); with automatic exposure on, pausing

@@ -120,9 +120,12 @@ Things that will trip you:
   `[hud] Enabled=1`. In the code every module that changes the picture is off by default;
   the kit's `packaging/mm2fix.ini` switches display, hud, vkr and scene on, with the
   modern look and each of its parts on and reflections at 70 % (the owner, 2026-11-24;
-  a day earlier: all parts off). `scripts/original-ini.sh` makes the kit's
-  `mm2fix-original.ini` from it (the look and its parts off). The smoke level and most
-  race classes run the shipped file; `race -k ShippedDefaults` and
+  a day earlier: all parts off), and since 0.9.1 every Enhanced option (the owner,
+  2026-11-30; in the code they stay off). `scripts/original-ini.sh` makes the kit's
+  `mm2fix-original.ini` from it (the look, its parts and the Enhanced options off). The
+  smoke level runs the shipped file; race classes start from `shipped_ini()` in
+  `tests/test_race.py`, the shipped file with the Enhanced options off (a class switches
+  its option on from there), `kit_ini()` is the file as shipped; `race -k ShippedDefaults` and
   `-k ValidationOriginalLook` run the original-look file.
 - `MM2_PROFILE=cruise-max` is the same plus free roam (Cruise) in San Francisco with all
   densities at maximum; Quick Race then starts free roam. Soak in free roam with
@@ -343,7 +346,8 @@ Things that will trip you:
   `TestSkipCityCapture=1` (ceilings, the picture wrong), `ReportSources=n` (where the
   city's vertices come from). Optimizations that leave the picture alone are always on
   and get no menu line (the owner, 2026-11-27); new effects go into the F9 menu's
-  "Enhanced options" column (`MENU_COLUMN`), off by default. Their passes after the
+  "Enhanced options" column (`MENU_COLUMN`), off in the code; the kit switches the column on
+  (0.9.1), a new effect stays off there until the owner decides. Their passes after the
   scene live in `src/vkr/vkr_vk_post.inc`. Motion vectors (research 84) are worked out
   only while one of them needs it; `[vkr] MotionShow=1` is their test view (red across,
   green up and down, magenta not known; `race -k MotionVectors`; shown by the chain's
